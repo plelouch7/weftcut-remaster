@@ -92,6 +92,24 @@ fn area(halfSize: f32, aa: f32) -> f32 { return clamp(2.0 * halfSize / aa, 0.0, 
   return textureSample(uTexture, uSampler, uv) * mix(coverage, 1.0 - coverage, u.uInvert);
 }`;
 
+/// What `calculateSpriteMatrix` needs to map filter UVs into the layer's own
+/// 0..1 frame, or null while it has no size. Text and Color layers are no
+/// Sprite, so this carries just the fields it reads.
+export function layerTarget(sprite: StageableSprite): Sprite | null {
+  const node = sprite.displayObject as ViewContainer;
+  const b = node.bounds;
+  const { x, y, width, height } = sprite.localFrame?.()
+    ?? { x: b.minX, y: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY };
+  if (!(width > 0 && height > 0)) return null;
+  return {
+    get worldTransform() { return node.worldTransform; },
+    get renderGroup() { return node.renderGroup; },
+    get parentRenderGroup() { return node.parentRenderGroup; },
+    texture: { orig: { width, height } },
+    anchor: { x: -x / width, y: -y / height },
+  } as unknown as Sprite;
+}
+
 export class MaskFilter extends Filter {
   private readonly maskUniforms;
   private target: Sprite | null = null;
@@ -139,20 +157,10 @@ export class MaskFilter extends Filter {
   /// Point the mask at the layer it is drawn on. Every frame, after the sprite
   /// has its texture and transform and the params are applied.
   sync(sprite: StageableSprite): void {
-    const node = sprite.displayObject as ViewContainer;
-    const b = node.bounds;
-    const { x, y, width, height } = sprite.localFrame?.()
-      ?? { x: b.minX, y: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY };
-    if (!(width > 0 && height > 0)) return;
-    // `calculateSpriteMatrix` maps filter UVs into a sprite's 0..1 frame. Text
-    // and Color layers are no Sprite, so hand it the few fields it reads.
-    this.target = {
-      get worldTransform() { return node.worldTransform; },
-      get renderGroup() { return node.renderGroup; },
-      get parentRenderGroup() { return node.parentRenderGroup; },
-      texture: { orig: { width, height } },
-      anchor: { x: -x / width, y: -y / height },
-    } as unknown as Sprite;
+    const target = layerTarget(sprite);
+    if (!target) return;
+    this.target = target;
+    const { width, height } = target.texture.orig;
     const u = this.maskUniforms.uniforms, short = Math.min(width, height);
     u.uAspect[0] = width / short;
     u.uAspect[1] = height / short;

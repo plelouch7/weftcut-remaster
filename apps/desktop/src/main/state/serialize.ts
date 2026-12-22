@@ -1,5 +1,6 @@
 import { cropProblem } from '../../shared/crop'
 import { isLutFileName } from '../../shared/effects/cube'
+import { isMatteFileName } from '../../shared/effects/matte'
 import { SCHEMA_VERSION, defaultSettings, type Animated, type Layer, type Link, type Project } from './model'
 import { AUDIO_GRID, frameGrid, gridIndex, layerOverlapClass, snapDownOnGrid, snapOnGrid, snapUpOnGrid, timeUsAtGridIndex, type Grid } from './snap'
 import { scaleTracksTwins } from './mutations/scaleLink'
@@ -568,6 +569,7 @@ export function refuseRetiredKeyframeShape(o: Record<string, unknown>): void {
           if (!isObj(e)) continue
           const eid = typeof e.id === 'string' ? e.id : '<no id>'
           if ('lut' in e && !isLutFileName(e.lut)) throw new Error(`parseProject: layer ${lid} effects[${eid}].lut must be the name of a .cube file in LUTs/`)
+          if ('matte' in e && !isMatteFileName(e.matte)) throw new Error(`parseProject: layer ${lid} effects[${eid}].matte must be the name of a file in Mattes/`)
           if (!isObj(e.params)) continue
           for (const [k, v] of Object.entries(e.params)) checkTrack(`layer ${lid} effects[${eid}].params.${k}`, v)
         }

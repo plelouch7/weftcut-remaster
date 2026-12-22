@@ -57,6 +57,10 @@ export const VISUAL_EFFECT_PARAMS: Readonly<Record<string, Readonly<Record<strin
     ['R', 'G', 'B'].map((channel) => [zone + channel, { default: 0, range: [-100, 100], step: 1 }]))),
   lut: { amount: { default: 100, range: [0, 100], step: 1 } },
   sharpen: { amount: { default: 0, range: [0, 100], step: 1 } },
+  remove_background: {
+    edge: { default: 0, range: [-100, 100], step: 1 },
+    softness: { default: 40, range: [0, 100], step: 1 },
+  },
   mask_circle: { ...MASK_CENTER, size: { default: 80, range: [0, 300], step: 1 }, ...MASK_EDGE },
   mask_rectangle: {
     ...MASK_CENTER,

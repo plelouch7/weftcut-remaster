@@ -1057,6 +1057,11 @@ cannot use is `LutRefused` with a `reason` (`unreadable`, `too_large`,
 `not_cube`, `one_dimensional`, `size`, `domain`, `incomplete`) and nothing is
 written. An export whose LUT file is gone fails with `LutUnavailable`.
 
+`remove_background` can be added, tuned and deleted, but its analysis runs in the
+app window alone: until the user has run it the effect record has no `matte` and
+the effect changes nothing. An export whose matte is gone, or was made for another
+media, fails with `MatteUnavailable`.
+
 Keyframes (timeline-absolute µs; record: [data-model.md](data-model.md#animated-values),
 ADR 0058) are five tools over one track write:
 - `get_param_track` answers `track` in exactly `set_param_track`'s write

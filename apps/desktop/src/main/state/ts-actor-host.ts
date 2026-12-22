@@ -60,6 +60,7 @@ import { tasteView } from '../taste/view'
 import { collectExtendedStyle, styleOutsideProject } from '../taste/projectStyles'
 import { portabilityReport } from './portability'
 import { readLut } from './lut'
+import { applyMatte, readMatte } from './matte'
 import type { PortabilityReport } from '../../shared/portability'
 import { trashUntrackedMotifFolder } from './untrackedMotifFolder'
 import { AuditStore } from '../lint/audits'
@@ -1283,6 +1284,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
       case 'saveStatus':
         return saveStatus
       case 'lut': return readLut(deps.workspaceDir(), args.name)
+      case 'matte': return readMatte(deps.workspaceDir(), args.name)
       case 'portability':
         if (channel === 'project_portability') {
           // The user opened the check (or the pack dialog): copy into
@@ -1355,6 +1357,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
         // The renderer's import answers the media id alone.
         if (route.tool === 'import_media') return (await mediaImporter.ensureImported(args.path as string)).mediaId
         if (route.tool === 'reverse_layers') return reverseLayers(args.layerIds as string[], hybridDeps, mediaImporter)
+        if (route.tool === 'apply_matte') return applyMatte(args, hybridDeps)
         if (route.tool === 'stabilize_layer') return stabilizeLayer(args.layerId as string, args.smoothing as number, hybridDeps, mediaImporter)
         if (route.tool === 'track_motion') return trackMotion(args as never, hybridDeps)
         return runHybrid(route.tool, args, hybridDeps)

@@ -144,8 +144,9 @@ export interface CompositionRefParams extends TimingFields {
 export type LayerParams =
   | VideoClipParams | ImageOverlayParams | TextParams | MotifParams | AudioParams | ColorParams | CompositionRefParams
 
-/** `lut`, on a `lut` effect only: its file's name in the project's `LUTs/`. */
-export interface Effect { id: Uuid; kind: string; enabled: boolean; params: Record<string, Animated<number>>; lut?: string }
+/** `lut`, on a `lut` effect only: its file's name in the project's `LUTs/`;
+ *  `matte`, on a `remove_background` effect only: its file's name in `Mattes/`. */
+export interface Effect { id: Uuid; kind: string; enabled: boolean; params: Record<string, Animated<number>>; lut?: string; matte?: string }
 export interface Layer {
   id: Uuid; label: string | null; t_start_us: TimeUs; t_end_us: TimeUs
   enabled: boolean; locked: boolean; metadata: Record<string, unknown>

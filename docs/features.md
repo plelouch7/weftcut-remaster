@@ -657,6 +657,29 @@ A LUT file is copied into the project's `LUTs/` folder, so it travels with Save 
 and a pack (ADR 0202). When the copy is gone the card says so and the preview
 shows the clip without it; an export stops instead of shipping an ungraded clip.
 
+## Background removal
+
+*Remove Background* (Effect Panel, Keying) keeps the people in a video clip and
+makes the rest transparent, with no green screen. Adding the effect changes
+nothing yet: **Find people in the clip** analyses it once, on this computer, and
+the result is drawn in the preview and the export alike
+([ADR 0206](adr/0206-a-background-is-removed-by-a-matte-the-project-keeps.md)).
+
+- **People only**, and best with one or two close to the camera. An object, an
+  animal or someone more than about 4 m away is not found reliably. Hair and
+  fast movement leave rough edges: **Edge** moves the cut (negative eats into the
+  person) and **Softness** blurs it; both are keyframeable.
+- **The analysis covers the clip and one second either side.** Splitting, moving,
+  retiming or copying the clip keeps it. A clip extended past it, or whose video
+  was replaced (reversed, stabilized), says to run it again. It goes on when the
+  panel closes and can be cancelled.
+- **The result is a file in the project's `Mattes/` folder**, so it travels with
+  Save As and a pack. When it is gone, or was made for another video, the preview
+  shows the background and an export stops.
+- Images are not analysed. An agent can add and tune the effect but not run the
+  analysis: it needs the app's window. Code: `renderer/matte/`,
+  `render/effects/filters/MatteFilter.ts`, `main/state/matte.ts`.
+
 ## Adjustment clip
 
 *Insert → Adjustment clip* places a clip that draws nothing: its effects apply to

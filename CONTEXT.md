@@ -73,6 +73,11 @@ What was clicked in a video to be followed: by a clip, by a mask, or by the
 framing of the video itself (**Reframe**).
 _Avoid_: target, tracker, tracking point in UI strings
 
+**Matte**:
+What is kept of each picture of a video, as computed once by background removal
+and stored in the project (ADR 0206). A **mask** is a shape the user places.
+_Avoid_: mask (for this), alpha, segmentation in UI strings
+
 **Retime**:
 An edit that changes the timeline duration of a selected content range,
 keeping the range and scaling the clip's own keys. Requested as a rate or a

@@ -65,6 +65,19 @@ function cspMeta(): Plugin {
   }
 }
 
+/// MediaPipe's licence and notices ride with the renderer that bundles it, in
+/// every shell that ships `out/renderer` (docs/licensing.md).
+function mediapipeLicence(): Plugin {
+  return {
+    name: 'weftcut-mediapipe-licence',
+    apply: 'build',
+    generateBundle() {
+      const dir = path.dirname(path.dirname(fileURLToPath(import.meta.resolve('@mediapipe/tasks-vision/vision_wasm_module_internal.js'))))
+      for (const file of ['LICENSE', 'NOTICE']) this.emitFile({ type: 'asset', fileName: `licenses/mediapipe/${file}.txt`, source: readFileSync(path.join(dir, file)) })
+    },
+  }
+}
+
 export default defineConfig({
   main: {
     define: {
@@ -97,7 +110,7 @@ export default defineConfig({
   },
   renderer: {
     root: path.resolve(HERE, 'src/renderer'),
-    plugins: [react(), tailwindcss(), cspMeta()],
+    plugins: [react(), tailwindcss(), cspMeta(), mediapipeLicence()],
     define: {
       'import.meta.env.VITE_WEFTCUT_EDIT_TRACE': JSON.stringify(process.env.WEFTCUT_EDIT_TRACE === '1' ? '1' : '0'),
       'import.meta.env.VITE_WEFTCUT_E2E': JSON.stringify(

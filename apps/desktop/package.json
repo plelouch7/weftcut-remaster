@@ -84,6 +84,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@mediapipe/tasks-vision": "1.5.0",
     "@napi-rs/cli": "^3.10.5",
     "@playwright/test": "^1.63.0",
     "@stryker-mutator/core": "^10.0.0",

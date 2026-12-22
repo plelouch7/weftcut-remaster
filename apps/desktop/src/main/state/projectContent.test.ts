@@ -10,7 +10,7 @@ function projectAt(dir: string) {
   const content = {
     [`${dir}/Media/clip.mp4`]: 'clip', [`${dir}/Media/sub/x.wav`]: 'x', [`${dir}/Media/sub/deeper/y.png`]: 'y',
     [`${dir}/TASTE.md`]: 'taste', [`${dir}/export.json`]: '{}', [`${dir}/view.json`]: '{}',
-    [`${dir}/Fonts/Example-Bold.ttf`]: 'font', [`${dir}/LUTs/look-0a1b2c3d.cube`]: 'lut', [`${dir}/Styles/mine/STYLE.md`]: 'style',
+    [`${dir}/Fonts/Example-Bold.ttf`]: 'font', [`${dir}/LUTs/look-0a1b2c3d.cube`]: 'lut', [`${dir}/Mattes/0123456789abcdef.matte`]: 'matte', [`${dir}/Styles/mine/STYLE.md`]: 'style',
     [`${dir}/.gitignore`]: '/my-notes/\n',
   }
   const local = {

@@ -75,6 +75,18 @@ The built-in "lower-third" Motif bundles the Inter typeface
 **SIL Open Font License 1.1** — see
 `apps/desktop/src/shared/motifs/builtin/lower-third/assets/LICENSE`.
 
+## MediaPipe Tasks Vision and the selfie segmentation model
+
+Background removal bundles Google's `@mediapipe/tasks-vision` WebAssembly runtime
+and the MediaPipe Selfie Segmentation model
+(`apps/desktop/src/renderer/matte/selfie_segmenter.tflite`, unmodified, from
+<https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite>,
+SHA-256 `191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b`).
+Both are under the **Apache License 2.0**. The license and the runtime's own
+notices ship in the app's renderer folder as `licenses/mediapipe/LICENSE.txt` and
+`licenses/mediapipe/NOTICE.txt`. The runtime can send usage metrics to Google;
+WeftCut refuses those requests, so none are sent.
+
 ## npm and Rust dependencies
 
 Bundled JavaScript/TypeScript dependencies (npm) and statically linked Rust

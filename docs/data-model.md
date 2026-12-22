@@ -351,7 +351,8 @@ bake catalogued in `shared/audioEffects/` (ADR 0063). The command layer enforces
 (`EffectKindNotApplicable`); audio effect params are static only, and the baked
 artifact is derived, never stored. A `lut` effect also carries `lut`, the name
 of its file in the project's `LUTs/` folder (ADR 0202); a load refuses a value
-that is not a bare `.cube` file name.
+that is not a bare `.cube` file name. A `remove_background` effect carries `matte`
+the same way, naming a file in `Mattes/` (ADR 0206).
 
 **VideoClip.** `crop` is a static retained source rect, normalized; `null` = full
 source. `w`,`h` > 0 and inside `[0,1]²`; writes quantize to 1e-9 and canonicalize
@@ -791,7 +792,8 @@ Save As works out of a failing folder: it writes the whole project to the new
 one, so the old folder's failed flush does not stop it. Like New project, it
 refuses a target that already exists (`ProjectFolderExists`), the open folder
 included, before it writes anything. It copies the project's
-content first (`state/projectContent.ts`: `Media/`, `Fonts/`, `LUTs/`, `Styles/`,
+content first (`state/projectContent.ts`: `Media/`, `Fonts/`, `LUTs/`,
+`Mattes/`, `Styles/`,
 `TASTE.md`, `export.json`, `view.json`, `.gitignore`; Motifs through their own copy), after
 pending font copies have finished, cloning each file where the
 filesystem can, else hard-linking a media file on one volume, else copying, and keeping

@@ -40,6 +40,7 @@ export type ExportFault = { detail?: string } & (
   | { error: 'MotifUnavailable'; motif_ids: string[]; motifs: UnavailableMotif[] }
   /** Files of the project's `LUTs/` a drawn clip is graded with. */
   | { error: 'LutUnavailable'; luts: string[]; layer_ids: string[] }
+  | { error: 'MatteUnavailable'; layer_ids: string[] }
   /** `t_us` is the root timeline's time of the frame that failed. */
   | { error: 'MotifFrameFailed'; motif_id: string; layer_id: string; t_us: number; cause: MotifErrorCode }
   | { error: 'MediaUnavailable'; media: Array<FaultMedia & { state: 'missing' | 'changed' }>; layer_ids: string[] }
@@ -198,6 +199,14 @@ const RULES: { [K in ExportFaultKind]: KindRule<K> } = {
       { action: 'call', tool: 'delete_effect', change: ['effect_id'], layer_ids: f.layer_ids },
       { action: 'ask_user', about: 'where the LUT file went' }, AGAIN],
     detail: (t, f) => t('export.fault.lut_unavailable', { files: f.luts.join(t('export.list_separator')) }),
+  },
+  MatteUnavailable: {
+    refusal: 'invalid_request', job: 'export_failed',
+    cause: f => `the background removal of clip(s) ${list(f.layer_ids)} has no usable matte: its file is gone from the project's Mattes folder, or the clip plays another video than the one analysed; nothing was exported`,
+    next: () => 'ask the user to run the analysis again on the Remove Background effect of those clips (only the app window can), or call delete_effect on them; then call start_export with a new request_id',
+    options: f => [{ action: 'ask_user', about: 'running the background analysis again' },
+      { action: 'call', tool: 'delete_effect', change: ['effect_id'], layer_ids: f.layer_ids }, AGAIN],
+    detail: (t, f) => t('export.fault.matte_unavailable', { clips: f.layer_ids.length }),
   },
   MotifFrameFailed: {
     refusal: 'internal', job: 'export_failed',

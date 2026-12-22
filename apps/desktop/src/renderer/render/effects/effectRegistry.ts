@@ -14,6 +14,7 @@ import { ChromaKeyFilter, type ChromaParamName } from "./filters/ChromaKeyFilter
 import { SharpenFilter } from "./filters/SharpenFilter";
 import { HighlightsFilter } from "./filters/HighlightsFilter";
 import { MaskFilter, type MaskShape } from "./filters/MaskFilter";
+import { MatteFilter } from "./filters/MatteFilter";
 import { GradeFilter, LutFilter } from "./filters/GradeFilter";
 import { COLOR_BALANCE_SHADER, SHADOWS_SHADER, VIBRANCE_SHADER, type GradeShader } from "./filters/gradeSources";
 import {
@@ -24,6 +25,7 @@ import {
   writeTint,
 } from "./filters/colorMatrices";
 import { lutTexture } from "./lutStore";
+import { matteStore } from "./matteStore";
 import type { EffectView } from "../../ipc";
 
 /// Picker grouping only — purely presentational. The render path never reads
@@ -86,7 +88,8 @@ export interface UiEffectDescriptor {
 
 export interface EffectDescriptor extends UiEffectDescriptor {
   create(): Filter;
-  /// Hands the filter what of the instance is not a number param (a LUT file).
+  /// Hands the filter what of the instance is not a number param (a LUT or matte
+  /// file).
   /// Called every frame, before the params.
   bind?(filter: Filter, effect: EffectView): void;
   params: Record<string, EffectParamSpec>;
@@ -202,6 +205,19 @@ const REGISTRY: Record<string, EffectDescriptor> = {
       }]),
     ),
     colorGroups: [{ params: ["keyR", "keyG", "keyB"] }],
+    fidelity: "f16-verified",
+    colorspace: "display-gamma",
+  },
+  remove_background: {
+    kind: "remove_background",
+    nameI18nKey: "effects.remove_background.name",
+    category: "keying",
+    create: () => new MatteFilter(),
+    bind: (f, effect) => (f as MatteFilter).setMatte(effect.matte ? matteStore.get(effect.matte) : null),
+    params: Object.fromEntries(Object.entries(VISUAL_EFFECT_PARAMS.remove_background!).map(([name, spec]) => [name, {
+      ...spec,
+      apply: (f: Filter, v: number) => (f as MatteFilter).applyParam(name, v),
+    }])),
     fidelity: "f16-verified",
     colorspace: "display-gamma",
   },

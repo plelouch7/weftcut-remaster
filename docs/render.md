@@ -19,7 +19,7 @@ Motif capture and caching: [`motifs.md`](motifs.md).
   instances and their keyframeable params; the renderer owns the catalog
   (`effects/effectRegistry.ts`: blur, chroma key, sharpen, brightness,
   contrast, highlights, shadows, saturation, vibrance, white balance, colour
-  balance, LUT, and the circle, rectangle and gradient masks; brightness,
+  balance, LUT, background removal, and the circle, rectangle and gradient masks; brightness,
   contrast, saturation and white balance are matrices on Pixi's
   `ColorMatrixFilter`, blur is stock, the rest are shaders authored
   here).
@@ -33,6 +33,12 @@ Motif capture and caching: [`motifs.md`](motifs.md).
   effect passes the picture through. `runExport` reads every LUT the range draws
   (`effects/lutsToDraw.ts`) before the Worker starts and fails with
   `LutUnavailable` when one is missing.
+- **Background removal** ([ADR 0206](adr/0206-a-background-is-removed-by-a-matte-the-project-keeps.md)):
+  `MatteFilter` samples a 256 × 256 coverage picture, picked by the source time of
+  the frame on screen (`boundFramePtsUs`) so a late frame keeps its own matte. It
+  loads like a LUT, through the same `effects/assetStore.ts`, and stays deflated in
+  memory. `runExport` fails with `MatteUnavailable` when a matte is missing or was
+  made for another media.
 - **Crop** is the last filter on a video sprite: after the effect chain,
   before transition capture, and applied even when preview effects are
   bypassed. One cached `CropFilter` per layer (`render/CropFilter.ts`,

@@ -14,7 +14,7 @@ screen, all need the same thing: where a subject is in every picture.
 ## Decision
 
 - **The user clicks the subject.** The eyedropper's frozen preview takes the click.
-  Finding a subject unasked needs a detection model, which WeftCut does not ship.
+  Finding a subject unasked needs a detection model.
 - **Tracking is native and writes nothing.** `track_motion` decodes grey pictures
   at most 640 px wide, both ways from the one clicked in, and finds the subject by
   normalised cross-correlation, to a fraction of a pixel. The first look is

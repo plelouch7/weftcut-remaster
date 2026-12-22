@@ -22,6 +22,9 @@ pub struct Effect {
     /// A `lut` effect's file, by its name in the project's `LUTs/`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lut: Option<String>,
+    /// A `remove_background` effect's file, by its name in the project's `Mattes/`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matte: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -53,16 +56,21 @@ mod tests {
         assert!(e.params.is_empty());
     }
 
-    /// A dropped field would lose the project's LUT on the way through Rust.
+    /// A dropped field would lose the project's LUT or matte on the way through Rust.
     #[test]
-    fn a_lut_effect_keeps_its_file_and_others_gain_none() {
+    fn an_effect_keeps_its_files_and_others_gain_none() {
         let wire = serde_json::json!({
             "id": "00000000-0000-0000-0000-000000000021",
-            "kind": "lut", "enabled": true, "params": {}, "lut": "look-0a1b2c3d.cube",
+            "kind": "lut", "enabled": true, "params": {}, "lut": "look-0a1b2c3d.cube", "matte": "0123456789abcdef.matte",
         });
         let e: Effect = serde_json::from_value(wire.clone()).expect("a lut effect deserializes");
         assert_eq!(serde_json::to_value(&e).unwrap(), wire);
-        let plain = Effect { lut: None, ..e };
-        assert!(serde_json::to_value(&plain).unwrap().get("lut").is_none());
+        let plain = serde_json::to_value(&Effect {
+            lut: None,
+            matte: None,
+            ..e
+        })
+        .unwrap();
+        assert!(plain.get("lut").is_none() && plain.get("matte").is_none());
     }
 }

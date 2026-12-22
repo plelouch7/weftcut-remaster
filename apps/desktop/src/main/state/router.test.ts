@@ -37,7 +37,7 @@ const ALL_CHANNELS: readonly string[] = [
   // router special-cases (summary / history read / settings / persistence seam / agent-session)
   'project_summary', 'project_publication', 'project_history_view', 'get_project_settings', 'project_open', 'project_save_as',
   'project_new_workspace', 'project_save', 'project_close', 'project_save_status', 'agent_session_end', 'agent_session_begin',
-  'read_lut',
+  'read_lut', 'read_matte',
   'project_portability', 'project_trash_motif_folder',
   'project_pack_plan', 'project_pack', 'project_pack_cancel', 'project_unpack_inspect', 'project_unpack',
   'review_view', 'review_activity_view', 'review_approve_all', 'review_revert_all', 'review_mark_seen',
@@ -55,7 +55,7 @@ const ALL_CHANNELS: readonly string[] = [
   'audio_fx_snapshot', 'ensure_export_audio_fx', 'audio_fx_reverify',
   // hybrids (native-compute → TS-write)
   'import_media', 'reverse_layers', 'stabilize_layer', 'track_motion', 'drop_shot_markers', 'apply_shot_cuts', 'mark_pauses', 'mark_beats', 'remove_pauses',
-  'apply_subtitles', 'synthesize_speech', 'apply_lut',
+  'apply_subtitles', 'synthesize_speech', 'apply_lut', 'apply_matte',
   // clip compute (actor-resolved { layer, media } slice, no actor write)
   'detect_pauses', 'transcribe_clip', 'describe_clip',
   // direct-napi reads (served by an index.ts intercept, never by the router)

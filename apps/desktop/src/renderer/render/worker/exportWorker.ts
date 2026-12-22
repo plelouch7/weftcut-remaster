@@ -36,6 +36,7 @@ import { PackYuvPlanar } from "../yuv/PackYuvPlanar";
 import { webgpuDeviceOf } from "../webgpuDevice";
 import { loadFontsIntoFaceSet, syncFaces } from "../fonts/loadFontsIntoFaceSet";
 import { seedLut } from "../effects/lutStore";
+import { matteStore } from "../effects/matteStore";
 import { initEval } from "@/eval";
 import { MotifFrameInbox, closeMotifPacket } from "./motifStream";
 import { paceSystemTicker } from "../pixiSystemTicker";
@@ -136,6 +137,7 @@ async function runExport(req: Extract<ExportRequest, { type: "start" }>) {
   const stills = !nativeSink ? req.stills ?? null : null;
 
   for (const [name, text] of Object.entries(req.luts)) seedLut(name, text);
+  for (const [name, bytes] of Object.entries(req.mattes)) matteStore.seed(name, bytes);
 
   // Register every font Text draws with into the Worker's font set BEFORE
   // the renderer initializes, the way preview does. OffscreenCanvas has no

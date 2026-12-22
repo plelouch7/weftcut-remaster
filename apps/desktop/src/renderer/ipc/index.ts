@@ -319,6 +319,8 @@ export interface EffectView {
   params: Record<string, AnimTrack<number>>;
   /// A `lut` effect's file, by its name in the project's `LUTs/`.
   lut?: string;
+  /// A `remove_background` effect's file, by its name in the project's `Mattes/`.
+  matte?: string;
 }
 
 /// Partial update for an effect — mirrors main's `EffectPatch`. Ordinary param
@@ -1538,6 +1540,16 @@ export async function applyLut(layerId: string, effectId: string, path: string):
 /// The text of a file in the project's `LUTs/`, or null when it is not there.
 export function readLut(name: string): Promise<string | null> {
   return invoke<string | null>("read_lut", { name });
+}
+
+/// Keep a computed matte in the project and draw `effectId` with it.
+export async function applyMatte(layerId: string, effectId: string, data: Uint8Array): Promise<void> {
+  await invoke("apply_matte", { layerId, effectId, data });
+}
+
+/// A file of the project's `Mattes/`, or null when it is not there.
+export function readMatte(name: string): Promise<Uint8Array | null> {
+  return invoke<Uint8Array | null>("read_matte", { name });
 }
 
 /// Reorder an effect within its layer's chain (0 = applied first).

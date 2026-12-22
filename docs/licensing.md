@@ -47,6 +47,14 @@ LGPL §6 obligations and how they're met:
 Linux additionally bundles libva (MIT) for VA-API copy-back; its notice ships
 as `resources/native-decode/LIBVA-LICENSE.txt` and the pack gate asserts it.
 
+## MediaPipe (Apache 2.0)
+
+The renderer bundles `@mediapipe/tasks-vision` and one model for background
+removal ([ADR 0206](adr/0206-a-background-is-removed-by-a-matte-the-project-keeps.md)).
+Apache 2.0 §4 asks for the license and the notices to travel with them: the
+renderer build emits both into `licenses/mediapipe/`, and fails when the package
+has none.
+
 ## GPL lane (encode/transcode sidecar)
 
 Binaries staged by `apps/desktop/scripts/fetch-ffmpeg.mjs` (gyan.dev on

@@ -3,15 +3,16 @@
 // `read_lut` hands the renderer its text. Drawing is the renderer's
 // (render/effects/lutStore.ts).
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { CubeError, isLutFileName, LUT_MAX_BYTES, LUTS_DIR, parseCube, type LutProblem } from '../../shared/effects/cube'
-import { foldCase, portableFileName } from '../../shared/projectPath'
+import { portableFileName } from '../../shared/projectPath'
 import { CommandFailure } from './errors'
 import { McpArgError, mcpDef } from './mcp-commands'
 import { effectRecord } from './mcp-results'
 import { captureImportSession, type MediaImportDeps } from './mediaImport'
 import { checkLayerEditable } from './mutations/helpers'
+import { storeProjectAsset } from './projectAsset'
 import type { Animated } from './model'
 
 const refuse = (file: string, reason: LutProblem): never => {
@@ -44,21 +45,7 @@ async function store(dir: string, file: string, text: string): Promise<string> {
   const own = path.basename(file).replace(/\.cube$/i, '').replace(new RegExp(`-${hash}$`), '')
   const stem = portableFileName(own.replace(/^\.+/, '').slice(0, 80) || 'lut', () => false)
   const name = `${stem}-${hash}.cube`
-  const folder = path.join(dir, LUTS_DIR)
-  await mkdir(folder, { recursive: true })
-  // The spelling on disk, so the project opens on a case-sensitive volume too.
-  const held = (await readdir(folder)).find((n) => foldCase(n) === foldCase(name))
-  if (held !== undefined) return held
-  const target = path.join(folder, name)
-  const part = `${target}.${process.pid}.tmp`
-  try {
-    await writeFile(part, text)
-    await rename(part, target)
-  } catch (e) {
-    await rm(part, { force: true })
-    throw e
-  }
-  return name
+  return storeProjectAsset(dir, LUTS_DIR, name, text)
 }
 
 /** `apply_lut`: one commit that adds a `lut` effect, or points `effect_id` at

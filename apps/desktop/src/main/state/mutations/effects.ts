@@ -21,6 +21,8 @@ export interface EffectPatch {
   params?: Record<string, Animated<number> | null> | null
   /** Sent by `apply_lut` (../lut.ts) alone, which has stored the file. */
   lut?: string
+  /** Sent by `apply_matte` (../matte.ts) alone, which has stored the file. */
+  matte?: string
 }
 
 /** Locate the layer's effect chain or throw LayerNotFound. */
@@ -82,6 +84,7 @@ export function applyUpdateEffect(p: Project, layerId: Uuid, effectId: Uuid, pat
   }
   if (typeof patch.enabled === 'boolean') e.enabled = patch.enabled
   if (patch.lut !== undefined) e.lut = patch.lut
+  if (patch.matte !== undefined) e.matte = patch.matte
   if (patch.params && typeof patch.params === 'object') {
     // The SECOND effect-param write entry, alongside applyUpdateLayerParamTrack's
     // `effects[..].params[..]` path — so quantization has to happen at both or the

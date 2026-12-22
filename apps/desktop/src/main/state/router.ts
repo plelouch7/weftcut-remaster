@@ -18,6 +18,7 @@ export type Route =
   | { kind: 'projectSettings' } // actor.snapshot().settings
   | { kind: 'saveStatus' }    // whether project.wcpr is reaching disk (shared/save-status.ts) — READ-only
   | { kind: 'portability' }   // the portability check (state/portability.ts) and its cleanup — never a project write
+  | { kind: 'matte' }         // a file of the project's Mattes/ (state/matte.ts) — READ-only
   | { kind: 'lut' }           // the text of a file in the project's LUTs/ (state/lut.ts) — READ-only
   | { kind: 'pack' }          // Pack project and unpack (state/projectPack.ts) — no project write; an unpack opens through 'open'
   | { kind: 'open' } | { kind: 'saveAs' } | { kind: 'newWorkspace' } | { kind: 'save' } | { kind: 'close' }
@@ -70,7 +71,7 @@ export type Route =
 export const HYBRID_CHANNELS: ReadonlySet<string> = new Set([
   'import_media', 'drop_shot_markers', 'apply_shot_cuts', 'mark_pauses', 'mark_beats',
   'remove_pauses', 'apply_subtitles', 'synthesize_speech', 'reverse_layers', 'stabilize_layer', 'track_motion',
-  'apply_lut',
+  'apply_lut', 'apply_matte',
 ])
 
 /** Read-only channels whose Rust entry point is a direct napi method (or the
@@ -194,6 +195,7 @@ export function routeChannel(channel: string): Route {
     // folder lacks, and its one action: a folder under Motifs/ no layer
     // places, to the system trash. Neither is project content.
     case 'read_lut': return { kind: 'lut' }
+    case 'read_matte': return { kind: 'matte' }
     case 'project_portability':
     case 'project_trash_motif_folder': return { kind: 'portability' }
     // A pack reads the project folder after the flush Save As makes; an

@@ -135,7 +135,7 @@ export function linkRecord(p: Project, id: Uuid): LinkRecord | null {
   return null
 }
 
-export interface EffectRecord { effect_id: Uuid; layer_id: Uuid; kind: string; enabled: boolean; index: number; params: Record<string, unknown>; lut?: string }
+export interface EffectRecord { effect_id: Uuid; layer_id: Uuid; kind: string; enabled: boolean; index: number; params: Record<string, unknown>; lut?: string; matte?: string }
 export function effectRecord(p: Project, layerId: Uuid, effectId: Uuid): EffectRecord | null {
   const hit = located(p, layerId)
   if (!hit) return null
@@ -149,7 +149,7 @@ export function effectRecord(p: Project, layerId: Uuid, effectId: Uuid): EffectR
   const params: Record<string, unknown> = {}
   for (const k of Object.keys(effectParamSpecs(e.kind) ?? {})) { const d = effectParamDefault(e.kind, k); if (d !== null) params[k] = d }
   for (const [k, track] of Object.entries(e.params)) params[k] = track.mode === 'Static' ? track.value : localKeyTimes(track)
-  return { effect_id: e.id, layer_id: layerId, kind: e.kind, enabled: e.enabled, index, params, ...(e.lut ? { lut: e.lut } : {}) }
+  return { effect_id: e.id, layer_id: layerId, kind: e.kind, enabled: e.enabled, index, params, ...(e.lut ? { lut: e.lut } : {}), ...(e.matte ? { matte: e.matte } : {}) }
 }
 
 export interface MediaRecord {

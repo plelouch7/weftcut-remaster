@@ -2260,6 +2260,7 @@ const enUS = {
       renderer_unavailable: "The app window that renders the export closed or wasn't ready, so the export stopped.",
       encoder_failed: "The encoder failed while exporting.",
       lut_unavailable: "LUT files missing or unreadable: {{files}}. Nothing was exported. Choose them again in the clip’s effects, or remove the LUT effect.",
+      matte_unavailable: "Background removal data is missing or belongs to another video (clips: {{clips}}). Nothing was exported. Run the analysis again in the clip’s effects, or remove the effect.",
       motif_frame_failed: "A Motif couldn't render a frame during the export.",
       media_unavailable: "{{labels}} is missing or changed on disk, so nothing was exported. Relink or re-import it, then export again.",
       destination_refused: "The export can't be saved to {{path}}. Choose another folder or a shorter name.",
@@ -2997,6 +2998,20 @@ const enUS = {
         highlightsG: "Highlights · green",
         highlightsB: "Highlights · blue",
       },
+    },
+    remove_background: {
+      name: "Remove Background",
+      desc: "Keep the people, hide everything else",
+      params: { edge: "Edge", softness: "Softness" },
+      analyse: "Find people in the clip",
+      again: "Run the analysis again",
+      busy: "Finding people… {{percent}}%",
+      cancel: "Cancel",
+      hint: "Works on people in video clips. Hair and fast movement can leave rough edges.",
+      missing: "The analysis file is not in the project’s Mattes folder. The clip shows with its background.",
+      other_media: "This clip now plays another video. Run the analysis again.",
+      partial: "Part of this clip was not analysed. Run the analysis again.",
+      not_ready: "No video file of this clip can be read yet. Wait for its preparation to finish.",
     },
     lut: {
       name: "LUT",
@@ -3782,6 +3797,9 @@ const enUS = {
     reverse_done: "Reversed “{{clip}}”",
     stabilize_started: "Stabilizing “{{clip}}”",
     stabilize_done: "Stabilization changed on “{{clip}}”",
+    remove_background_started: "Removing the background of “{{clip}}”",
+    remove_background_done: "Background removed from “{{clip}}”",
+    remove_background_stopped: "Background removal of “{{clip}}” stopped",
     mark_pauses_started: "Marking pauses in “{{clip}}”",
     // The COUNT is the whole point of the row: the marks land in the ruler's
     // lower half, which the user may not have been looking at.

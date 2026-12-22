@@ -120,7 +120,7 @@ function words(l: Layer, offset: number, duration: number): unknown {
 export function playbackValues(l: Layer, offset: number, duration: number): unknown {
   const params = { ...l.params } as Record<string, unknown>
   for (const key of ['media', 'src_in_us', 'src_out_us', 'content_window', 'source_phase', 'fade_in_us', 'fade_out_us', 'fade_phase', 'intro', 'outro', 'graphic_role', 'role', 'word_highlight']) delete params[key]
-  const effects = l.effects.filter(e => e.enabled).map(e => ({ kind: e.kind, params: values(e.params, offset, duration), ...(e.lut ? { lut: e.lut } : {}) }))
+  const effects = l.effects.filter(e => e.enabled).map(e => ({ kind: e.kind, params: values(e.params, offset, duration), ...(e.lut ? { lut: e.lut } : {}), ...(e.matte ? { matte: e.matte } : {}) }))
   const lit = words(l, offset, duration)
   return { params: values(params, offset, duration), effects, fades: fades(l, offset, duration), presets: presets(l, offset, duration), ...(lit ? { words: lit } : {}) }
 }

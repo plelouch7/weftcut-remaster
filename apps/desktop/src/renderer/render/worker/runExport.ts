@@ -10,7 +10,7 @@
 // this resolves.
 
 import { convertFileSrc } from "@/bridge/ipc";
-import { openVideoSinkPort, readLut } from "../../ipc";
+import { openVideoSinkPort, readLut, readMatte } from "../../ipc";
 import { openDecodeSession } from "../../ipc/decodeSession";
 import { faceBytes, loadBundledFontBytes } from "../fonts/registry";
 import { whenFontIndexComplete } from "../fonts/fontIndexStore";
@@ -23,7 +23,8 @@ import { referencedVideoMediaIds } from "../activeVideoLayers";
 import { rootCompositionOf } from "../../ipc/compositions";
 import { exportMotifPlanner } from "../exportMotifSource";
 import { motifLayersToBake } from "../exportBake";
-import { lutsToDraw } from "../effects/lutsToDraw";
+import { lutsToDraw, mattesToDraw } from "../effects/lutsToDraw";
+import { parseMatte } from "../../../shared/effects/matte";
 import { MotifFrameProducer } from "./motifStream";
 import { acquireExportResources } from '../resourceClient';
 import { exportFrameCount } from "./frameGrid";
@@ -207,9 +208,10 @@ export async function runExport(init: RunExportInit): Promise<RunExportResult> {
   // Resolve asynchronous setup before owning a worker. A failed font read or
   // cancellation here must not leave an idle worker behind.
   const hasMotifs = motifLayersToBake(summary, startUs, endUs, fpsNum, fpsDen).length > 0;
-  const [fonts, luts] = await Promise.all([
+  const [fonts, luts, mattes] = await Promise.all([
     exportFonts(summary),
     init.stills?.effects === false ? {} : exportLuts(summary, startUs, endUs),
+    init.stills?.effects === false ? {} : exportMattes(summary, startUs, endUs),
   ]);
   init.signal?.throwIfAborted();
 
@@ -310,6 +312,7 @@ export async function runExport(init: RunExportInit): Promise<RunExportResult> {
       : {}),
     fonts,
     luts,
+    mattes,
   };
 
   let framesEncoded = 0;
@@ -501,4 +504,21 @@ async function exportLuts(summary: ProjectSummary, startUs: number, endUs: numbe
   }
   if (missing.length > 0) throw new ExportFaultError({ error: "LutUnavailable", luts: missing, layer_ids: [...layerIds] });
   return luts;
+}
+
+/// The mattes the range draws with. One that cannot be read, or that was made
+/// for another media, fails the export: the background would show. MAIN-THREAD
+/// ONLY (IPC).
+async function exportMattes(summary: ProjectSummary, startUs: number, endUs: number): Promise<Record<string, Uint8Array>> {
+  const mattes: Record<string, Uint8Array> = {};
+  const layerIds = new Set<string>();
+  for (const [name, clips] of mattesToDraw(summary, startUs, endUs)) {
+    const bytes = await readMatte(name);
+    let media: string | null = null;
+    try { media = bytes && parseMatte(bytes).media; } catch { /* damaged: reported with the missing ones */ }
+    for (const [layerId, mediaId] of clips) if (mediaId !== media) layerIds.add(layerId);
+    if (bytes && media !== null) mattes[name] = bytes;
+  }
+  if (layerIds.size > 0) throw new ExportFaultError({ error: "MatteUnavailable", layer_ids: [...layerIds] });
+  return mattes;
 }

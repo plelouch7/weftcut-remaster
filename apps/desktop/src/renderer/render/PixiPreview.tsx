@@ -67,7 +67,7 @@ import {
   type HostBox,
 } from "./decoder/playbackResolution";
 import { noteResolution } from "./decoder/decodeCapability";
-import { logEmit, readLut, type MediaSummary } from "../ipc";
+import { logEmit, readLut, readMatte, type MediaSummary } from "../ipc";
 import {
   resetUnderrunState,
   setUnderrunState,
@@ -77,6 +77,7 @@ import {
   subscribeEffectOverrides,
 } from "./effects/effectOverrides";
 import { setLutReader, subscribeLuts } from "./effects/lutStore";
+import { matteStore } from "./effects/matteStore";
 import { hasTransformOverrides, subscribeTransformOverrides } from "./transformOverrides";
 import { subscribeMotifCatalog } from "./motifs/catalog";
 import { subscribeMotifPreview } from "./motifs/previewOverlay";
@@ -630,10 +631,12 @@ export const PixiPreview = forwardRef<PixiPreviewHandle, Props>(function PixiPre
         compositor.compositeFrame(engine.positionUs());
       };
       const unsubOverrides = subscribeEffectOverrides(recomposite);
-      // A LUT asked for by a composite finishes loading after it.
+      // A LUT or matte asked for by a composite finishes loading after it.
       setLutReader(readLut);
       const unsubLuts = subscribeLuts(recomposite);
-      unsubOverridesRef.current = () => { unsubOverrides(); unsubLuts(); };
+      matteStore.setReader(readMatte);
+      const unsubMattes = matteStore.subscribe(recomposite);
+      unsubOverridesRef.current = () => { unsubOverrides(); unsubLuts(); unsubMattes(); };
       // On-canvas gizmo drag: same reason as the two above — the transient
       // delta is only read inside compositeFrame, and while paused nothing
       // else calls it, so the dragged layer would not move until the commit.

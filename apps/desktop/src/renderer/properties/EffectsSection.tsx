@@ -41,6 +41,7 @@ import { AudioRegionRow } from "./AudioRegionRow";
 import { EffectParamFields } from "./EffectParamField";
 import { EffectPicker } from "./EffectPicker";
 import { LutFileRow } from "./LutFileRow";
+import { RemoveBackgroundRow } from "./RemoveBackgroundRow";
 import { TrackSubjectField } from "./TrackingFields";
 import { AppIcon } from "@/components/AppIcon";
 
@@ -397,6 +398,7 @@ function EffectRow({
             <TrackSubjectField layer={layer} effect={effect} action="follow" tInLayerUs={tInLayerUs} playheadInSpan={playheadInSpan} onMutated={onMutated} />
           )}
           {effect.kind === "lut" && <LutFileRow layer={layer} effect={effect} run={run} />}
+          {effect.kind === "remove_background" && <RemoveBackgroundRow layer={layer} effect={effect} />}
           <EffectParamFields
             layer={layer}
             effect={effect}
