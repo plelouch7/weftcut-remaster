@@ -7,7 +7,7 @@ import type { IdGen } from '../ids'
 import { CommandFailure } from '../errors'
 import { frameGrid, snapOnGrid } from '../snap'
 import { contentAt, writeLayerTiming } from '../../../renderer/layerTiming'
-import { contentTiming, divideTime, exactTime, floorTime, ZERO_TIME } from '../../../renderer/timeMapping'
+import { contentTiming, divideTime, exactTime, floorTime } from '../../../renderer/timeMapping'
 import { resolveAnimated } from '../../../renderer/render/animated'
 import { forEachAnimatedF64 } from './animated'
 import { applyDurationAutofit, cloneLayer, insertSorted, locateLayerIn, requireLayer, requireSameComposition } from './helpers'
@@ -79,7 +79,8 @@ function holdOf(after: Layer, id: Uuid, start: number, end: number): Layer {
   params.fade_in_us = 0
   params.fade_out_us = 0
   delete params.fade_phase
-  const src = floorTime(contentAt(params, ZERO_TIME))
+  // One µs late on the timeline, as `pictureAtUs` reads the clip being held.
+  const src = floorTime(contentAt(params, exactTime(1)))
   writeLayerTiming(hold, contentTiming(exactTime(src), exactTime(src + 1), divideTime(exactTime(1), exactTime(end - start))))
   return hold
 }

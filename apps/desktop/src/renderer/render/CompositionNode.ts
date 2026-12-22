@@ -1,7 +1,7 @@
 import { ROOT_CLOCK, localAt, type CompositionClock } from './compositionClock';
 import { approximateTime } from '../timeMapping';
 import { fadeMul } from "../eval";
-import { contentAtUs, rateAtUs } from '../layerTiming';
+import { contentAtUs, pictureAtUs, rateAtUs, type TimedParams } from '../layerTiming';
 // One composition INSTANCE's sprites and Pixi Container, drawn at a time
 // on that composition's own clock. The Compositor holds one node for the open
 // composition and stages its container; a `CompositionRefSprite` holds one for
@@ -799,7 +799,7 @@ export class CompositionNode {
         continue;
       }
       if (layer.params.kind !== "VideoClip") continue;
-      const srcTUs = contentAtUs(layer.params, tUs - layer.t_start_us);
+      const srcTUs = this.pictureTime(layer.params, tUs - layer.t_start_us);
       // A first visit has no held texture at all. It needs the same atomic
       // scene handoff as replay; clearing the outgoing scene here paints black.
       // Forward underruns may reuse this clip's already presented pixels.
@@ -932,7 +932,7 @@ export class CompositionNode {
       // will see the revived handle here.
       if (c.source.disposed) continue;
       const layerLocalUs = tUs - layer.t_start_us;
-      const srcTUs = contentAtUs(layer.params, layerLocalUs);
+      const srcTUs = this.pictureTime(layer.params, layerLocalUs);
       void c.source.requestFrameAt(srcTUs);
     }
     for (const ref of this.refs.values()) {
@@ -941,6 +941,12 @@ export class CompositionNode {
       if (tUs < layer.t_start_us || tUs >= layer.t_end_us) continue;
       ref.sprite.node.anchor(contentAtUs(layer.params, tUs - layer.t_start_us));
     }
+  }
+
+  /// One rule for every read of a clip's ring: the swap, readiness and paint
+  /// paths compare these times with each other.
+  private pictureTime(params: TimedParams, localUs: number): number {
+    return pictureAtUs(params, localUs, approximateTime(this.clock.rate));
   }
 
   /// Every live (non-disposed) clip below this node, this node's first.
@@ -1468,7 +1474,7 @@ export class CompositionNode {
     // Playhead off this clip → can't prove the proxy has the visible frame
     // yet; keep the original and retry on a later tick.
     if (tUs < layer.t_start_us || tUs >= layer.t_end_us) return;
-    const srcTUs = contentAtUs(layer.params, tUs - layer.t_start_us);
+    const srcTUs = this.pictureTime(layer.params, tUs - layer.t_start_us);
     void state.handle.requestFrameAt(srcTUs);
     if (swapHoldsFrameFor(clip, state.handle.ring, srcTUs)) this.completeSwap(layerId, clip, state);
   }
@@ -1531,7 +1537,7 @@ export class CompositionNode {
       layer.id,
       resolveVideoClipView(layer.params, layerLocalUs),
     );
-    const srcTUs = contentAtUs(params, layerLocalUs);
+    const srcTUs = this.pictureTime(params, layerLocalUs);
 
     const media = this.host.mediaById(params.media_id);
 

@@ -1,4 +1,4 @@
-import { contentAtUs } from '../../layerTiming';
+import { pictureAtUs } from '../../layerTiming';
 import { approximateTime } from '../../timeMapping';
 import type { CompositionSummary, LayerSummary, ProjectSummary } from "../../ipc";
 import { forEachLayerInTime, instanceKey } from "../compositionWalk";
@@ -45,7 +45,7 @@ export function planPreviewDecodePriority(
   const add = (layer: LayerSummary, path: string, start: number, end: number, headUs: number, rate = 1): void => {
     if (layer.params.kind !== "VideoClip" || start >= end) return;
     const target = { layer, path, key: instanceKey(path, layer.id), tStartUs: start, tEndUs: end,
-      sourceUs: contentAtUs(layer.params, headUs + Math.max(0, tUs - start) * rate) };
+      sourceUs: pictureAtUs(layer.params, headUs + Math.max(0, tUs - start) * rate, rate) };
     if (start <= tUs && tUs < end) active.push(target);
     else if (start > tUs && start <= horizonEndUs) {
       future.push(target);

@@ -143,11 +143,9 @@ test('a curve and a reversal export the pictures their source plays', async () =
     expect((await layer()).params).toEqual(before.params);
 
     // A curve that never changes speed is that rate, read through the curve.
-    // Its knots are whole µs, so a time on a source frame's very edge may fall
-    // to the frame before it: aligned pictures, not identical ones.
     await invokeCmd(page, 'retime_layers', { layerIds: [layerId], target: { kind: 'Rate', value: { num: 2, den: 1 } } });
     const flat = await run('flat.mp4');
     await invokeCmd(page, 'retime_layers', { layerIds: [layerId], target: { kind: 'Curve', points: [{ at: 0, speed: 2 }, { at: 1, speed: 2 }] } });
-    matches(await run('curve.mp4'), flat, [0, 15, 45, 87], exportSsimFloor());
+    matches(await run('curve.mp4'), flat, [0, 15, 45, 87], 0.99);
   } finally { await app.close(); }
 });

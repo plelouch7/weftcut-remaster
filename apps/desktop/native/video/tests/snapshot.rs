@@ -37,9 +37,9 @@ fn source_ranges_are_half_open_and_timestamps_follow_the_playback_grid() {
             .next()
             .unwrap()
             .2,
-        80_000
+        80_002
     );
-    assert_eq!(s.active(66_733).next().unwrap().2, 113_366);
+    assert_eq!(s.active(66_733).next().unwrap().2, 113_368);
     assert!(s.active(100_100).next().is_none());
 }
 
@@ -235,7 +235,7 @@ fn transforms_use_layer_time_while_decoder_requests_use_fractional_source_time()
     v["fade_in_us"] = json!(200_000);
     v["crop"] = json!({"x":0.25,"y":0.0,"w":0.5,"h":1.0});
     let s = plan(&p).unwrap();
-    assert_eq!(s.active(200_001).next().unwrap().2, 50_001);
+    assert_eq!(s.active(200_001).next().unwrap().2, 50_002);
     let u = s.passes(200_000)[0].draws[0].params;
     assert_eq!(u.position[0], 20.);
     assert_eq!(u.extent[0], 480.);
@@ -278,8 +278,8 @@ fn nested_clocks_preserve_fractional_phase_and_duplicate_instances_have_independ
     let s = plan(&p).unwrap();
     let selected: Vec<_> = s.active(1).map(|(_, c, t)| (c.slot, t)).collect();
     assert_ne!(selected[0].0, selected[1].0);
-    assert_eq!(selected[0].1, 2);
-    assert_eq!(selected[1].1, 200_002);
+    assert_eq!(selected[0].1, 4);
+    assert_eq!(selected[1].1, 200_004);
     assert_eq!(s.demand().scene_bytes, 2 * 320 * 240 * WORKING_BYTES);
     p["compositions"]["timeline"]["tracks"]
         .as_array_mut()

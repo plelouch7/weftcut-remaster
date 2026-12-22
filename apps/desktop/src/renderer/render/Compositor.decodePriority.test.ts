@@ -1,3 +1,4 @@
+import { pictureAtUs } from "../layerTiming";
 import { Container, Texture, type Application } from "pixi.js";
 import { describe, expect, it, vi } from "vitest";
 
@@ -268,7 +269,7 @@ describe("Compositor preview decode priority wiring", () => {
       .filter(({ event }) => event.kind === "priority");
     expect(priorityEvents).toHaveLength(1);
     expect(upcomingAcquire).toBeGreaterThan(priorityEvents[0]!.index);
-    expect(sessions.get("after-short")?.requestFrameAt).toHaveBeenCalledWith(0);
+    expect(sessions.get("after-short")?.requestFrameAt).toHaveBeenCalledWith(pictureAtUs({}, 0));
     compositor.dispose();
   });
 

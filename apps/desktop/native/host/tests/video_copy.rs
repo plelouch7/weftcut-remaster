@@ -122,20 +122,21 @@ fn check_frames(gpu: &mut Compositor, snapshot: &Arc<Snapshot>, accel: DecodeAcc
             check_pixels(&gpu.read_rgba()?, &vec![0; first.len()], 0, t);
             continue;
         };
-        let frame = if source_us == 0 {
+        let clip_start = source_us < 33_333;
+        let frame = if clip_start {
             decoder.seek_at_or_before(0, || false)?
         } else {
             decoder.next_frame()?
         }
         .ok_or("no decoded frame")?;
-        assert_eq!(frame.pts_us, source_us);
+        assert!((frame.pts_us..frame.pts_us + frame.dur_us).contains(&source_us));
         assert_eq!((frame.width, frame.height), snapshot.size());
         let pixels = rgba(source, &frame);
         if first.is_empty() {
             assert!(pixels.as_chunks::<4>().0.iter().any(|p| p[0] != p[1]));
             first = pixels.clone();
         }
-        assert_eq!(first == pixels, source_us == 0);
+        assert_eq!(first == pixels, clip_start);
         gpu.upload(&input, &frame.data)?;
         gpu.draw(snapshot, t, |_| Some(input.texture()))?;
         if t == 500_000 {

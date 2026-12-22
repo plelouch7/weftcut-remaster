@@ -73,8 +73,10 @@ impl Clock {
         let (n, d) = self.parts(us);
         n as f64 / d as f64
     }
+    /// The source time whose picture shows at `us`, one µs late on both grids.
+    /// Twin of `pictureAtUs` in `src/renderer/layerTiming.ts`, which says why.
     pub fn pts(self, us: i64) -> i64 {
-        let (n, d) = self.parts(us);
-        n.div_euclid(d) as i64
+        let (n, d) = self.parts(us + 1);
+        n.div_euclid(d) as i64 + 1
     }
 }

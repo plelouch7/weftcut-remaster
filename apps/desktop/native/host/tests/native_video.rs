@@ -258,7 +258,8 @@ fn cropped_retimed_video_selects_the_same_pts_and_pixels_in_both_directions() {
     let mut prior = std::collections::HashMap::new();
     for t in [0, 66_667, 200_000, 66_667, 0] {
         let frame = gpu.render(&session.inspect(t), || false).unwrap().unwrap();
-        assert_eq!(frame.selections[0].source_us, t / 2);
+        // Half speed, read one µs late on both grids (`Clock::pts`).
+        assert_eq!(frame.selections[0].source_us, (t + 1) / 2 + 1);
         let pixels = frame.read_rgba().unwrap();
         for (i, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
             assert_eq!(

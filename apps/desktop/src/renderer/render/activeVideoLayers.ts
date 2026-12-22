@@ -1,4 +1,4 @@
-import { contentAtUs, isVariableSpeed, layerRateNumber } from '../layerTiming';
+import { contentAtUs, pictureAtUs, isVariableSpeed, layerRateNumber } from '../layerTiming';
 import { approximateTime } from '../timeMapping';
 // The single source of truth for "which VideoClip layers does export decode?"
 // Both the export Worker's decode loop (exportWorker.ts `activeVideoClips`)
@@ -49,14 +49,15 @@ export function decodePlacement(
   const clockRate = placed.clock ? approximateTime(placed.clock.rate) : 1;
   const at = { layerId, mediaId: params.media_id, tStartUs: placed.tStartUs, srcInUs: contentAtUs(params, placed.headUs) };
   if (isVariableSpeed(params))
-    return { ...at, sourceAt: (tUs) => contentAtUs(params, placed.headUs + (tUs - placed.tStartUs) * clockRate) };
+    return { ...at, sourceAt: (tUs) => pictureAtUs(params, placed.headUs + (tUs - placed.tStartUs) * clockRate, clockRate) };
   const rate = layerRateNumber(params) * clockRate;
   return rate === 1 ? at : { ...at, rate };
 }
 
-/// Source time a placed clip shows at ROOT time `tUs`.
+/// Source time whose picture a placed clip shows at ROOT time `tUs`
+/// (`pictureAtUs`).
 export function decodeSourceAt(l: DecodePlacement, tUs: number): number {
-  return l.sourceAt ? l.sourceAt(tUs) : l.srcInUs + (tUs - l.tStartUs) * (l.rate ?? 1);
+  return l.sourceAt ? l.sourceAt(tUs) : l.srcInUs + (tUs + 1 - l.tStartUs) * (l.rate ?? 1) + 1;
 }
 
 /// Every enabled VideoClip layer on an enabled track whose interval overlaps

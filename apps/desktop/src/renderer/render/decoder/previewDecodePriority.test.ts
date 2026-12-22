@@ -1,3 +1,4 @@
+import { pictureAtUs } from "../../layerTiming";
 import { describe, expect, it } from "vitest";
 
 import type { CompositionSummary, LayerSummary, TrackSummary } from "../../ipc";
@@ -90,10 +91,10 @@ describe("preview decode priority plan", () => {
     const project = summaryFixture({root});
     project.compositions[child.id] = child;
     const plan = planPreviewDecodePriority(root, 4_500_000, 1_000_000, project);
-    expect(plan.upcomingTargets).toMatchObject([{key: "group/leaf", path: "group/", sourceUs: 1_000_000, tStartUs: 5_000_000, tEndUs: 7_000_000}]);
+    expect(plan.upcomingTargets).toMatchObject([{key: "group/leaf", path: "group/", sourceUs: pictureAtUs({}, 1_000_000), tStartUs: 5_000_000, tEndUs: 7_000_000}]);
     expect(plan.poolKeys).toEqual(["group/leaf", "group/leaf#swap"]);
     const playing = planPreviewDecodePriority(root, 5_500_000, 1_000_000, project);
-    expect(playing.activeTargets).toMatchObject([{key: "group/leaf", sourceUs: 1_500_000}]);
+    expect(playing.activeTargets).toMatchObject([{key: "group/leaf", sourceUs: pictureAtUs({}, 1_500_000)}]);
     expect(planPreviewDecodePriority(root, 7_000_000, 1_000_000, project).poolKeys).toEqual([]);
   });
   it("warms across a short intervening clip instead of waiting until that clip starts", () => {

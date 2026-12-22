@@ -3,6 +3,7 @@
 // the incoming one holds the frame for the playhead. Driven through a real
 // Compositor with real FrameRings; the pool hands out fake sessions whose
 // rings the test fills the way a decode lane would.
+import { pictureAtUs } from "../layerTiming";
 import { Container, Texture, type Application } from "pixi.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -228,9 +229,9 @@ describe("Compositor no-flash source swap", () => {
       compositor.compositeFrame(0);
       const incoming = acquired.at(-1)!;
       expect(incoming.init.sourcePath).toBe(COPIED);
-      expect(incoming.requests).toEqual([0]);
+      expect(incoming.requests).toEqual([pictureAtUs({}, 0)]);
       at(pts(15));
-      expect(incoming.requests.at(-1)).toBe(pts(15));
+      expect(incoming.requests.at(-1)).toBe(pictureAtUs({}, pts(15)));
     } finally {
       compositor.dispose();
     }

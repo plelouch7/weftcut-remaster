@@ -112,6 +112,11 @@ fn test_backend() -> Backend {
     test_backend_with_calls(Arc::new(Calls::default()))
 }
 
+/// What a unit-speed clip from zero asks its decoder for (`Clock::pts`).
+fn picture_at(position: i64) -> i64 {
+    position + 2
+}
+
 fn test_backend_with_calls(calls: Arc<Calls>) -> Backend {
     Backend::new(Arc::new(Factory(calls)), crate::test_require_hw())
 }
@@ -151,14 +156,14 @@ fn playing_render_uses_its_matching_ahead_frame_and_rejects_another_position() {
         .unwrap()
         .unwrap();
     drop(first);
-    calls.wait_for(33_333);
-    assert_eq!(calls.snapshot(), vec![0, 33_333]);
+    calls.wait_for(picture_at(33_333));
+    assert_eq!(calls.snapshot(), [0, 33_333].map(picture_at));
 
     let next = renderer
         .render(&request(snapshot.clone(), 33_333, None), || false)
         .unwrap()
         .unwrap();
-    assert_eq!(calls.snapshot(), vec![0, 33_333]);
+    assert_eq!(calls.snapshot(), [0, 33_333].map(picture_at));
     assert_eq!(next.selections[0].pts_us, 33_333);
     drop(next);
     drop(renderer);
@@ -179,13 +184,13 @@ fn playing_render_uses_its_matching_ahead_frame_and_rejects_another_position() {
         .unwrap()
         .unwrap();
     drop(before_different);
-    other_calls.wait_for(33_333);
+    other_calls.wait_for(picture_at(33_333));
     let different = renderer
         .render(&request(snapshot.clone(), 66_667, None), || false)
         .unwrap()
         .unwrap();
     assert_eq!(different.selections[0].pts_us, 66_666);
-    assert_eq!(other_calls.snapshot(), vec![0, 33_333, 66_667]);
+    assert_eq!(other_calls.snapshot(), [0, 33_333, 66_667].map(picture_at));
 }
 
 #[test]
@@ -211,7 +216,7 @@ fn a_request_without_a_next_position_does_not_decode_ahead() {
         .unwrap();
     drop(picture);
     renderer.retire(0).unwrap();
-    assert_eq!(calls.snapshot(), vec![0]);
+    assert_eq!(calls.snapshot(), [0].map(picture_at));
 }
 
 #[test]
@@ -236,7 +241,7 @@ fn a_retired_decoder_takes_its_ahead_frame_with_it() {
         .unwrap()
         .unwrap();
     drop(picture);
-    calls.wait_for(33_333);
+    calls.wait_for(picture_at(33_333));
     renderer.retire(0).unwrap();
     assert!(renderer.ahead[0].is_none());
 
@@ -246,7 +251,7 @@ fn a_retired_decoder_takes_its_ahead_frame_with_it() {
         .unwrap()
         .unwrap();
     assert_eq!(picture.selections[0].pts_us, 33_333);
-    assert_eq!(calls.snapshot(), vec![0, 33_333, 33_333]);
+    assert_eq!(calls.snapshot(), [0, 33_333, 33_333].map(picture_at));
 }
 
 #[test]
@@ -256,7 +261,7 @@ fn a_tripped_ahead_predicate_does_not_cancel_the_following_render() {
     let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/media/tiny.mp4");
     let snapshot = Arc::new(crate::test_snapshot(&project, |_| Ok(file.into())));
     let calls = Arc::new(Calls::default());
-    calls.block(33_333);
+    calls.block(picture_at(33_333));
     let backend = test_backend_with_calls(calls.clone());
     let mut budget = Budget::quote(&snapshot, &backend, 1).unwrap();
     let mut renderer = Renderer::open(
@@ -275,16 +280,16 @@ fn a_tripped_ahead_predicate_does_not_cancel_the_following_render() {
         })
         .unwrap()
         .unwrap();
-    calls.wait_for(33_333);
+    calls.wait_for(picture_at(33_333));
     cancelled.store(true, std::sync::atomic::Ordering::Release);
-    calls.release_gate(33_333);
+    calls.release_gate(picture_at(33_333));
 
     let picture = renderer
         .render(&request(snapshot, 33_333, None), || false)
         .unwrap()
         .unwrap();
     assert_eq!(picture.selections[0].pts_us, 33_333);
-    assert_eq!(calls.snapshot(), vec![0, 33_333, 33_333]);
+    assert_eq!(calls.snapshot(), [0, 33_333, 33_333].map(picture_at));
 }
 
 #[test]
@@ -322,7 +327,7 @@ fn promoting_a_prepared_cut_finishes_old_slot_ahead_work_before_binding_the_new_
         .unwrap()
         .unwrap();
     drop(before_cut);
-    calls.wait_for(466_667);
+    calls.wait_for(picture_at(466_667));
     let cut_index = snapshot
         .clips()
         .iter()

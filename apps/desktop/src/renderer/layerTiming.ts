@@ -54,6 +54,15 @@ export function contentAtUs(params: TimedParams, localUs: number): number {
   // through nesting; authored integer/rational edits use contentAt directly.
   return approximateTime(sourceIn(params)) + mapElapsedUs(layerMap(params), localUs);
 }
+/** The source time whose picture a video clip shows at `localUs`: the latest
+ *  frame starting at or before it. Clip edges, frame times and source stamps are
+ *  each rounded to a whole µs, so a frame's own time can map just short of its
+ *  stamp; reading one µs late on both the timeline and the source covers that.
+ *  `clockRate` is the clip's composition clock: local µs per timeline µs.
+ *  Twin of `Clock::pts` in `native/video/src/timing.rs`. */
+export function pictureAtUs(params: TimedParams, localUs: number, clockRate = 1): number {
+  return contentAtUs(params, localUs + clockRate) + 1;
+}
 export function localAtContent(params: TimedParams, content: ExactTime): ExactTime {
   return mapLocal(layerMap(params), subtractTime(content, sourceIn(params)));
 }
