@@ -66,7 +66,7 @@ function cspMeta(): Plugin {
 }
 
 /// MediaPipe's licence and notices ride with the renderer that bundles it, in
-/// every shell that ships `out/renderer` (docs/licensing.md).
+/// this shell (docs/licensing.md).
 function mediapipeLicence(): Plugin {
   return {
     name: 'weftcut-mediapipe-licence',

@@ -2,6 +2,7 @@
 // the Node that runs it, and the files the main process looks for there, under
 // the names apps/desktop/electron-builder.yml gives them.
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -42,6 +43,9 @@ from(path.join(lgpl, 'bin'), 'native-decode', file => !file.endsWith('.exe'))
 for (const file of ['LICENSE.txt', 'manifest.json']) from(path.join(lgpl, file), `native-decode/${file}`)
 from(path.join(DESKTOP, 'out/cli/weftcut.exe'), 'cli/weftcut.exe')
 from(path.join(resources, 'licenses/Go-BSD-3-Clause.txt'), 'cli/GO-LICENSE.txt')
+// Beside the page's own files these would be sealed in the executable.
+const mediapipe = path.join(path.dirname(createRequire(path.join(DESKTOP, 'package.json')).resolve('@mediapipe/tasks-vision/vision_wasm_module_internal.js')), '..')
+for (const file of ['LICENSE', 'NOTICE']) from(path.join(mediapipe, file), `licenses/mediapipe/${file}.txt`)
 from(path.join(DESKTOP, 'out/skills'), 'skills')
 from(path.join(DESKTOP, 'src/shared/motifs/builtin'), 'motifs/builtin')
 from(path.join(DESKTOP, 'src/shared/styles/builtin'), 'styles/builtin')
