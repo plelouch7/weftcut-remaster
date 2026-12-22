@@ -87,8 +87,10 @@ export async function addColorLayerIn(opts: {
   color?: Rgba;
   width?: number;
   height?: number;
+  adjustment?: true | undefined;
 }): Promise<string> {
   return invoke<string>("add_color_layer", {
+    ...(opts.adjustment ? { adjustment: true } : {}),
     trackId: opts.trackId,
     color: opts.color,
     width: opts.width,

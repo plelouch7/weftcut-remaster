@@ -944,8 +944,9 @@ export function App({ onCloseProject, onWorkspaceReady, onProjectReplaced }: App
   // two entry points. Both name the FOCUSED composition at event time: a menu
   // item means "the timeline I am editing in", and which one that is may have
   // changed since App last rendered.
-  const handleAddColorLayer = useCallback(async () => {
+  const handleAddColorLayer = useCallback(async (adjustment?: true) => {
     const layerId = await addColorLayerIn({
+      adjustment,
       compositionId: currentOpenComposition()?.id ?? null,
       tStartUs: focusedPlayheadUs(),
     });
@@ -988,7 +989,8 @@ export function App({ onCloseProject, onWorkspaceReady, onProjectReplaced }: App
     buildAppCommands(
       shortcutHandlers,
       {
-        addColorLayer: handleAddColorLayer,
+        addColorLayer: () => handleAddColorLayer(),
+        addAdjustmentLayer: () => handleAddColorLayer(true),
         addTextLayer: handleAddTextLayer,
         openGroup: openSelectedGroup,
         addToGroup: () => void addToGroupSelected(),

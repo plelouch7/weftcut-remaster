@@ -36,6 +36,7 @@ const menu = {
   autoCaptionSelected: () => {}, detectPausesSelected: () => {}, markBeatsSelected: () => {}, describeSelected: () => {},
   reviewShots: () => {},
   addColorLayer: () => {},
+  addAdjustmentLayer: () => {},
   addTextLayer: () => {},
   openMotifPicker: () => {},
   openAgentPanel: () => {},

@@ -657,6 +657,15 @@ A LUT file is copied into the project's `LUTs/` folder, so it travels with Save 
 and a pack (ADR 0202). When the copy is gone the card says so and the preview
 shows the clip without it; an export stops instead of shipping an ungraded clip.
 
+## Adjustment clip
+
+*Insert → Adjustment clip* places a clip that draws nothing: its effects apply to
+the picture of every track under it, over its span (ADR 0203). A clip above it is
+untouched. A mask limits the effects to one area and leaves the rest of the
+picture as it is; a blend mode mixes the result with it. It lands on the top
+lane, or on a new one, takes no transition, and inside a Group reaches the
+Group's tracks only.
+
 ## Freeze frame
 
 *Freeze frame* (`Shift+H`) holds the picture under the playhead for 3 s and

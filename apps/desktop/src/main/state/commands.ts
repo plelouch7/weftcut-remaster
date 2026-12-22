@@ -8,7 +8,7 @@
 import { roleTokens, styleText } from '../taste/apply'
 import type { Tokens } from '../taste/schema'
 import type { LayerParams, MediaMetadata, Project } from './model'
-import { textParamsDefault } from './mutations/add'
+import { adjustmentParams, textParamsDefault } from './mutations/add'
 import { videoClipParams, audioParams, imageOverlayParams, isAnimatedImage, mediaExtent } from './mutations/media'
 import { McpArgError, parseGraphicRoleOpt, parseRgba, parseNumOpt, parseStr, parseStrOpt } from './mcp-commands'
 import { staticPosition } from '../../shared/position'
@@ -16,6 +16,7 @@ import { DEFAULT_IMAGE_DURATION_US, FALLBACK_MEDIA_DURATION_US } from '../../sha
 
 /** Default color layer: BLACK at composition size. */
 export function prodColorParams(a: Record<string, unknown>, comp: { width: number; height: number }): LayerParams {
+  if (a.adjustment === true) return adjustmentParams(comp.width, comp.height)
   const color = a.color === undefined ? { r: 0, g: 0, b: 0, a: 255 } : parseRgba(a.color, 'color')
   return {
     kind: 'Color',

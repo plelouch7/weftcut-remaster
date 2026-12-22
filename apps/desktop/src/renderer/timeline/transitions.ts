@@ -87,13 +87,13 @@ export function findCutNear(
 ): TransitionCut | null {
   let best: { cut: TransitionCut; dist: number } | null = null;
   for (const from of layers) {
-    if (!VISUAL_LAYER_KINDS.has(from.kind)) continue;
+    if (!takesTransition(from)) continue;
     const dist = Math.abs(tUs - from.t_end_us);
     if (dist > toleranceUs) continue;
     if (best !== null && dist >= best.dist) continue;
     for (const to of layers) {
       if (to.id === from.id) continue;
-      if (!VISUAL_LAYER_KINDS.has(to.kind)) continue;
+      if (!takesTransition(to)) continue;
       if (to.t_start_us !== from.t_end_us) continue;
       if (!overlapAddFits(comp, from, to, durationUs)) continue;
       best = {
@@ -106,6 +106,10 @@ export function findCutNear(
   return best?.cut ?? null;
 }
 
+/// A visual clip with a picture of its own: an adjustment clip has none.
+const takesTransition = (l: LayerSummary): boolean =>
+  VISUAL_LAYER_KINDS.has(l.kind) && !(l.params.kind === "Color" && l.params.adjustment);
+
 // Stored order also determines paint order. Index starts without reordering
 // the track, including during a move when adjacency can change.
 function* eligibleCuts(comp: CutGateComposition, durationUs: number) {
@@ -113,12 +117,12 @@ function* eligibleCuts(comp: CutGateComposition, durationUs: number) {
     if (track.locked) continue;
     const starts = new Map<number, LayerSummary>();
     for (const layer of track.layers) {
-      if (VISUAL_LAYER_KINDS.has(layer.kind) && !starts.has(layer.t_start_us)) {
+      if (takesTransition(layer) && !starts.has(layer.t_start_us)) {
         starts.set(layer.t_start_us, layer);
       }
     }
     for (const from of track.layers) {
-      if (!VISUAL_LAYER_KINDS.has(from.kind)) continue;
+      if (!takesTransition(from)) continue;
       const to = starts.get(from.t_end_us);
       if (!to || to.id === from.id || !overlapAddFits(comp, from, to, durationUs)) continue;
       yield { track, cut: { fromLayerId: from.id, toLayerId: to.id, cutUs: from.t_end_us } };

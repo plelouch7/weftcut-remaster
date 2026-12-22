@@ -124,6 +124,9 @@ export interface AudioParams extends TimingFields {
 }
 export interface ColorParams {
   kind: 'Color'; color: Animated<Rgba>; width: number; height: number
+  /** An adjustment clip (ADR 0203): draws no colour, its effects apply to the
+   *  picture composited under it. Set at creation, never patched. */
+  adjustment?: true
   /** Absent = Normal, as on Text. */
   blend_mode?: BlendMode
 }

@@ -134,6 +134,9 @@ function checkTransitionLocks(c: Composition, trackIdx: number, participants: re
  *  pair. Precise and pre-id-mint; validate's TransitionUnsupportedLayerKind
  *  rule is the backstop no path can bypass. */
 function checkPairClass(from: Layer, to: Layer, kind: Transition['kind']): boolean {
+  // An adjustment clip has no picture of its own to hand over (ADR 0203).
+  for (const l of [from, to]) if (l.params.kind === 'Color' && l.params.adjustment)
+    throw new CommandFailure({ error: 'TransitionUnsupportedLayerKind', layer: l.id, kind: 'Color' })
   const fromAudio = from.params.kind === 'Audio'
   const toAudio = to.params.kind === 'Audio'
   if (fromAudio !== toAudio) {

@@ -58,6 +58,7 @@ import { FfmpegSource } from "./decoder/FfmpegSource";
 import { markFfmpegUnusable } from "./decoder/ffmpegCapability";
 import { exportHandleKey } from "./decoder/ExportDecoderPool";
 import { decodePlacement } from "./activeVideoLayers";
+import { AdjustmentSprite } from "./sprite/AdjustmentSprite";
 import { ColorSprite } from "./sprite/ColorSprite";
 import { CompositionRefSprite } from "./sprite/CompositionRefSprite";
 import { ImageOverlaySprite } from "./sprite/ImageOverlaySprite";
@@ -443,6 +444,7 @@ interface ActiveColor {
   layerId: string;
   sprite: ColorSprite;
   effects: EffectChain;
+  adjustment: AdjustmentSprite | null;
 }
 
 interface ActiveText {
@@ -588,8 +590,7 @@ export class CompositionNode {
     }
     for (const [layerId, c] of this.colors) {
       if (!livingLayerIds.has(layerId)) {
-        c.sprite.dispose();
-        c.effects.dispose();
+        this.disposeColor(c);
         this.colors.delete(layerId);
       }
     }
@@ -695,6 +696,8 @@ export class CompositionNode {
     this.lastPresentedRootUs = effectOpts.rootTimeUs!;
     const tRebuild = stageNow();
     this.container.removeChildren();
+    for (const c of this.colors.values()) c.adjustment?.release();
+    const copies: AdjustmentSprite[] = [];
     stageAdd(STAGE.SceneRebuild, tRebuild);
 
     // Two-input transition node: pick this frame's active windows, then let
@@ -739,6 +742,10 @@ export class CompositionNode {
         } else if (kind === "Color") {
           const color = this.ensureColor(layer);
           if (!color) continue;
+          if (color.adjustment) {
+            if (this.stageAdjustment(color.adjustment, color.effects, layer, tInLayerUs, effectOpts)) copies.push(color.adjustment);
+            continue;
+          }
           this.updateColor(color, layer, z++, tInLayerUs);
           this.stageVisual(color.sprite, color.effects, layer, tInLayerUs, effectOpts);
         } else if (kind === "Text") {
@@ -764,6 +771,29 @@ export class CompositionNode {
     // (so any branch's staging is caught) and before the container renders
     // (so the quad samples THIS frame's pixels).
     this.transitionNodes?.finishFrame();
+    // Bottom up: a copy may hold the one of an adjustment clip under it.
+    for (const copy of copies) copy.render(this.host.renderer!);
+  }
+
+  /// Puts everything staged so far behind an adjustment clip's effects. True
+  /// when the clip draws a filtered copy, which `finishFrame` has to feed.
+  private stageAdjustment(
+    sprite: AdjustmentSprite, effects: EffectChain, layer: LayerSummary, tInLayerUs: number, effectOpts: EffectOpts,
+  ): boolean {
+    if (this.container.children.length === 0) return false;
+    // A mask or a blend mode mixes the result with the untouched picture, so
+    // that picture has to stay on the stage under it.
+    const mixes = this.blendModeOf(layer.id) !== "Normal" || (layer.effects ?? []).some((e) => e.enabled && e.kind.startsWith("mask_"));
+    const original = sprite.take(this.container.removeChildren(), mixes, this.width, this.height);
+    if (original) this.container.addChild(original);
+    this.stageVisual(sprite, effects, layer, tInLayerUs, effectOpts);
+    return mixes;
+  }
+
+  private disposeColor(c: ActiveColor): void {
+    c.sprite.dispose();
+    c.effects.dispose();
+    c.adjustment?.dispose();
   }
 
   private canPresentClipsAt(tUs: number): boolean {
@@ -1158,7 +1188,7 @@ export class CompositionNode {
     for (const i of this.images.values()) { i.sprite.dispose(); i.effects.dispose(); }
     this.images.clear();
     this.imageLoadPromises.clear();
-    for (const c of this.colors.values()) { c.sprite.dispose(); c.effects.dispose(); }
+    for (const c of this.colors.values()) this.disposeColor(c);
     this.colors.clear();
     for (const t of this.texts.values()) { t.sprite.dispose(); t.effects.dispose(); }
     this.texts.clear();
@@ -1784,7 +1814,8 @@ export class CompositionNode {
     const existing = this.colors.get(layer.id);
     if (existing) return existing;
     const sprite = new ColorSprite({ layerId: layer.id });
-    const color: ActiveColor = { layerId: layer.id, sprite, effects: new EffectChain() };
+    const color: ActiveColor = { layerId: layer.id, sprite, effects: new EffectChain(),
+      adjustment: layer.params.adjustment ? new AdjustmentSprite() : null };
     this.colors.set(layer.id, color);
     // eslint-disable-next-line no-console
     console.log(`[weftcut/pixi] color ${layer.id} attached`);

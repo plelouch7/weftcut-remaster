@@ -863,6 +863,8 @@ const frFR: Resources = {
   },
   actions: {
     add_color_layer: "Clip de couleur",
+    add_adjustment_layer: "Clip d’effets",
+    add_adjustment_layer_hint: "Ses effets s’appliquent à toutes les pistes dessous",
     add_text_layer: "Texte",
     select_tool: "Outil Sélection",
     toggle_blade_mode: "Outil Cutter",
@@ -2534,6 +2536,7 @@ const frFR: Resources = {
     },
   },
   property_panel: {
+    adjustment_hint: "Ajoutez des effets à ce clip : ils s’appliquent à l’image de toutes les pistes dessous. Un masque les limite à une zone.",
     path_progress: "Progression du tracé (%)",
     heading: "Propriétés",
     empty: "Sélectionnez un clip pour modifier ses propriétés.",
@@ -3344,6 +3347,7 @@ const frFR: Resources = {
     imageoverlay: "Image",
     text: "Texte",
     motif: "Motif",
+    adjustment: "Clip d’effets",
     color: "Couleur",
     compositionref: "Groupe",
     marker: "Marqueur",

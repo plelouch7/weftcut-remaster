@@ -1,4 +1,4 @@
-import type { Layer, LayerParams, Marker, MarkerAnchor, Project, Rgba, TextParams, TrackRole, Uuid } from '../model'
+import type { ColorParams, Layer, LayerParams, Marker, MarkerAnchor, Project, Rgba, TextParams, TrackRole, Uuid } from '../model'
 import type { IdGen } from '../ids'
 import { frameGrid, snapOnGrid } from '../snap'
 import { authoredExtentPx } from '../quantize'
@@ -19,6 +19,11 @@ export function colorParams(color: Rgba, width: number, height: number): LayerPa
     width: authoredExtentPx('width', width),
     height: authoredExtentPx('height', height),
   }
+}
+/** An adjustment clip (ADR 0203): a Color layer with nothing to draw, so a
+ *  build that does not know the flag shows the picture unchanged. */
+export function adjustmentParams(width: number, height: number): LayerParams {
+  return { ...(colorParams({ r: 0, g: 0, b: 0, a: 0 }, width, height) as ColorParams), adjustment: true }
 }
 /** THE default Text params — `prodTextParams` and the actor's `add_layer` arm
  *  both delegate here. Three factories each naming their own family is how the

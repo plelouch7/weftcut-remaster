@@ -39,6 +39,7 @@ function commandIds(): Set<string> {
       autoCaptionSelected: () => {}, detectPausesSelected: () => {}, markBeatsSelected: () => {}, describeSelected: () => {},
       reviewShots: () => {},
       addColorLayer: () => {},
+      addAdjustmentLayer: () => {},
       addTextLayer: () => {},
       openMotifPicker: () => {},
       openAgentPanel: () => {},

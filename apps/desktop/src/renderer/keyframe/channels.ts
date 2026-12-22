@@ -30,7 +30,8 @@ export function effectParamDescriptor(
 /** Includes unmaterialized effect defaults. Hidden scale twins are available
  *  to editing/clipboard queries, but not to presentation discovery. */
 export function layerParams(layer: LayerSummary, includeHiddenScale = false): ParamDescriptor[] {
-  const descriptors = animatableParams(
+  // An adjustment clip draws no fill, so it has none to key.
+  const descriptors = layer.params.kind === "Color" && layer.params.adjustment ? [] : animatableParams(
     layer.kind, !includeHiddenScale && readScaleLinked(layer.params), readPositionMode(layer.params),
   );
   for (const [index, effect] of (layer.effects ?? []).entries()) {

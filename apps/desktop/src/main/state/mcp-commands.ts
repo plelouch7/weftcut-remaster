@@ -350,11 +350,11 @@ export function parseGraphicRoleOpt(v: unknown, field = 'graphic_role'): string 
 // The wire kinds, one per thing an agent places; each names the fields of its
 // `content` arm. Strict on keys: a field another kind takes (`src_in_us` on an
 // image, `graphic_role` on a video) would otherwise be dropped in silence.
-export const ADD_LAYER_KINDS = ['video', 'image', 'audio', 'text', 'color', 'motif', 'group'] as const
+export const ADD_LAYER_KINDS = ['video', 'image', 'audio', 'text', 'color', 'adjustment', 'motif', 'group'] as const
 export type AddLayerKind = (typeof ADD_LAYER_KINDS)[number]
 const ADD_LAYER_CONTENT_KEYS: Record<AddLayerKind, readonly string[]> = {
   video: ['media_id', 'src_in_us', 'audio'], image: ['media_id', 'graphic_role'], audio: ['media_id', 'src_in_us', 'role'],
-  text: ['content', 'graphic_role'], color: ['color'], motif: ['motif_id', 'from_library', 'props', 'graphic_role'], group: ['composition_id'],
+  text: ['content', 'graphic_role'], color: ['color'], adjustment: [], motif: ['motif_id', 'from_library', 'props', 'graphic_role'], group: ['composition_id'],
 }
 export const ADD_LAYERS_MAX = 50
 /** `remove_pauses { pauses }`: one detection's worth of reviewed ranges. */
@@ -396,6 +396,7 @@ export type AddLayerContent =
   | { kind: 'audio'; media: string; src_in_us: number; role: string | null }
   | { kind: 'text'; content: string; graphic_role: string | undefined }
   | { kind: 'color'; color: Rgba }
+  | { kind: 'adjustment' }
   | { kind: 'motif'; motif_id: string; from_library: boolean; props: Record<string, unknown> | null; graphic_role: string | undefined }
   | { kind: 'group'; composition: string }
 export interface AddLayerTransform { x?: number; y?: number; scale?: number; rotation_deg?: number; opacity?: number }
@@ -437,6 +438,7 @@ function parseAddLayerContent(v: unknown, at: string): AddLayerContent {
       role: c.role === undefined ? null : parseOneOf(c.role, [...AUDIO_ROLES], f('role')) }
     case 'text': return { kind, content: parseStr(c.content, f('content')), graphic_role: parseContentRole(c.graphic_role, f('graphic_role')) }
     case 'color': return { kind, color: parseRgba(c.color, f('color')) }
+    case 'adjustment': return { kind }
     case 'motif': return { kind, motif_id: parseStr(c.motif_id, f('motif_id')), from_library: parseBoolOpt(c.from_library, f('from_library'), false), props: c.props === undefined ? null : parseObj(c.props, f('props')), graphic_role: parseContentRole(c.graphic_role, f('graphic_role')) }
     case 'group': return { kind, composition: parseUuid(c.composition_id, f('composition_id')) }
   }
@@ -446,7 +448,7 @@ function parseAddLayerTransform(v: unknown, at: string, kind: AddLayerKind): Add
   const o = parseObj(v, at)
   refuseUnknownKeys(o, ADD_LAYER_TRANSFORM_KEYS, at, 'transform')
   if (Object.keys(o).length === 0) throw new McpArgError(`${at} names no field; omit it for the default placement`, at)
-  if (kind === 'color' || kind === 'audio') throw new McpArgError(`${at}: a ${kind} layer has no transform`, at)
+  if (kind === 'color' || kind === 'adjustment' || kind === 'audio') throw new McpArgError(`${at}: a ${kind} layer has no transform`, at)
   if (kind === 'text' && o.scale !== undefined) throw new McpArgError(`${at}.scale: a text layer has no scale; size it with update_layer_params font_size_px or box_w`, `${at}.scale`)
   const t: AddLayerTransform = {}
   for (const k of ADD_LAYER_TRANSFORM_KEYS) if (o[k] !== undefined) t[k as keyof AddLayerTransform] = parseNum(o[k], `${at}.${k}`)
@@ -1676,7 +1678,7 @@ const LAYER_PARAM_FIELD_SCHEMAS: Readonly<Record<string, Record<string, unknown>
 // one `content` object, a one-level `oneOf` on `kind`, each arm carrying its
 // own notes so the tool description need not.
 const ADD_LAYER_TRANSFORM_SCHEMA = {
-  type: 'object', description: 'Static placement at creation, as update_layer_params writes it. Not on color or audio; text takes no scale.',
+  type: 'object', description: 'Static placement at creation, as update_layer_params writes it. Not on color, adjustment or audio; text takes no scale.',
   properties: {
     x: { type: 'number', description: 'Anchor x, composition px.' }, y: { type: 'number', description: 'Anchor y, composition px.' },
     scale: { type: 'number', description: 'Uniform scale factor; 1 = native size.' },
@@ -1704,6 +1706,7 @@ const ADD_LAYER_CONTENT_SCHEMA = {
       content: { type: 'string', description: 'The text; newlines are honoured.' }, graphic_role: GRAPHIC_ROLE_SCHEMA,
     }, ['content']),
     addLayerArm('color', "A solid block the composition's size.", { color: { ...RGBA_SCHEMA, description: 'Fill colour.' } }, ['color']),
+    addLayerArm('adjustment', 'Draws nothing: its effects (`add_effect`) apply to every track under it, over its span. A mask limits where. Put it on a track above them.', {}, []),
     addLayerArm('motif', "A Motif. A library Motif the project lacks is copied into its Motifs folder first (one undo removes both). Omitted props take the style's tokens, then the manifest's defaults; unknown props refuse.", {
       motif_id: { type: 'string', description: "Motif id from `list_motifs`: the project's own, else the library's." },
       from_library: { type: 'boolean', description: "Place the library's Motif of this id though the project holds another Motif under it; it lands under a new id, the answer's motif_id." },

@@ -39,6 +39,7 @@ function catalogue() {
       autoCaptionSelected: noop, detectPausesSelected: noop, markBeatsSelected: noop, describeSelected: noop,
       reviewShots: noop,
       addColorLayer: noop,
+      addAdjustmentLayer: noop,
       addTextLayer: noop,
       openMotifPicker: noop,
       openAgentPanel: noop,

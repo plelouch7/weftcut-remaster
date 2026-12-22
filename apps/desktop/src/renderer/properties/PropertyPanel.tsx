@@ -1326,6 +1326,12 @@ function ColorFields({
   onMutated: () => Promise<void>;
 }) {
   const { t } = useTranslation();
+  if (v.adjustment) return (
+    <PropSection layerKind={layer.kind} sectionId="color" title={t("kinds.adjustment")}>
+      <p className="prop-hint">{t("property_panel.adjustment_hint")}</p>
+      <BlendModeField layer={layer} commit={commit} />
+    </PropSection>
+  );
   return (
     <PropSection layerKind={layer.kind} sectionId="color" title={t("property_panel.color")}>
       <InspectorColorField

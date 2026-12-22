@@ -114,6 +114,7 @@ export function layerDisplayName(
     if (name) return name;
     if (layer.params.motif_id) return layer.params.motif_id;
   }
+  if (layer.params.kind === "Color" && layer.params.adjustment) return t("kinds.adjustment", {});
   return t(`kinds.${layer.kind.toLowerCase()}`, { defaultValue: layer.kind });
 }
 

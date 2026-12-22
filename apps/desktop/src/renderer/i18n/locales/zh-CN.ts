@@ -899,6 +899,8 @@ const zhCN: Resources = {
   },
   actions: {
     add_color_layer: "颜色片段",
+    add_adjustment_layer: "调整片段",
+    add_adjustment_layer_hint: "其效果应用于下方所有轨道",
     add_text_layer: "文本",
     select_tool: "选择工具",
     toggle_blade_mode: "剪刀工具",
@@ -2761,6 +2763,7 @@ const zhCN: Resources = {
     },
   },
   property_panel: {
+    adjustment_hint: "为此片段添加效果：效果会应用于下方所有轨道的画面。蒙版可将效果限制在某个区域。",
     path_progress: '路径进度（%）',
     heading: "属性",
     empty: "选择一个片段以编辑其属性。",
@@ -3597,6 +3600,7 @@ const zhCN: Resources = {
     imageoverlay: "图片",
     text: "文本",
     motif: "Motif",
+    adjustment: "调整片段",
     color: "颜色",
     compositionref: "组",
     marker: "标记",

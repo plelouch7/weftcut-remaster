@@ -142,6 +142,7 @@ export const INSERT_MENU: MenuSection = {
   titleKey: "menu.insert",
   entries: [
     "addColorLayer",
+    { id: "addAdjustmentLayer", hintKey: "actions.add_adjustment_layer_hint" },
     "addTextLayer",
     { id: "openMotifPicker", hintKey: "actions.motifs_hint" },
   ],

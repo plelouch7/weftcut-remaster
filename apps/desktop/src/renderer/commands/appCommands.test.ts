@@ -50,7 +50,7 @@ const menu = {
   openGroup: noop, addToGroup: noop, moveToComposition: noop,
   autoCaptionSelected: noop, detectPausesSelected: noop, markBeatsSelected: noop, describeSelected: noop,
   reviewShots: noop,
-  addColorLayer: noop, addTextLayer: noop,
+  addColorLayer: noop, addAdjustmentLayer: noop, addTextLayer: noop,
   openMotifPicker: noop,
   openAgentPanel: noop, toggleAgentMode: noop,
   createCheckpoint: noop,

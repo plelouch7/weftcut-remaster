@@ -26,7 +26,7 @@ import { isWholeRate } from '../../shared/frameRate'
 import { buildLimits } from './mutations/captionSegments'
 import type { Tokens } from '../taste/schema'
 import { checkComposition } from '../lint/checkComposition'
-import { DEFAULT_MARKER_COLOR, applyAddGroupLayer, applyAddLayer, applyAddMarker, applyAddTrack, colorParams, textParamsDefault } from './mutations/add'
+import { DEFAULT_MARKER_COLOR, applyAddGroupLayer, applyAddLayer, applyAddMarker, applyAddTrack, adjustmentParams, colorParams, textParamsDefault } from './mutations/add'
 import { applyMoveLayer, applyMoveLayerSet, applyMoveLayers, applyMoveLayersToNewTrack, type MovePlacement, type MoveSetRequest, type MoveSetResult } from './mutations/move'
 import { applyShiftLayersFrom, type ShiftLayersResult } from './mutations/shift'
 import { formatSrt, formatVtt } from '../../shared/subtitleFormat'
@@ -1825,7 +1825,9 @@ export function createActor(opts: ActorOptions): ActorHandle {
           const t0 = parseNum(wireArgs.tStartUs, 'tStartUs')
           const dur = resolveDurationUs(parseNumOpt(wireArgs.durationUs, 'durationUs'))
           const t1 = t0 + dur
-          const trackId = wireArgs.trackId !== undefined ? parseUuid(wireArgs.trackId, 'trackId') : pickFreeOverlayTrack(scope, t0, t1)
+          const trackId = wireArgs.trackId !== undefined ? parseUuid(wireArgs.trackId, 'trackId')
+            // An adjustment clip acts on what is under it, so only the top lane will do.
+            : pickFreeOverlayTrack(wireArgs.adjustment === true ? { ...scope, tracks: scope.tracks.slice(-1) } : scope, t0, t1)
           const params = prodColorParams(wireArgs, scope)
           if (trackId !== null) {
             const id = commit(HISTORY_SUMMARY.layerAdd, layerRef, { kind: 'Coarse' }, (d) =>
@@ -2047,6 +2049,7 @@ export function createActor(opts: ActorOptions): ActorHandle {
       case 'text': params = prodTextParams({ content: c.content, graphic_role: c.graphic_role }, comp, opts.defaultTextFont?.(), opts.tasteTokens?.()); break
       // The composition's canvas, as the UI path sizes it (T13).
       case 'color': params = colorParams(c.color, comp.width, comp.height); break
+      case 'adjustment': params = adjustmentParams(comp.width, comp.height); break
       case 'motif': {
         motif = motifToPlace(c.motif_id, c.from_library, `${at}.content.motif_id`)
         const manifest = motif.manifest

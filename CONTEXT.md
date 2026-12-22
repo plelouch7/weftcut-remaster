@@ -271,6 +271,11 @@ on the same track, in the same commit (`auto_pair_audio_on_import`; per call,
 `add_layers` `audio: "linked" | "none"`).
 _Avoid_: auto-link
 
+**Adjustment clip** / 调整片段:
+A Color layer with `adjustment: true`: it draws nothing and its effects apply to
+everything under it in its composition (ADR 0203).
+_Avoid_: effect layer, adjustment layer in UI strings
+
 **Track**:
 The kind-agnostic container of layers (`Project.tracks`, bottom of z-stack
 first). Tracks appear and disappear around placement; the user does not

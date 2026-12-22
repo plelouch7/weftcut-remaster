@@ -530,6 +530,8 @@ export interface ColorView extends BlendField {
   color: AnimTrack<Rgba>;
   width: number;
   height: number;
+  /// An adjustment clip: its effects apply to the picture under it (ADR 0203).
+  adjustment?: true;
 }
 
 export interface AudioView extends TimingFields {

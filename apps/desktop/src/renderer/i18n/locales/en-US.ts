@@ -990,6 +990,8 @@ const enUS = {
   },
   actions: {
     add_color_layer: "Color clip",
+    add_adjustment_layer: "Adjustment clip",
+    add_adjustment_layer_hint: "Its effects apply to every track under it",
     add_text_layer: "Text",
     select_tool: "Selection tool",
     toggle_blade_mode: "Blade tool",
@@ -3030,6 +3032,7 @@ const enUS = {
     },
   },
   property_panel: {
+    adjustment_hint: "Add effects to this clip: they apply to the picture of every track under it. A mask limits them to one area.",
     // Spatial progress is a scalar track, displayed as a percentage.
     path_progress: 'Path progress (%)',
     heading: "Properties",
@@ -3964,6 +3967,7 @@ const enUS = {
     imageoverlay: "Image",
     text: "Text",
     motif: "Motif",
+    adjustment: "Adjustment clip",
     color: "Color",
     compositionref: "Group",
     // Markers have no kind discriminant; the history panel's entity-label chain

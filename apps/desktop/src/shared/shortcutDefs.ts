@@ -2,6 +2,7 @@ import type { PanelKind } from "./panelKinds";
 
 export const APP_MENU_COMMAND_IDS = [
   "addColorLayer",
+  "addAdjustmentLayer",
   "addTextLayer",
   "toggleAgentMode",
   "createCheckpoint",
@@ -384,6 +385,7 @@ export const ACTION_DEFS: Record<ActionId, ActionDef> = {
   // listed in Settings → Keyboard, and the same on every platform.
   openSettings: { defaultKeys: ["Mod+Comma"], labelKey: "actions.settings" },
   addColorLayer: { defaultKeys: [], labelKey: "actions.add_color_layer", fireWhenEditing: false },
+  addAdjustmentLayer: { defaultKeys: [], labelKey: "actions.add_adjustment_layer", fireWhenEditing: false },
   addTextLayer: { defaultKeys: [], labelKey: "actions.add_text_layer", fireWhenEditing: false },
   // One action for both directions, so one key takes the user to the agent view and back.
   toggleAgentMode: { defaultKeys: [], labelKey: "actions.toggle_agent_mode", fireWhenEditing: false },

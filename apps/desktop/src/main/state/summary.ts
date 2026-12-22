@@ -51,7 +51,7 @@ export interface TextView extends BlendField {
    *  layer's metadata and length, which the params alone do not carry. */
   word_highlight?: { color: Rgba; spans: WordSpan[] }
 }
-export interface ColorView extends BlendField { kind: 'Color'; color: Animated<Rgba>; width: number; height: number }
+export interface ColorView extends BlendField { kind: 'Color'; color: Animated<Rgba>; width: number; height: number; adjustment?: true }
 export interface AudioView extends TimingFields {
   kind: 'Audio'; media_id: string; media_label: string; src_in_us: number; src_out_us: number
   gain_db: Animated<number>; pan: Animated<number>; fade_in_us: number; fade_out_us: number; mute: boolean; role: string
@@ -126,6 +126,7 @@ function rgbaHex(c: Rgba): string { return `#${hex2(c.r)}${hex2(c.g)}${hex2(c.b)
  *  the UUID string). */
 export function layerColorHint(layer: Layer): string {
   if (layer.params.kind === 'Color') {
+    if (layer.params.adjustment) return '#3b3352'
     const a = layer.params.color
     const rgba = a.mode === 'Static' ? a.value : (a.value[0]?.value ?? { r: 0, g: 0, b: 0, a: 255 })
     return rgbaHex(rgba)
@@ -326,7 +327,7 @@ export function layerParamsView(params: LayerParams, pool: Record<Uuid, MediaIte
         intro: params.intro, outro: params.outro }
     }
     case 'Color':
-      return { kind: 'Color', color: params.color, width: params.width, height: params.height }
+      return { kind: 'Color', color: params.color, width: params.width, height: params.height, ...(params.adjustment ? { adjustment: true as const } : {}) }
     case 'Audio':
       return { ...timingView(params), kind: 'Audio', media_id: params.media, media_label: mediaLabelFor(params.media, pool),
         src_in_us: params.src_in_us, src_out_us: params.src_out_us, gain_db: params.gain_db, pan: params.pan,

@@ -181,6 +181,7 @@ function roleWith(l: Layer, motif: MotifLookup | undefined): string | null {
 function opaque(l: Layer, project: Project, motif: MotifLookup | undefined, depth = 0, comp?: Composition): boolean {
   if (l.params.kind !== 'Audio' && (l.params.blend_mode ?? 'Normal') !== 'Normal') return false
   const k = l.params.kind
+  if (l.params.kind === 'Color' && l.params.adjustment) return false
   if (k === 'VideoClip' || k === 'Color') return true
   if (k === 'Motif') return roleWith(l, motif) === 'plate' || (comp !== undefined && drawnScene(l, comp, motif))
   if (k === 'CompositionRef' && depth < 4) { const inner = project.compositions[l.params.composition]; return visualLayers(inner).some((x) => opaque(x, project, motif, depth + 1, inner)) }
