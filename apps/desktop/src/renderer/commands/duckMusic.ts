@@ -12,6 +12,7 @@ import {
   type LayerSummary,
   type PauseRegion,
 } from "../ipc";
+import { keyTimeUs } from "../../shared/keyframe";
 import { GAIN_DB } from "../keyframe/descriptors";
 import { liftToKeyframed, upsertKeyframe } from "../keyframe/edits";
 import { currentOpenComposition, useProjectStore } from "../state/projectStore";
@@ -55,6 +56,20 @@ export function mergeSpans(spans: readonly Span[]): Span[] {
 
 const duckedDb = (base: number) => Math.max(GAIN_DB.min ?? -Infinity, base - DUCK_DEPTH_DB);
 
+const near = (a: number, b: number) => Math.abs(a - b) < 0.06; // gain is stored to 0.1 dB
+
+/// A stored gain key sits on the nearest audio sample, 48 kHz.
+const SAMPLE_US = 21;
+
+/// Whether two gain tracks hold the same keys. Ids are minted on every run, and
+/// a commit that only renames them is an undo step that undoes nothing.
+function sameKeys(a: AnimTrack<number>, b: AnimTrack<number>): boolean {
+  if (a.mode === "Static" || b.mode === "Static") return a.mode === "Static" && b.mode === "Static" && near(a.value, b.value);
+  const other = b.value;
+  return a.value.length === other.length
+    && a.value.every((k, i) => Math.abs(keyTimeUs(k) - keyTimeUs(other[i]!)) <= SAMPLE_US && near(k.value, other[i]!.value));
+}
+
 /// The level a clip returns to between dips, or `null` when its keys were
 /// authored by hand. A track that only visits a level and that level's dip is
 /// an earlier duck and is replaced; a second run must not dip twice.
@@ -63,7 +78,6 @@ export function duckBaseDb(track: AnimTrack<number>): number | null {
   if (track.mode === "Static") return track.value;
   const values = track.value.map((k) => k.value);
   const base = Math.max(...values);
-  const near = (a: number, b: number) => Math.abs(a - b) < 0.06; // gain is stored to 0.1 dB
   return values.every((v) => near(v, base) || near(v, duckedDb(base))) ? base : null;
 }
 
@@ -173,8 +187,8 @@ export async function duckMusic(): Promise<void> {
       continue;
     }
     const next = duckTrack(base, { start: l.t_start_us, end: l.t_end_us }, merged);
-    if (next.mode === "Static" && l.params.gain_db.mode === "Static") continue;
     if (next.mode === "Keyframed") ducked += 1;
+    if (sameKeys(next, l.params.gain_db)) continue;
     entries.push([l.id, GAIN_DB.paramKey, next]);
   }
   if (entries.length > 0) await updateParamTracksMulti(entries);

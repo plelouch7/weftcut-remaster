@@ -120,6 +120,16 @@ it("flattens its own dips once the speech is gone, and keeps authored keys", asy
   expect(mocks.log.mock.calls[0]![0]).toMatchObject({ level: "warn", i18n_key: "log.duck_kept_keys", i18n_args: { count: 1 } });
 });
 
+it("commits nothing when the dips are already there, so the next undo is a real one", async () => {
+  const dips = duckTrack(0, { start: 0, end: 20 * S }, [{ start: 5 * S, end: 10 * S }]);
+  // Stored keys sit on the audio sample nearest the time that was written.
+  if (dips.mode === "Keyframed") for (const k of dips.value) k.t_us += 6;
+  load([track("a", [audio("voice", "dialogue", 5 * S, 10 * S)]), track("m", [audio("m1", "music", 0, 20 * S, {}, dips)])]);
+  await duckMusic();
+  expect(mocks.commit).not.toHaveBeenCalled();
+  expect(mocks.log.mock.calls[0]![0]).toMatchObject({ i18n_key: "log.duck_done", i18n_args: { count: 1 } });
+});
+
 it("writes nothing when a detection is refused, and is offered only with music", async () => {
   load([track("a", [audio("voice", "dialogue", 0, 5 * S)])]);
   expect(canDuckMusic()).toBe(false);
