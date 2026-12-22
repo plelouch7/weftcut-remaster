@@ -184,6 +184,15 @@ selection without moving the playhead; an unselected one is selected first.
 Not implemented: anchor-to-click range selection and "select forward on track"
 tools.
 
+The kinds, in the Transitions panel, the cut's context menu, the chip's menu and
+the inspector (`shared/transitionKinds.ts`): *Crossfade*, *Dip to black*, *Dip
+to white*, *Blur* (both pictures defocus while they dissolve), *Zoom* (the
+outgoing picture grows out of the frame), *Circle* (the incoming one shows in a
+growing circle), and three with a direction: *Wipe*, *Slide* (the incoming
+picture moves over the outgoing one) and *Push* (both move). All render through
+one node, in the preview and the export alike
+([ADR 0035](adr/0035-transitions-two-input-node-reconcile-on-commit.md)).
+
 Adding a transition at a cut moves the incoming clip left by its duration
 (ADR 0048), together with every clip its links and its own outgoing
 transitions join to it, so a transition it already plays into the next clip
@@ -906,6 +915,26 @@ travel under 3 px is a click. The edit reaches that clip alone, as in the
 inspector. A clip too short or too narrow for a label, a locked clip, the blade
 and an armed region select offer no handles. Code:
 `renderer/timeline/ClipEnvelope.tsx`, `envelopeGeometry.ts`.
+
+## Duck music
+
+*Duck music under speech* (Edit menu, clip menu, palette; no default key) lowers
+**Music** clips while a **Dialogue** or **Voiceover** clip speaks. It acts on
+the selected Music clips, or on every one in the open composition when none is
+selected, and skips locked ones. A clip is Dialogue until its role is changed,
+so the command stays grey until a clip is set to Music.
+
+- Speech is what the pause detector does not call a pause, at the threshold set
+  in [Pauses](#pauses). Muted or disabled speech is not heard; Solo is ignored.
+- The gain falls 12 dB over the 200 ms before speech and returns over the 600 ms
+  after it. Speech less than 1.5 s apart shares one dip.
+- The result is ordinary gain keyframes in one undo step, editable
+  [on the clip](#on-clip-envelope). They do not follow later edits: run the
+  command again, and it replaces its own dips from the same base level.
+- A clip whose gain keyframes were set by hand is left alone, and the status bar
+  says so. Speech inside a Group is not heard.
+
+Code: `renderer/commands/duckMusic.ts`.
 
 ## Timeline scrolling
 

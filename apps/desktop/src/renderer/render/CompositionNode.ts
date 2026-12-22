@@ -1,7 +1,7 @@
 import { ROOT_CLOCK, localAt, type CompositionClock } from './compositionClock';
 import { approximateTime } from '../timeMapping';
 import { fadeMul } from "../eval";
-import { layerRateNumber, contentAtUs } from '../layerTiming';
+import { contentAtUs, rateAtUs } from '../layerTiming';
 // One composition INSTANCE's sprites and Pixi Container, drawn at a time
 // on that composition's own clock. The Compositor holds one node for the open
 // composition and stages its container; a `CompositionRefSprite` holds one for
@@ -57,6 +57,7 @@ import type { HandoffTimingSummary } from "./decoder/transports/handoffTimings";
 import { FfmpegSource } from "./decoder/FfmpegSource";
 import { markFfmpegUnusable } from "./decoder/ffmpegCapability";
 import { exportHandleKey } from "./decoder/ExportDecoderPool";
+import { decodePlacement } from "./activeVideoLayers";
 import { ColorSprite } from "./sprite/ColorSprite";
 import { CompositionRefSprite } from "./sprite/CompositionRefSprite";
 import { ImageOverlaySprite } from "./sprite/ImageOverlaySprite";
@@ -1293,12 +1294,7 @@ export class CompositionNode {
       mediaId,
       ...(host.mode === "export"
         ? {
-            handleKey: exportHandleKey(
-              mediaId,
-              contentAtUs(layer.params, placed.headUs),
-              placed.tStartUs,
-              layerRateNumber(layer.params) * approximateTime(this.clock.rate),
-            ),
+            handleKey: exportHandleKey(decodePlacement(layer.params, key, { ...placed, clock: this.clock })),
           }
         : {}),
       sourceColor,
@@ -1571,7 +1567,7 @@ export class CompositionNode {
       const duration = selected?.durationUs ?? clip.boundFrameDurationUs;
       const isLast = selected ? selected.final === true : clip.boundFrameFinal;
       const groupRate = approximateTime(this.clock.rate);
-      const sourceRate = groupRate * layerRateNumber(params);
+      const sourceRate = groupRate * rateAtUs(params, layerLocalUs);
       const rootUs = approximateTime(this.clock.origin) + tUs / groupRate;
       const startUs = pts === null ? null : rootUs + (pts - srcTUs) / sourceRate;
       // Unknown durations and the stream's last frame have no reliable expiry;

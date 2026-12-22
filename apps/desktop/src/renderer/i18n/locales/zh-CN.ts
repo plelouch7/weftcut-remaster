@@ -171,6 +171,7 @@ const zhCN: Resources = {
       "LayerMissing": "选中的片段已不存在。",
       "Locked": "请先解锁选中的片段及其轨道。",
       "UnsupportedContent": "请选择视频、音频、动画图片、Motif 或组。",
+      "ConstantOnly": "只有视频和音频片段支持可变速度。",
       "NestedTargets": "不能同时对组及其内部片段变速。",
       "InvalidSnapshot": "片段的时间数据无效。",
       "InvalidTarget": "请输入大于零的速率或时长。",
@@ -184,6 +185,15 @@ const zhCN: Resources = {
     "duration": "目标时长",
     "reset": "恢复原速",
     "pitch": "保留音调",
+    "curve": "可变速度",
+    "curve_hint": "片段开头、中间和结尾的速度，三者之间平滑过渡。",
+    "curve_start": "开头速度",
+    "curve_middle": "中间速度",
+    "curve_end": "结尾速度",
+    "curve_range": "请输入 {{min}}× 到 {{max}}× 之间的速度。",
+    "reverse": "倒放",
+    "reversing": "正在倒放…",
+    "reverse_hint": "倒着播放片段。所播内容的倒放副本会写入项目文件夹；再次倒放即恢复原素材。",
     "hint": "保持内容范围，通过变速调整时长。"
   },
   crop: { title: "画面裁切", edit: "在画面中裁切", done: "结束裁切（Enter / Esc）", reset: "重置裁切", unavailable: "请选择预览合成中可见且未锁定的视频片段进行裁切" },
@@ -982,6 +992,8 @@ const zhCN: Resources = {
     auto_caption_selected: "转写片段语音",
     // 带省略号：阈值是参数，要先打开属性面板里的"停顿"一节去挑。
     detect_pauses_selected: "检测停顿…",
+    duck_music: "说话时压低音乐",
+    duck_music_hint: "对白或旁白片段说话时压低音乐片段。请先设置片段的音频角色。",
     // 用"描述…内容"而不是"描述片段"：模型读的是画面里有什么，这一行的产物是
     // 落在镜头行上的文字，而不是关于片段这个对象的任何说明。
     //
@@ -1242,10 +1254,17 @@ const zhCN: Resources = {
     add_transition_submenu: "添加转场",
     add_transition_entry_wipe: "划像 · {{direction}}",
     add_transition_entry_slide: "滑动 · {{direction}}",
+    add_transition_entry_push: "推动 · {{direction}}",
     // 用一个短语说完整个动作，给没有上级行来说“添加”的地方用（转场面板的卡片）。
     add_transition_crossfade: "添加交叉溶解",
     add_transition_wipe: "添加划像 · {{direction}}",
     add_transition_slide: "添加滑动 · {{direction}}",
+    add_transition_push: "添加推动 · {{direction}}",
+    add_transition_diptoblack: "添加黑场过渡",
+    add_transition_diptowhite: "添加白场过渡",
+    add_transition_blur: "添加模糊转场",
+    add_transition_zoom: "添加缩放转场",
+    add_transition_circle: "添加圆形转场",
     transition_chip_title: "{{kind}}转场 · {{start}} → {{end}}",
     // chip 右键菜单的子菜单触发项；类型/方向值复用 `transitions.*`，
     // 删除复用 `property_panel.transition_delete`。
@@ -1273,6 +1292,13 @@ const zhCN: Resources = {
     kind_crossfade: "交叉溶解",
     kind_wipe: "划像",
     kind_slide: "滑动",
+    kind_push: "推动",
+    kind_diptoblack: "黑场过渡",
+    kind_diptowhite: "白场过渡",
+    kind_blur: "模糊",
+    kind_zoom: "缩放",
+    kind_circle: "圆形",
+    group_plain: "基础",
     // 方向 = 运动方向（行业惯例）：「划像 向左」表示揭示边界从右向左扫过；
     // 「滑动 向左」表示入场片段从右侧进入向左移动。
     direction_left: "向左",
@@ -2570,6 +2596,35 @@ const zhCN: Resources = {
         profile_out_us: "采样区间终点",
       },
     },
+    audio_eq: {
+      name: "均衡器",
+      desc: "调整低频、中频和高频",
+      params: {
+        low: "低频",
+        mid: "中频",
+        mid_freq: "中频频率",
+        high: "高频",
+      },
+    },
+    audio_compressor: {
+      name: "压缩器",
+      desc: "缩小响亮与安静段落的差距",
+      params: {
+        threshold: "阈值",
+        ratio: "压缩比",
+        attack: "启动时间",
+        release: "释放时间",
+        makeup: "补偿增益",
+      },
+    },
+    audio_normalize: {
+      name: "响度标准化",
+      desc: "将片段调整到目标响度",
+      params: {
+        target: "目标响度",
+        peak: "峰值上限",
+      },
+    },
     blur: {
       name: "模糊",
       desc: "高斯柔化",
@@ -3250,6 +3305,12 @@ const zhCN: Resources = {
     export_cancelled: "已取消导出",
     cleared: "已清空日志",
     scale_layer_unavailable: "无法调整该片段大小：预览尺寸未知，或片段尺寸为零",
+    duck_no_speech: "此合成中没有播放的对白或旁白片段",
+    duck_nothing: "音乐上方没有人声",
+    duck_done_one: "已在人声下压低 {{count}} 个音乐片段",
+    duck_done_other: "已在人声下压低 {{count}} 个音乐片段",
+    duck_kept_keys_one: "{{count}} 个音乐片段保持原样：它有自己的增益关键帧",
+    duck_kept_keys_other: "{{count}} 个音乐片段保持原样：它们有自己的增益关键帧",
     center_layer_unstaged: "预览尚未装载该片段，无法居中——其尺寸未知",
     cross_composition_copy: "不能跨时间线复制片段——松开 Alt 即可将其移动过去",
     paste_keyframes_no_target: "请先选中一个片段，再粘贴关键帧",
@@ -3308,6 +3369,8 @@ const zhCN: Resources = {
     recording_failed_file: "录制失败：无法写入文件",
     recording_failed_kept: "录制内容无法保存到项目中。已录制的内容保留在 {{kept}}",
     recording_failed_import: "录制内容已保存到 {{kept}}，但无法加入素材库",
+    reverse_started: "正在倒放“{{clip}}”",
+    reverse_done: "已倒放“{{clip}}”",
     mark_pauses_started: "正在标记“{{clip}}”的停顿",
     // 数量是这行的全部意义：标记落在标尺下半部分，用户当时未必在看那里。
     mark_pauses_done: "已为“{{clip}}”添加 {{markers}} 个停顿标记",
@@ -3362,6 +3425,7 @@ const zhCN: Resources = {
       keyframe_params_multi: "跨片段批量设置关键帧",
       scale_link: "锁定缩放比例",
       scale_unlink: "解除缩放锁定",
+      reverse: "倒放片段",
       separate_audio: "分离音频",
       add_av_pair: "添加音视频对",
     },

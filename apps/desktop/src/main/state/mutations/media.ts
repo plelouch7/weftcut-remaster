@@ -148,6 +148,14 @@ export function applySetMediaHash(pool: Record<string, MediaItem>, id: Uuid, has
   return { ...pool, [id]: { ...item, file_hash_blake3: hash } }
 }
 
+/** Record which media a pool item plays backwards (ADR 0201). UNRECORDED like
+ *  its siblings: a fact about the file, so it survives undo of the clip edit. */
+export function applySetMediaReversal(pool: Record<string, MediaItem>, id: Uuid, reversed_from: NonNullable<MediaItem['reversed_from']>): Record<string, MediaItem> {
+  const item = pool[id]
+  if (!item) throw new CommandFailure({ error: 'MediaNotFound', media: id })
+  return { ...pool, [id]: { ...item, reversed_from } }
+}
+
 /** Layer ids referencing this media, in composition-then-track-then-layer
  *  order, across EVERY composition — a Group's clip pins its media too.
  *  VideoClip/Audio/ImageOverlay only. */

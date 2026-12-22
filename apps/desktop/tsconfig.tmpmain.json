@@ -1,0 +1,2 @@
+{ "extends": "./tsconfig.main.json", "compilerOptions": { "tsBuildInfoFile": "node_modules/.cache/tsc/tmpmain/x.tsbuildinfo", "declarationDir": "node_modules/.cache/tsc/tmpmain" },
+  "references": [{ "path": "./tsconfig.tmpweb.json" }, { "path": "./tsconfig.shared.json" }] }

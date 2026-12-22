@@ -1,4 +1,4 @@
-import { sourceIn, sourceOut, layerRateNumber } from '../layerTiming';
+import { sourceIn, sourceOut, averageRate } from '../layerTiming';
 import { approximateTime } from '../timeMapping';
 import { useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@/bridge/ipc";
@@ -157,7 +157,7 @@ export function TimelineVisualPreview({
             srcOutUs={approximateTime(sourceOut(layer))}
             layerWidthPx={layerWidthPx}
             layerHeightPx={layerHeightPx}
-            pxPerSec={pxPerSec / layerRateNumber(layer.params)}
+            pxPerSec={pxPerSec / averageRate(layer)}
             clipStartUs={startUs}
             timelinePxPerSec={pxPerSec}
             colorHint={layerTheme.surface}
@@ -184,7 +184,7 @@ export function TimelineVisualPreview({
             colorHint={layerTheme.surface}
             waveformColor={layerTheme.accent}
             enabled={resourceEnabled}
-            pxPerSec={pxPerSec / layerRateNumber(layer.params)}
+            pxPerSec={pxPerSec / averageRate(layer)}
             clipStartUs={startUs}
             timelinePxPerSec={pxPerSec}
             mediaChannels={audioMedia?.audio_channels ?? undefined}

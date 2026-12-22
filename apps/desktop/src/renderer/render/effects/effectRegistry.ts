@@ -9,7 +9,7 @@ import { VISUAL_EFFECT_PARAMS } from "../../../shared/effects/params";
 // precision ("f16-verified") or loses range ("precision-reduced").
 
 import { BlurFilter, ColorMatrixFilter, type Filter } from "pixi.js";
-import type { AudioEffectRegion } from "../../../shared/audioEffects/catalog";
+import type { AudioEffectParamSpec, AudioEffectRegion } from "../../../shared/audioEffects/catalog";
 import { ChromaKeyFilter, type ChromaParamName } from "./filters/ChromaKeyFilter";
 import { SharpenFilter } from "./filters/SharpenFilter";
 import { HighlightsFilter } from "./filters/HighlightsFilter";
@@ -50,7 +50,7 @@ export interface UiEffectParamSpec {
   step?: number;
   /// Appended to the row's label when set, the way `property_panel.gain_db`
   /// spells its own unit out.
-  unit?: "dB" | "us";
+  unit?: AudioEffectParamSpec["unit"];
 }
 
 export interface EffectParamSpec extends UiEffectParamSpec {

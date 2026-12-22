@@ -677,12 +677,9 @@ export interface MarkerAnchorArg {
 
 /// Motion direction, not reveal side — glossary semantics live with the
 /// serde twin (`native/src/state/transition.rs`).
-export type TransitionDirection = "left" | "right" | "up" | "down";
+export type TransitionDirection = import("../../shared/transitionKinds").TransitionDirection;
 
-export type TransitionKindView =
-  | { kind: "Crossfade" }
-  | { kind: "Wipe"; direction: TransitionDirection }
-  | { kind: "Slide"; direction: TransitionDirection };
+export type TransitionKindView = import("../../shared/transitionKinds").TransitionKind;
 
 /// Wire mirror of the model's `Transition` (summary.ts TransitionView). The
 /// transition occupies the incoming layer's first `duration_us` µs — the
@@ -3597,6 +3594,11 @@ export async function dataRootDismissCleanup(): Promise<void> {
 
 export function retimeLayers(layerIds: string[], target: import('../../shared/timeMapping').RetimeTarget): Promise<unknown> {
   return invoke('retime_layers', { layerIds, target });
+}
+/// Play these clips backwards; they must share one media. Resolves once the
+/// reversed file is written and the clips point at it.
+export function reverseLayers(layerIds: string[]): Promise<{ media_id: string }> {
+  return invoke('reverse_layers', { layerIds });
 }
 export function setPreservePitch(layerIds: string[], preservePitch: boolean): Promise<void> {
   return invoke('set_preserve_pitch', { layerIds, preservePitch });

@@ -8,6 +8,7 @@
 // `canMoveSelectionToNewTrack` does: App does not subscribe to selection or
 // playhead, so a value captured at build time would freeze.
 
+import type { TransitionKindName } from "../../shared/transitionKinds";
 import { addTransition, type TransitionDirection } from "../ipc";
 import { logMutationFailure } from "../errors/tryMutate";
 import { focusedPlayheadUs } from "../state/playheadProjection";
@@ -29,7 +30,6 @@ import {
   hasEligibleCut,
   type CutGateComposition,
   type TransitionCut,
-  type TransitionKindName,
 } from "./transitions";
 
 /// The cut an argumentless apply would hit right now, or null when no eligible

@@ -1,3 +1,4 @@
+import type { TransitionKindName } from "../../shared/transitionKinds";
 import {
   memo,
   useCallback,
@@ -212,7 +213,6 @@ import {
   type CutGateComposition,
   type TrackTransitionChip,
   type TransitionCut,
-  type TransitionKindName,
   type TransitionResizeArgs,
   type TransitionUpdateArgs,
 } from "./transitions";

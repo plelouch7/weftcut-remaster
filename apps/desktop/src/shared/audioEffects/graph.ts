@@ -7,7 +7,16 @@
 // the artifact (signature.ts). Node-free — the renderer imports this tree too.
 // See ADR 0063 and docs/audio.md.
 
-import type { ChainEntry, EffectiveChain } from "./catalog";
+import type { ChainEntry, EffectiveChain, StaticParams } from "./catalog";
+
+/// One param a stage cannot proceed without. `buildStage` runs only on an
+/// entry `effectiveChain` returned, so an absent key here is a catalog bug —
+/// loud, never defaulted.
+export function reqParam(params: StaticParams, key: string): number {
+  const v = params[key];
+  if (v === undefined) throw new Error(`audio fx bake: param '${key}' is unset`);
+  return v;
+}
 
 /// A quantity a stage needs read off the conform PCM before its graph can be
 /// written. `rms` pools all channels over `[inUs, outUs)` in source time and

@@ -191,7 +191,7 @@ describe('add_effect — the kind is one of the catalog\'s', () => {
   it('refuses an empty, unknown or invented audio kind, naming the catalog', () => {
     const a = freshActor()
     const id = colorLayer(a)
-    for (const kind of ['', 'wobble', 'audio.compressor']) {
+    for (const kind of ['', 'wobble', 'audio.reverb']) {
       const msg = refusal(call(a, 'add_effect', { layer_id: id, kind }))
       expect(msg).toContain(`'${kind}'`) // the value sent, not its type
       for (const k of EFFECT_KINDS) expect(msg).toContain(k)

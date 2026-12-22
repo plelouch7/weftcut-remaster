@@ -1,6 +1,7 @@
 import type { ServerResult } from '@modelcontextprotocol/sdk/types.js'
 import { pauseDbFromAmp } from '../../shared/pauseLevel'
 import { ENVELOPE_TEXT_CHARS } from '../../shared/tuning'
+import type { TimeMap } from '../../shared/timeMapping'
 import type { ActorHandle } from './actor'
 import type { Animated, Composition, Layer, MediaItem, Project } from './model'
 import { linkRecord, markerRecord, mediaRecord, transitionRecord } from './mcp-results'
@@ -86,13 +87,15 @@ export function keyframedParams(layer: Layer): string[] {
  *  (what it plays), a Text's `content` (truncated), an Audio's `role`, a
  *  Motif's `motif_id`, a Group's `composition_id`. A non-identity `rate` rides
  *  along so a source-time answer (`src_*`) maps onto the timeline from this
- *  row alone: `t = t_start_us + (src − src_in_us) / rate`. Ids use the edit
- *  records' key names (`layer_id`, `effect_id`). */
+ *  row alone: `t = t_start_us + (src − src_in_us) / rate`. A variable-speed
+ *  clip has no rate; its whole curve (`time_map`) rides along instead. Ids use
+ *  the edit records' key names (`layer_id`, `effect_id`). */
 export function layerEnvelope(layer: Layer, c: Composition): Record<string, unknown> {
   const p = layer.params as unknown as { kind: string; media?: string; src_in_us?: number; src_out_us?: number; graphic_role?: string | null
     content?: string; role?: string | null; motif_id?: string; composition?: string
-    time_map?: { kind: 'Affine'; rate: { num: number; den: number } } }
-  const rate = p.time_map?.rate
+    time_map?: TimeMap }
+  const map = p.time_map
+  const rate = map?.kind === 'Affine' ? map.rate : undefined
   return {
     layer_id: layer.id, label: layer.label, kind: p.kind,
     // What the layer is for — the key style and lint plan by, so it rides the envelope.
@@ -106,6 +109,7 @@ export function layerEnvelope(layer: Layer, c: Composition): Record<string, unkn
     ...(typeof p.src_in_us === 'number' ? { src_in_us: p.src_in_us } : {}),
     ...(typeof p.src_out_us === 'number' ? { src_out_us: p.src_out_us } : {}),
     ...(rate && rate.num !== rate.den ? { rate: { num: rate.num, den: rate.den } } : {}),
+    ...(map?.kind === 'Curve' ? { time_map: map } : {}),
     enabled: layer.enabled, locked: layer.locked,
     link_id: c.links.find((g) => g.members.includes(layer.id))?.id ?? null,
     effects: layer.effects.map((e) => ({ effect_id: e.id, kind: e.kind })),

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { ComputeTool } from '../../shared/compute-jobs'
 import type { Layer, MediaItem } from '../state/model'
+import { contentAtUs, localAtContent } from '../../renderer/layerTiming'
+import { approximateTime, exactTime } from '../../renderer/timeMapping'
 
 /** What the registry needs to run one clip-compute call as a job: the args to
  *  forward (the slice and the engine hints already injected, no `job_id` yet),
@@ -46,15 +48,12 @@ export const ARG_ROLES = {
 /** An omitted arg keys as its default does, so leaving it out joins asking for it. */
 const DEFAULTS: Partial<Record<string, unknown>> = { purpose: 'clip', refresh: false }
 
-/** A layer's affine placement of its source, both ways, to the µs:
- *  `src = src_in_us + source_phase.in + (t − t_start_us) × rate`. */
+/** A layer's placement of its source, both ways, to the µs. */
 function layerTiming(layer: Layer): { toSource: (t: number) => number; toTimeline: (src: number) => number } {
-  const p = layer.params as unknown as { src_in_us?: number; time_map?: { rate: { num: number; den: number } }; source_phase?: { in: { num: number; den: number } } }
-  const rate = p.time_map ? p.time_map.rate.num / p.time_map.rate.den : 1
-  const origin = (p.src_in_us ?? 0) + (p.source_phase ? p.source_phase.in.num / p.source_phase.in.den : 0)
+  const p = layer.params
   return {
-    toSource: (t) => Math.round(origin + (t - layer.t_start_us) * rate),
-    toTimeline: (src) => Math.round(layer.t_start_us + (src - origin) / rate),
+    toSource: (t) => Math.round(contentAtUs(p, t - layer.t_start_us)),
+    toTimeline: (src) => Math.round(layer.t_start_us + approximateTime(localAtContent(p, exactTime(src)))),
   }
 }
 

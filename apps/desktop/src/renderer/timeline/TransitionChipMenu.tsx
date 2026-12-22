@@ -1,3 +1,4 @@
+import { TRANSITION_DIRECTIONS, TRANSITION_KINDS, takesDirection } from "../../shared/transitionKinds";
 import { AppMenuPositioner } from "../components/PopupPositioner";
 // The transition chip's context menu (#16): kind / direction / duration
 // without a round trip to the inspector, plus delete. Same cursor-anchored
@@ -20,9 +21,7 @@ import {
 } from "../menu/Menu";
 import { useCursorAnchor } from "./contextMenuAnchor";
 import {
-  TRANSITION_DIRECTIONS,
   TRANSITION_DURATION_PRESETS_SEC,
-  TRANSITION_KIND_NAMES,
   presetTransitionDurationUs,
   transitionDirectionOf,
   transitionDirectionUpdateArgs,
@@ -85,7 +84,7 @@ export function TransitionChipMenu({
             data-testid="transition-chip-menu"
           >
             <SubMenu label={t("timeline.transition_menu_kind")}>
-              {TRANSITION_KIND_NAMES.map((kind) => (
+              {TRANSITION_KINDS.map((kind) => (
                 <MenuItem
                   key={kind}
                   label={t(`transitions.kind_${kind.toLowerCase()}`, {
@@ -96,10 +95,10 @@ export function TransitionChipMenu({
                 />
               ))}
             </SubMenu>
-            {/* Hidden entirely for Crossfade — the inspector's rule: a
+            {/* Hidden entirely without a direction — the inspector's rule: a
                 directionless kind offering a direction would promise an
                 effect it cannot have. */}
-            {currentKind !== "Crossfade" && (
+            {takesDirection(currentKind) && (
               <SubMenu label={t("timeline.transition_menu_direction")}>
                 {TRANSITION_DIRECTIONS.map((direction) => (
                   <MenuItem

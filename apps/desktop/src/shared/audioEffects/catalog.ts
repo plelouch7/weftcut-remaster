@@ -13,7 +13,10 @@
 
 import type { Animated } from "../keyframe";
 import type { BakeCtx, MeasurementRequest, StageLabels } from "./graph";
+import { COMPRESSOR } from "./compressor";
 import { DENOISE } from "./denoise";
+import { EQUALIZER } from "./equalizer";
+import { NORMALIZE } from "./normalize";
 
 /// The `audio.*` namespace marker. An effect kind is audio if and only if it
 /// starts with this, and that predicate — not catalog membership — is what the
@@ -40,7 +43,7 @@ export interface AudioEffectParamSpec {
   default: number;
   range: [number, number];
   step?: number;
-  unit?: "dB" | "us";
+  unit?: "dB" | "us" | "LUFS" | "Hz" | "ms";
 }
 
 /// Which two params carry the noise-profile sample span, and the shortest span
@@ -109,6 +112,9 @@ export type EffectiveChain = readonly ChainEntry[];
 
 export const AUDIO_EFFECTS: Readonly<Record<string, AudioEffectDescriptor>> = {
   [DENOISE.kind]: DENOISE,
+  [EQUALIZER.kind]: EQUALIZER,
+  [COMPRESSOR.kind]: COMPRESSOR,
+  [NORMALIZE.kind]: NORMALIZE,
 };
 
 export function isAudioKind(kind: string): boolean {

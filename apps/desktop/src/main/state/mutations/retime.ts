@@ -1,9 +1,9 @@
 import type { Animated, Layer, Project } from '../model';
-import type { RetimeTarget } from '../../../shared/timeMapping';
+import type { ExactTime, RetimeTarget } from '../../../shared/timeMapping';
 import { TimeMappingError } from '../../../shared/timeMapping';
 import { planRetime, type RetimeClip } from '../../../renderer/retimePlan';
-import { addTime, exactTime, multiplyTime, ZERO_TIME } from '../../../renderer/timeMapping';
-import { keyTimeExact, layerContentTiming, splitExact, writeKeyTime, writeLayerTiming } from '../../../renderer/layerTiming';
+import { addTime, approximateTime, exactTime, mapElapsed, mapLocal, multiplyTime, subtractTime, ZERO_TIME } from '../../../renderer/timeMapping';
+import { keyTimeExact, layerContentTiming, layerMap, splitExact, writeKeyTime, writeLayerTiming } from '../../../renderer/layerTiming';
 import { frameGrid, layerOverlapClass } from '../snap';
 import { eachLayer } from '../model';
 import { applyDurationAutofit, locateLayer, requireLayer, checkLayerEditable } from './helpers';
@@ -43,6 +43,7 @@ export function applyRetimeLayers(p: Project, ids: readonly string[], target: Re
         grid: frameGrid(comp.fps), overlap_class: layerOverlapClass(layer.params),
         timing: canRetime(p, layer) ? layerContentTiming(layer) : null,
         locked: layer.locked || track.locked,
+        variable: layer.params.kind === 'VideoClip' || layer.params.kind === 'Audio',
         ...(layer.params.kind === 'CompositionRef' ? { composition_ref: layer.params.composition } : {}),
       });
     }
@@ -50,16 +51,26 @@ export function applyRetimeLayers(p: Project, ids: readonly string[], target: Re
     if (!plan.ok) throw new CommandFailure({ error: 'RetimeRejected', reason: { ...plan.conflict } });
     for (const edit of plan.edits) {
       const { layer } = requireLayer(p, edit.layer_id);
+      // A key stays on the picture it was set on: between two constant rates
+      // that is one exact scale; through a curve it is the time the new map
+      // reaches the content the old one had there, to the µs.
+      const was = layerMap(layer.params), now = edit.timing.time_map;
+      const curved = was.kind === 'Curve' || now.kind === 'Curve';
+      const moved = (t: ExactTime): ExactTime => !curved ? multiplyTime(t, edit.animation_scale)
+        : exactTime(Math.round(approximateTime(mapLocal(now, mapElapsed(was, t)))));
       const scale = <T>(track: Animated<T>) => {
-        if (track.mode === 'Keyframed') for (const key of track.value) writeKeyTime(key, multiplyTime(keyTimeExact(key), edit.animation_scale));
+        if (track.mode === 'Keyframed') for (const key of track.value) writeKeyTime(key, moved(keyTimeExact(key)));
       };
       forEachAnimatedF64(layer.params, scale);
       forEachAnimatedRgba(layer.params, scale);
       for (const effect of layer.effects) for (const track of Object.values(effect.params)) scale(track);
       if ('fade_in_us' in layer.params) {
         const pa = layer.params;
-        const a = splitExact(multiplyTime(addTime(exactTime(pa.fade_in_us), pa.fade_phase?.in ?? ZERO_TIME), edit.animation_scale));
-        const b = splitExact(multiplyTime(addTime(exactTime(pa.fade_out_us), pa.fade_phase?.out ?? ZERO_TIME), edit.animation_scale));
+        const oldEnd = exactTime(layer.t_end_us - layer.t_start_us), newEnd = exactTime(edit.duration_us);
+        const fadeOut = addTime(exactTime(pa.fade_out_us), pa.fade_phase?.out ?? ZERO_TIME);
+        const a = splitExact(moved(addTime(exactTime(pa.fade_in_us), pa.fade_phase?.in ?? ZERO_TIME)));
+        const b = splitExact(!curved ? moved(fadeOut)
+          : fadeOut.num === 0 ? ZERO_TIME : exactTime(Math.max(0, approximateTime(subtractTime(newEnd, moved(subtractTime(oldEnd, fadeOut)))))));
         pa.fade_in_us = a.whole; pa.fade_out_us = b.whole;
         if (a.fraction.num || b.fraction.num) pa.fade_phase = { in: a.fraction, out: b.fraction };
         else delete pa.fade_phase;

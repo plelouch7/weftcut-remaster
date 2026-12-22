@@ -27,6 +27,7 @@ mod jpeg;
 pub mod proxy;
 pub mod proxy_decision;
 pub mod quick_proxy;
+pub mod reverse;
 pub mod shot;
 pub(crate) mod singleflight;
 mod thumbnails;

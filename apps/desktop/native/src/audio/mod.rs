@@ -8,3 +8,4 @@ pub mod fx;
 pub mod mix;
 
 pub mod retime;
+mod varispeed;

@@ -9,6 +9,7 @@
 // ES 3.0; without it `in`/`out`/`texture()` are macro-collapsed to WebGL1
 // and the compile fails (full story: chromaKeySources.ts).
 
+import type { TransitionKindName } from "../../../shared/transitionKinds";
 import type { TransitionSummary } from "../../ipc";
 
 /// Mesh vertex — Pixi v8 mesh conventions (uProjectionMatrix /
@@ -28,7 +29,7 @@ void main() {
 }`;
 
 /// Shared GL fragment shell: both side textures + progress + motion
-/// direction are declared for every kind (Crossfade ignores uDirection).
+/// direction are declared for every kind (one without a direction ignores it).
 const glFragment = (body: string): string => `#version 300 es
 precision highp float;
 in vec2 vUV;
@@ -105,6 +106,32 @@ export interface TransitionShaderSource {
   wgsl: string;
 }
 
+/// Blur's reach at the middle of the window, as a share of the frame's short side.
+const BLUR_RADIUS = "0.04";
+const BLUR_TAPS = 48;
+const GOLDEN_ANGLE = "2.3999632";
+
+/// Dip to a flat grey `level` (0 black, 1 white) at the middle of the window
+/// and out of it again. The flat colour takes the sides' own alpha, so a dip on
+/// an overlay leaves what is around it alone.
+const dip = (level: string): TransitionShaderSource => ({
+  glFragment: glFragment(
+    `  vec4 a = texture(uTexA, vUV);
+  vec4 b = texture(uTexB, vUV);
+  float alpha = mix(a.a, b.a, uProgress);
+  vec4 flat_ = vec4(vec3(${level}) * alpha, alpha);
+  finalColor = mix(mix(a, b, step(0.5, uProgress)), flat_, 1.0 - abs(2.0 * uProgress - 1.0));`,
+  ),
+  wgsl: wgsl(
+    `  let a = textureSample(uTexA, uTexASampler, vUV);
+  let b = textureSample(uTexB, uTexBSampler, vUV);
+  let alpha = mix(a.a, b.a, transition.uProgress);
+  let flat_ = vec4<f32>(vec3<f32>(${level}) * alpha, alpha);
+  let side = mix(a, b, vec4<f32>(step(0.5, transition.uProgress)));
+  return mix(side, flat_, vec4<f32>(1.0 - abs(2.0 * transition.uProgress - 1.0)));`,
+  ),
+});
+
 /// Per-kind fragment sources, keyed by the `TransitionKind` discriminant.
 /// Crossfade is the degenerate `mix()` case; Wipe is a hard-edged boundary
 /// select; Slide over-composites the moving incoming capture onto the static
@@ -115,7 +142,7 @@ export interface TransitionShaderSource {
 /// Wipe and Slide each have a pure TS twin below (`wipeShowsIncoming` /
 /// `slideSampleUv`) that the unit tests pin — change the shader math and the
 /// twin together.
-export const TRANSITION_SOURCES: Readonly<Record<string, TransitionShaderSource>> = {
+export const TRANSITION_SOURCES: Readonly<Record<TransitionKindName, TransitionShaderSource>> = {
   Crossfade: {
     glFragment: glFragment(
       `  vec4 a = texture(uTexA, vUV);
@@ -178,6 +205,94 @@ export const TRANSITION_SOURCES: Readonly<Record<string, TransitionShaderSource>
   return b + a * (1.0 - b.a);`,
     ),
   },
+
+  // Push — both sides travel one frame along the motion direction, B's leading
+  // edge on A's trailing one. The seam is Wipe's boundary, so each side is only
+  // read where its shifted UV is inside the frame.
+  Push: {
+    glFragment: glFragment(
+      `  vec4 a = texture(uTexA, vUV - uDirection * uProgress);
+  vec4 b = texture(uTexB, vUV + uDirection * (1.0 - uProgress));
+  float t = dot(vUV - 0.5, uDirection) + 0.5;
+  finalColor = mix(a, b, step(t, uProgress));`,
+    ),
+    wgsl: wgsl(
+      `  let a = textureSample(uTexA, uTexASampler, vUV - transition.uDirection * transition.uProgress);
+  let b = textureSample(uTexB, uTexBSampler, vUV + transition.uDirection * (1.0 - transition.uProgress));
+  let t = dot(vUV - vec2<f32>(0.5), transition.uDirection) + 0.5;
+  return mix(a, b, vec4<f32>(step(t, transition.uProgress)));`,
+    ),
+  },
+
+  DipToBlack: dip("0.0"),
+  DipToWhite: dip("1.0"),
+
+  // Blur — both sides defocus to the middle of the window and back while they
+  // cross-dissolve there. A golden-angle disc of taps, its radius a share of
+  // the frame's short side so every resolution blurs alike; radius 0 at both
+  // ends, so neither end jumps. The sampler clamps, which holds the frame's
+  // edge instead of darkening it.
+  Blur: {
+    glFragment: glFragment(
+      `  vec2 size = vec2(textureSize(uTexA, 0));
+  vec2 radius = ${BLUR_RADIUS} * min(size.x, size.y) * (1.0 - abs(2.0 * uProgress - 1.0)) / size;
+  float w = smoothstep(0.25, 0.75, uProgress);
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < ${BLUR_TAPS}; i++) {
+    float angle = float(i) * ${GOLDEN_ANGLE};
+    vec2 uv = vUV + radius * sqrt((float(i) + 0.5) / ${BLUR_TAPS}.0) * vec2(cos(angle), sin(angle));
+    sum += mix(texture(uTexA, uv), texture(uTexB, uv), w);
+  }
+  finalColor = sum / ${BLUR_TAPS}.0;`,
+    ),
+    wgsl: wgsl(
+      `  let size = vec2<f32>(textureDimensions(uTexA));
+  let radius = ${BLUR_RADIUS} * min(size.x, size.y) * (1.0 - abs(2.0 * transition.uProgress - 1.0)) / size;
+  let w = vec4<f32>(smoothstep(0.25, 0.75, transition.uProgress));
+  var sum = vec4<f32>(0.0);
+  for (var i = 0; i < ${BLUR_TAPS}; i++) {
+    let angle = f32(i) * ${GOLDEN_ANGLE};
+    let uv = vUV + radius * sqrt((f32(i) + 0.5) / ${BLUR_TAPS}.0) * vec2<f32>(cos(angle), sin(angle));
+    sum += mix(textureSample(uTexA, uTexASampler, uv), textureSample(uTexB, uTexBSampler, uv), w);
+  }
+  return sum / ${BLUR_TAPS}.0;`,
+    ),
+  },
+
+  // Zoom — A grows to three times its size about the centre and dissolves into
+  // B, which stands still.
+  Zoom: {
+    glFragment: glFragment(
+      `  vec4 a = texture(uTexA, 0.5 + (vUV - 0.5) / (1.0 + 2.0 * uProgress));
+  vec4 b = texture(uTexB, vUV);
+  finalColor = mix(a, b, smoothstep(0.4, 1.0, uProgress));`,
+    ),
+    wgsl: wgsl(
+      `  let a = textureSample(uTexA, uTexASampler, vec2<f32>(0.5) + (vUV - vec2<f32>(0.5)) / (1.0 + 2.0 * transition.uProgress));
+  let b = textureSample(uTexB, uTexBSampler, vUV);
+  return mix(a, b, vec4<f32>(smoothstep(0.4, 1.0, transition.uProgress)));`,
+    ),
+  },
+
+  // Circle — B shows inside a circle about the centre, round at any aspect,
+  // that reaches the corners at p = 1. Measured in pixels, for a one-pixel soft
+  // edge.
+  Circle: {
+    glFragment: glFragment(
+      `  vec4 a = texture(uTexA, vUV);
+  vec4 b = texture(uTexB, vUV);
+  vec2 size = vec2(textureSize(uTexA, 0));
+  float inside = 0.5 * length(size) * uProgress - length((vUV - 0.5) * size);
+  finalColor = mix(a, b, clamp(inside + 0.5, 0.0, 1.0));`,
+    ),
+    wgsl: wgsl(
+      `  let a = textureSample(uTexA, uTexASampler, vUV);
+  let b = textureSample(uTexB, uTexBSampler, vUV);
+  let size = vec2<f32>(textureDimensions(uTexA));
+  let inside = 0.5 * length(size) * transition.uProgress - length((vUV - vec2<f32>(0.5)) * size);
+  return mix(a, b, vec4<f32>(clamp(inside + 0.5, 0.0, 1.0)));`,
+    ),
+  },
 };
 
 /// Sources for `kindName`, falling back to Crossfade for a kind with no
@@ -186,16 +301,16 @@ export function shaderSourceFor(kindName: string): {
   source: TransitionShaderSource;
   isFallback: boolean;
 } {
-  const source = TRANSITION_SOURCES[kindName];
+  const source = (TRANSITION_SOURCES as Record<string, TransitionShaderSource | undefined>)[kindName];
   if (source) return { source, isFallback: false };
-  return { source: TRANSITION_SOURCES.Crossfade!, isFallback: true };
+  return { source: TRANSITION_SOURCES.Crossfade, isFallback: true };
 }
 
 /// Motion-direction unit vector in composition screen space (y grows down):
 /// direction means where the incoming content MOVES TOWARD — `left` = (−1, 0),
-/// `up` = (0, −1). Crossfade (no direction) → (0, 0). ONE vector serves both
-/// kinds: Wipe reads it as the boundary's sweep axis, Slide as the sampling
-/// offset that walks B in along its motion.
+/// `up` = (0, −1). A kind without one → (0, 0). ONE vector serves
+/// every kind: Wipe reads it as the boundary's sweep axis, Slide as the sampling
+/// offset that walks B in along its motion, Push as both sides'.
 export function directionVector(kind: TransitionSummary["kind"]): [number, number] {
   const d = "direction" in kind ? kind.direction : null;
   switch (d) {

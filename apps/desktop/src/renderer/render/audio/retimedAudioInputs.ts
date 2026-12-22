@@ -1,6 +1,6 @@
 import { activeTrackSolo, trackAudioEnabled } from '../../../shared/trackAudio';
 import type { ProjectSummary } from '../../ipc';
-import { layerRateNumber } from '../../layerTiming';
+import { isRetimed } from '../../layerTiming';
 import { MAX_COMPOSITION_DEPTH } from '../compositionWalk';
 
 /** The preparation dependency, not a disk cache key. Keep Group scopes intact:
@@ -36,12 +36,12 @@ export function retimedAudioInputs(
         if (p.kind === 'Audio') {
           if (p.mute) continue;
           heardIds.add(layer.id);
-          retimed ||= layerRateNumber(p) !== 1 || p.source_phase !== undefined;
+          retimed ||= isRetimed(p);
           const { media_label: _label, ...audio } = p;
           layers.push([layer.id, layer.t_start_us, layer.t_end_us,
             audio, layer.effects, resolveSource(layer.id, p.media_id), mediaById.get(p.media_id)?.content_hash]);
         } else {
-          retimed ||= layerRateNumber(p) !== 1 || p.source_phase !== undefined;
+          retimed ||= isRetimed(p);
           layers.push([layer.id, layer.t_start_us, layer.t_end_us,
             p.composition_id, p.src_in_us, p.src_out_us, p.time_map, p.source_phase,
             p.preserve_pitch]);
