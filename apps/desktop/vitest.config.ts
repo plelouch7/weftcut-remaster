@@ -31,6 +31,9 @@ export default defineConfig({
     setupFiles: ['./src/renderer/testSetup.ts', './src/main/testing/tempDirSetup.ts'],
     // One temp root per run, removed at its end (docs/agents/testing.md § Temp files).
     globalSetup: ['./src/main/testing/vitestRunTempRoot.ts'],
+    // Node's own `localStorage` answers undefined without a backing file and hides
+    // jsdom's.
+    execArgv: ['--no-experimental-webstorage'],
     // Each test starts from the real globals, env and spied-on functions, so a
     // stub one test forgets to undo cannot change the next test's outcome.
     // Set them in the test or its beforeEach, never in beforeAll.

@@ -7,6 +7,18 @@
 import { afterEach, beforeAll, vi } from "vitest";
 import { initEval } from "./eval";
 
+// The app formats numbers in the machine's locale; tests read them in one, so a
+// decimal comma on the host does not fail them. Windows gives Node no variable
+// that sets its default locale.
+const HostNumberFormat = Intl.NumberFormat;
+Intl.NumberFormat = new Proxy(HostNumberFormat, {
+  construct: (target, [locales, options]) => new target(locales ?? "en-US", options),
+  apply: (target, _self, [locales, options]) => target(locales ?? "en-US", options),
+});
+Number.prototype.toLocaleString = function (locales, options) {
+  return new HostNumberFormat(locales ?? "en-US", options).format(Number(this));
+};
+
 beforeAll(async () => {
   await initEval();
 });

@@ -1202,7 +1202,7 @@ describe('runHybrid: mark_beats', () => {
     const { actor, layerId } = withOffsetAudioLayer({ srcInUs: 1_000_000, srcOutUs: 7_000_000, tStartUs: 2_000_000 })
     const deps = makeDeps(actor)
     const beats = [3_000_000, 3_500_000, 4_000_000]
-    deps.compute.detectBeats = vi.fn(async () => ({ bpm: 120, beats_t_us: beats, peaks_source: 'raw' as const }))
+    deps.compute.detectBeats = vi.fn(async () => ({ bpm: 120, t_beats_us: beats, peaks_source: 'raw' as const }))
     const lenBefore = actor.historyStatus().len
     expect(await runHybrid('mark_beats', { layer_id: layerId }, deps)).toEqual({ markers: 3, bpm: 120 })
     expect(actor.historyStatus().len - lenBefore).toBe(1)

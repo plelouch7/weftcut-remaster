@@ -67,7 +67,7 @@
     },
     {
       "name": "detect_beats",
-      "description": "Find the musical beats in the audio a clip plays, from the pre-computed waveform, to cut or align to. Read-only: write marks with `add_marker`, anchored to the layer. `layer_id` is an Audio layer, or a VideoClip read through its linked Audio member. Returns `{ bpm, beats_t_us, peaks_source }`, timeline µs, sorted. One steady tempo per clip, 60..200 BPM; an estimate that can land at half or double the felt tempo, with no bar or downbeat. No steady pulse, or under 3 s of audio: `bpm` null and no beats. `DerivativeNotReady` until the waveform is: retry after `retry_after_s`.",
+      "description": "Find the musical beats in the audio a clip plays, from the pre-computed waveform, to cut or align to. Read-only: write marks with `add_marker`, anchored to the layer. `layer_id` is an Audio layer, or a VideoClip read through its linked Audio member. Returns `{ bpm, t_beats_us, peaks_source }`, timeline µs, sorted. One steady tempo per clip, 60..200 BPM; an estimate that can land at half or double the felt tempo, with no bar or downbeat. No steady pulse, or under 3 s of audio: `bpm` null and no beats. `DerivativeNotReady` until the waveform is: retry after `retry_after_s`.",
       "inputSchema": {
         "properties": {
           "layer_id": {

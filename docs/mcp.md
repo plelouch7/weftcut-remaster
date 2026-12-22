@@ -795,7 +795,7 @@ One line per tool with a near neighbour: why both exist (convention 6).
   silence). `min_pause_us` defaults to 500000. The 80 ms bridge (a louder run
   that does not end a pause) is a constant, as in the UI, so a reviewed
   detection is the set a cut repeats.
-- `detect_beats { layer_id }` — `{ bpm, beats_t_us, peaks_source }` from the
+- `detect_beats { layer_id }` — `{ bpm, t_beats_us, peaks_source }` from the
   peaks `detect_pauses` would read. One tempo per clip, an estimate; `bpm` null
   and no beats without a steady pulse ([features.md](features.md#beats)).
 - `remove_pauses` — the same detection, or `pauses` (reviewed

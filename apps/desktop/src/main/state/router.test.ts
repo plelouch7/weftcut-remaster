@@ -81,7 +81,7 @@ const ALL_CHANNELS: readonly string[] = [
 /** Channels the renderer invokes that the router never classifies: main serves
  *  each before `routeChannel` is consulted. */
 const NEVER_ROUTED: ReadonlySet<string> = new Set([
-  'agent_activity_snapshot', 'agent_connections', 'agent_unlock_history',
+  'agent_activity_snapshot', 'agent_chat_send', 'agent_chat_stop', 'agent_connections', 'agent_unlock_history',
   'calibration_devices', 'calibration_input', 'calibration_publish',
   'companion_attach', 'companion_detach', 'companion_mirror_chunk', 'companion_mirror_config',
   'companion_mirror_failed', 'companion_transport',

@@ -87,7 +87,7 @@ describe("motifFrameDescriptor", () => {
     // windows a Motif that fills its layer: it plays from frame 0 over the
     // layer's own length.
     const cut = { ...view({}, 1_000_000), content_window: { in_us: 1_000_000, out_us: 3_000_000 },
-      time_map: { rate: { num: 2, den: 1 } } };
+      time_map: { kind: 'Affine', rate: { num: 2, den: 1 } } };
     const piece = motifFrameDescriptor(cut, 1_000_000, 2_000_000, 30, 1, uncapped)!;
     expect(piece.contentDurationUs).toBe(2_000_000);
     expect(piece.srcInUs).toBe(0);

@@ -44,7 +44,7 @@ describe('reverse_layers', () => {
       for (const t of [0, 1_000_000, 5_999_999])
         expect(Math.abs(10_000_000 - contentAtUs(l.params as never, t) - (8_000_000 - t))).toBeLessThanOrEqual(1)
     }
-    expect(s.actor.dispatch('project_undo', {}).ok).toBe(true)
+    expect(s.actor.dispatch('undo', {}).ok).toBe(true)
     expect(s.layer(s.v)).toEqual(before)
   })
 

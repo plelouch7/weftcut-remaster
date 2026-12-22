@@ -80,6 +80,8 @@ const promptNames = new Set(rust.prompts.map((p) => p.name))
 const KNOWN_NON_TOOLS = new Set([
   // SKILL.md, recipes/ — a tool param and a result field
   'threshold_db', 'segments',
+  // SKILL.md — detect_beats' result field
+  't_beats_us',
   // SKILL.md — a field of a mutator's committed record (mcp-results.ts)
   'adjusted',
   // SKILL.md — tack feedback: a mutating call's and end_agent_session's

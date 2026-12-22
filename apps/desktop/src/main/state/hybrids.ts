@@ -87,7 +87,7 @@ export interface ComputeNapi {
 
 /** `detect_beats`' answer: timeline-absolute, sorted, clipped to the layer.
  *  `bpm` is null, with no beats, when nothing in the clip keeps a pulse. */
-export interface DetectBeatsResult { bpm: number | null; beats_t_us: number[]; peaks_source: PeaksSource }
+export interface DetectBeatsResult { bpm: number | null; t_beats_us: number[]; peaks_source: PeaksSource }
 
 /** One pause in the layer's OWN composition clock. Mirrors native `PauseRegion`
  *  serde (`native/src/mcp/tools.rs`); the renderer reads the same shape through
@@ -545,11 +545,11 @@ const SAME_BEAT_US = 100_000
 export async function markBeats(layerId: string, deps: HybridDeps): Promise<{ markers: number; bpm: number | null }> {
   const detect = deps.compute.detectBeats
   if (!detect) throw new Error('mark beats: beat detection is not available in this build')
-  const { bpm, beats_t_us } = await detect({ layer_id: resolvePauseTarget(layerId, deps, 'mark beats').subject.id })
+  const { bpm, t_beats_us } = await detect({ layer_id: resolvePauseTarget(layerId, deps, 'mark beats').subject.id })
   // Resolved again: the clip may have moved while the detection ran.
   const { subject, composition } = resolvePauseTarget(layerId, deps, 'mark beats')
   const marked = composition.markers.filter((m) => m.anchor?.layer === subject.id && m.label === BEAT_LABEL)
-  const markers = beats_t_us
+  const markers = t_beats_us
     .filter((t) => t >= subject.t_start_us && t < subject.t_end_us)
     .filter((t) => !marked.some((m) => Math.abs(m.t_us - t) < SAME_BEAT_US))
     .map((t) => ({

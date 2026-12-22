@@ -48,7 +48,7 @@ pub(super) struct DetectBeatsArgs {
 struct DetectBeatsResult {
     /// Timeline tempo, `None` when no steady beat was found.
     bpm: Option<f64>,
-    beats_t_us: Vec<i64>,
+    t_beats_us: Vec<i64>,
     peaks_source: PeaksSource,
 }
 
@@ -69,21 +69,21 @@ pub(super) async fn detect_beats(
         .await
         .map_err(|e| McpToolError::internal_error(format!("beat detection task: {e}"), None))?
         .map_err(|e| McpToolError::internal_error(format!("read peaks: {e:#}"), None))?;
-    let beats_t_us: Vec<i64> = sources
+    let t_beats_us: Vec<i64> = sources
         .into_iter()
         .map(|src| heard.timeline_us(src))
         .filter(|t| (heard.layer.t_start_us..heard.layer.t_end_us).contains(t))
         .collect();
-    let bpm = match beats_t_us.as_slice() {
+    let bpm = match t_beats_us.as_slice() {
         [first, .., last] => {
-            let bpm = 60e6 * (beats_t_us.len() - 1) as f64 / (last - first) as f64;
+            let bpm = 60e6 * (t_beats_us.len() - 1) as f64 / (last - first) as f64;
             Some((bpm * 10.0).round() / 10.0)
         }
         _ => None,
     };
     ToolResult::json(&DetectBeatsResult {
         bpm,
-        beats_t_us,
+        t_beats_us,
         peaks_source: heard.source,
     })
 }
