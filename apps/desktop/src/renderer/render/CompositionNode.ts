@@ -22,6 +22,7 @@ import { layerRateNumber, contentAtUs } from '../layerTiming';
 // Plan: docs/render.md
 
 import { CropFilter } from './CropFilter';
+import { MaskFilter } from './effects/filters/MaskFilter';
 import { cropPreview } from '../state/cropEditingStore';
 import type { BlendMode } from "../../shared/blendMode";
 import { BlendFilter } from "./blend/BlendFilter";
@@ -860,7 +861,9 @@ export class CompositionNode {
   ): void {
     if (effects) {
       const tEffects = stageNow();
-      sprite.displayObject.filters = effectsFor(effects, layer, tInLayerUs, effectOpts);
+      const filters = effectsFor(effects, layer, tInLayerUs, effectOpts);
+      for (const f of filters) if (f instanceof MaskFilter) f.sync(sprite);
+      sprite.displayObject.filters = filters;
       stageAdd(STAGE.Effects, tEffects);
     }
     if (layer.params.kind === 'VideoClip') {

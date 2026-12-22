@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BlendFilter } from "../../blend/BlendFilter";
 import { ChromaKeyFilter } from "./ChromaKeyFilter";
 import { HighlightsFilter } from "./HighlightsFilter";
+import { MaskFilter } from "./MaskFilter";
 import { SharpenFilter } from "./SharpenFilter";
 
 const FILTERS: Array<{ name: string; make: () => Filter; resource: string }> = [
@@ -19,6 +20,7 @@ const FILTERS: Array<{ name: string; make: () => Filter; resource: string }> = [
   { name: "ChromaKeyFilter", make: () => new ChromaKeyFilter(), resource: "chromaUniforms" },
   { name: "CropFilter", make: () => new CropFilter({} as Sprite), resource: "cropUniforms" },
   { name: "HighlightsFilter", make: () => new HighlightsFilter(), resource: "highlightsUniforms" },
+  { name: "MaskFilter", make: () => new MaskFilter("circle"), resource: "maskUniforms" },
   { name: "SharpenFilter", make: () => new SharpenFilter(), resource: "sharpenUniforms" },
 ];
 

@@ -2807,6 +2807,7 @@ const enUS = {
     category: {
       blur: "Blur",
       keying: "Keying",
+      mask: "Mask",
       color: "Color",
       stylize: "Stylize",
       audio: "Audio",
@@ -2883,6 +2884,39 @@ const enUS = {
       name: "Sharpen",
       desc: "Crisp soft or downscaled footage",
       params: { amount: "Amount" },
+    },
+    mask_circle: {
+      name: "Circle Mask",
+      desc: "Keep a round area, with an optional soft edge",
+      params: {
+        x: "Center X (%)",
+        y: "Center Y (%)",
+        size: "Size (%)",
+        feather: "Feather (%)",
+        invert: "Invert",
+      },
+    },
+    mask_rectangle: {
+      name: "Rectangle Mask",
+      desc: "Keep a rectangle, or soften the clip's borders",
+      params: {
+        x: "Center X (%)",
+        y: "Center Y (%)",
+        width: "Width (%)",
+        height: "Height (%)",
+        feather: "Feather (%)",
+        invert: "Invert",
+      },
+    },
+    mask_gradient: {
+      name: "Gradient Mask",
+      desc: "Fade the clip out along a direction",
+      params: {
+        x: "Center X (%)",
+        y: "Center Y (%)",
+        angle: "Angle (°)",
+        feather: "Feather (%)",
+      },
     },
   },
   property_panel: {

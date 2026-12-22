@@ -191,6 +191,13 @@ the transform. Changes visibility only; null keeps the whole source. See
 [features.md](docs/features.md#rectangular-video-crop).
 _Avoid_: trim (time), resize (dimensions)
 
+**Mask**:
+A visual effect (`mask_circle`, `mask_rectangle`, `mask_gradient`) that keeps
+part of any visual layer behind a hard or feathered edge, in percent of the
+layer's own frame. An entry of the effect chain, not a layer field. See
+[features.md](docs/features.md#masks).
+_Avoid_: crop (a VideoClip's rectangle), matte (a chroma key's alpha)
+
 **Linked scale**:
 A layer state (`Transform.scale_linked`) where the two scale tracks are edited
 as one "Scale": a write to one axis writes both, in the UI and over MCP

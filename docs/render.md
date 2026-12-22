@@ -18,8 +18,9 @@ Motif capture and caching: [`motifs.md`](motifs.md).
 - **Per-layer effects** are Pixi filter chains. Project state holds the
   instances and their keyframeable params; the renderer owns the catalog
   (`effects/effectRegistry.ts`: blur, chroma key, sharpen, brightness,
-  contrast, highlights, saturation; chroma key, highlights and sharpen are
-  shaders authored here).
+  contrast, highlights, saturation, and the circle, rectangle and gradient
+  masks; chroma key, highlights, sharpen and the masks are shaders authored
+  here).
   `EffectChain` caches filters per layer. See
   [ADR 0027](adr/0027-per-layer-effects-pixi-filter-chains.md).
 - **Crop** is the last filter on a video sprite: after the effect chain,
@@ -28,6 +29,12 @@ Motif capture and caching: [`motifs.md`](motifs.md).
   `CompositionNode.stageVisual`) multiplies premultiplied RGBA by an
   analytically antialiased coverage; export runs the same filter. Preview
   reads the in-progress draft from `cropEditingStore`.
+- **Masks** are ordinary chain effects sharing one `MaskFilter`
+  (`effects/filters/MaskFilter.ts`). `stageVisual` points it at the sprite each
+  frame, so its geometry follows the layer's transform and is the same for a
+  proxy and its original; a kind whose node bounds are not its rectangle (Text)
+  answers `localFrame`. An effect after a mask, such as a blur, works on the
+  masked picture.
 
 - **Blend mode** is a layer's last filter, after effects and crop
   (`blend/BlendFilter.ts`; the modes are `shared/blendMode.ts`). It reads the

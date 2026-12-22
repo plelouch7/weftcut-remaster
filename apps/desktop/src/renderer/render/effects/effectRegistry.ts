@@ -13,6 +13,7 @@ import type { AudioEffectRegion } from "../../../shared/audioEffects/catalog";
 import { ChromaKeyFilter, type ChromaParamName } from "./filters/ChromaKeyFilter";
 import { SharpenFilter } from "./filters/SharpenFilter";
 import { HighlightsFilter } from "./filters/HighlightsFilter";
+import { MaskFilter, type MaskShape } from "./filters/MaskFilter";
 import {
   writeBrightness,
   writeContrast,
@@ -25,13 +26,14 @@ import {
 /// `audio` names the one group this registry does not populate: audio effects
 /// are offline bakes catalogued in `src/shared/audioEffects` (ADR 0063), and
 /// the picker groups both catalogs through this single order.
-export type EffectCategory = "blur" | "keying" | "color" | "stylize" | "audio";
+export type EffectCategory = "blur" | "keying" | "mask" | "color" | "stylize" | "audio";
 
 /// Group order in the add picker. May name categories the catalog doesn't
 /// populate yet — empty groups are dropped at render.
 export const EFFECT_CATEGORY_ORDER: EffectCategory[] = [
   "blur",
   "keying",
+  "mask",
   "color",
   "stylize",
   "audio",
@@ -127,6 +129,24 @@ function colorMatrixEffect(
   };
 }
 
+function maskEffect(shape: MaskShape): EffectDescriptor {
+  const kind = `mask_${shape}`;
+  return {
+    kind,
+    nameI18nKey: `effects.${kind}.name`,
+    category: "mask",
+    create: () => new MaskFilter(shape),
+    params: Object.fromEntries(
+      Object.entries(VISUAL_EFFECT_PARAMS[kind]!).map(([name, spec]) => [name, {
+        ...spec,
+        apply: (f: Filter, v: number) => (f as MaskFilter).applyParam(name, v),
+      }]),
+    ),
+    fidelity: "f16-verified",
+    colorspace: "display-gamma",
+  };
+}
+
 const REGISTRY: Record<string, EffectDescriptor> = {
   blur: {
     kind: "blur",
@@ -194,6 +214,9 @@ const REGISTRY: Record<string, EffectDescriptor> = {
     fidelity: "f16-verified",
     colorspace: "display-gamma",
   },
+  mask_circle: maskEffect("circle"),
+  mask_rectangle: maskEffect("rectangle"),
+  mask_gradient: maskEffect("gradient"),
 };
 
 export function getDescriptor(kind: string): EffectDescriptor | null {

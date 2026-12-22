@@ -1777,7 +1777,28 @@ defines pivot and scale. Crop follows flips and transforms without changing them
 stays active with preview effects bypassed, and applies identically in preview,
 Groups, transitions and export. The rectangle is static and normalized to source
 dimensions ([data-model.md § Layer](data-model.md#layer)).
-Image and Group crops, animated crops, feathering and masks are not supported.
+Image and Group crops, animated crops and a feathered crop are not supported;
+a [mask](#masks) covers those.
+
+## Masks
+
+*Circle Mask*, *Rectangle Mask* and *Gradient Mask* are effects, added from the
+Effects section's picker (group **Mask**) on any visual layer: video, image,
+text, color, Motif or Group. Every parameter takes keyframes. Unlike a crop, a
+mask leaves the transform box and snapping on the full layer.
+
+- Geometry is in percent of the layer's own frame and moves, scales and rotates
+  with it. `Center` is the middle of the shape (of the fade, for a gradient).
+- `Size` is a circle's diameter over the layer's shorter side, so it is always
+  round on an unstretched layer; `Width` and `Height` are of the layer's own.
+- `Feather` is the soft edge, over the shorter side. It runs inward: a rectangle
+  at 100 × 100 with a feather softens the layer's borders. For a gradient it is
+  the length of the fade.
+- `Angle` points at the side a gradient keeps: 0 right, 90 down.
+- `Invert` at 1 keeps the outside instead. Two masks on one layer keep what both
+  keep.
+
+There are no on-canvas handles.
 
 ## Agent view and review
 

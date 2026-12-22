@@ -2301,6 +2301,7 @@ const frFR: Resources = {
     category: {
       blur: "Flou",
       keying: "Incrustation",
+      mask: "Masque",
       color: "Couleur",
       stylize: "Stylisation",
       audio: "Audio",
@@ -2386,6 +2387,39 @@ const frFR: Resources = {
       desc: "Affine les images floues ou réduites",
       params: {
         amount: "Quantité",
+      },
+    },
+    mask_circle: {
+      name: "Masque cercle",
+      desc: "Garde une zone ronde, à contour net ou doux",
+      params: {
+        x: "Centre X (%)",
+        y: "Centre Y (%)",
+        size: "Taille (%)",
+        feather: "Contour doux (%)",
+        invert: "Inverser",
+      },
+    },
+    mask_rectangle: {
+      name: "Masque rectangle",
+      desc: "Garde un rectangle, ou adoucit les bords du clip",
+      params: {
+        x: "Centre X (%)",
+        y: "Centre Y (%)",
+        width: "Largeur (%)",
+        height: "Hauteur (%)",
+        feather: "Contour doux (%)",
+        invert: "Inverser",
+      },
+    },
+    mask_gradient: {
+      name: "Masque dégradé",
+      desc: "Fait disparaître le clip progressivement dans une direction",
+      params: {
+        x: "Centre X (%)",
+        y: "Centre Y (%)",
+        angle: "Angle (°)",
+        feather: "Contour doux (%)",
       },
     },
   },
