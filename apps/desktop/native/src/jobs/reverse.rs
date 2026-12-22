@@ -211,6 +211,7 @@ async fn encode(
         // editing, not a delivery. No B-frames, as in the proxies.
         cmd.args(["-c:v", "libx264", "-preset", "fast", "-crf", "12"])
             .args(["-g", "12", "-keyint_min", "12", "-bf", "0"])
+            .args(declared_colour(media))
             .args(proxy::color_args(media))
             .args(["-movflags", "+write_colr", "-f", "mov"]);
     } else {
@@ -237,6 +238,29 @@ async fn encode(
         String::from_utf8_lossy(&output.stderr).trim()
     );
     fed
+}
+
+/// LANDMINE: y4m carries no matrix, so ffmpeg takes the pictures for BT.601 and
+/// converts them into the matrix `color_args` asks the encoder for. Declaring
+/// that colour on the frames themselves leaves the pixels alone.
+fn declared_colour(media: &MediaItem) -> Vec<String> {
+    let params: Vec<String> = proxy::color_args(media)
+        .chunks_exact(2)
+        .filter_map(|arg| {
+            let name = match arg[0].as_str() {
+                "-color_range" => "range",
+                "-colorspace" => "colorspace",
+                "-color_primaries" => "color_primaries",
+                "-color_trc" => "color_trc",
+                _ => return None,
+            };
+            Some(format!("{name}={}", arg[1]))
+        })
+        .collect();
+    if params.is_empty() {
+        return Vec::new();
+    }
+    vec!["-vf".into(), format!("setparams={}", params.join(":"))]
 }
 
 /// Hand the encoder exactly `count` pictures, last first. A stretch the video
@@ -411,10 +435,13 @@ mod tests {
         let source = dir.path().join("ramp.mp4");
         let made = Command::new(crate::ffmpeg::ffmpeg_path())
             .args(["-v", "error", "-f", "lavfi", "-i"])
-            .arg("color=black:s=66x50:r=30000/1001,format=yuv420p,geq=lum='16+3*N':cb=128:cr=128")
+            .arg("color=black:s=66x50:r=30000/1001,format=yuv420p,geq=lum='16+3*N':cb=90:cr=200")
             .args(["-f", "lavfi", "-i"])
             .arg("aevalsrc='if(between(n,24000,24047),0.8,0)':s=48000")
             .args(["-frames:v", "60", "-t", "2.002", "-g", "25"])
+            // Saturated and tagged: a matrix conversion on the way moves the luma.
+            .args(["-vf", "setparams=range=tv:colorspace=bt709"])
+            .args(["-colorspace", "bt709", "-color_range", "tv"])
             .args(["-c:v", "libx264", "-c:a", "pcm_s16le", "-f", "mov"])
             .arg(&source)
             .status()

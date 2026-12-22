@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { launchApp, newProject, tmpDir, importAndPlaceMedia, invokeCmd, summary, driveExport } from './helpers/driver';
+import { launchApp, newProject, tmpDir, importAndPlaceMedia, invokeCmd, summary, driveExport, exportSsimFloor } from './helpers/driver';
 
 const ffmpegPlatform = { darwin: 'mac', win32: 'win', linux: 'linux' }[process.platform as 'darwin' | 'win32' | 'linux'];
 const ffprobe = fileURLToPath(new URL(`../../resources/ffmpeg/${ffmpegPlatform}/ffprobe${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url));
@@ -115,7 +115,7 @@ test('a curve and a reversal export the pictures their source plays', async () =
   const folder = tmpDir('weftcut-reverse-');
   const { app, page } = await launchApp();
   try {
-    await newProject(page, { parentFolder: folder, name: 'reverse', canvas: { width: 320, height: 180, fpsNum: 30, fpsDen: 1 } });
+    await newProject(page, { parentFolder: folder, name: 'reverse', canvas: { width: 1920, height: 1080, fpsNum: 30, fpsDen: 1 } });
     const { layerId } = await importAndPlaceMedia(page, { mediaAbsPath: video });
     const layer = async () => (await summary(page)).tracks.flatMap(t => t.layers).find(l => l.id === layerId)!;
     const run = async (name: string) => {
@@ -131,7 +131,6 @@ test('a curve and a reversal export the pictures their source plays', async () =
     };
 
     const before = await layer();
-    await page.evaluate(id => (window as any).__weftcutTest.revealLayer({ layerId: id }), layerId); await page.getByRole('button', { name: 'Reverse', exact: true }).scrollIntoViewIfNeeded(); await page.screenshot({ path: 'C:/Users/plelouch/AppData/Local/Temp/keep/ui.png' });
     const forward = await run('forward.mp4');
     await invokeCmd(page, 'reverse_layers', { layerIds: [layerId] });
     const after = await layer();
@@ -139,15 +138,16 @@ test('a curve and a reversal export the pictures their source plays', async () =
     expect([after.t_start_us, after.t_end_us]).toEqual([before.t_start_us, before.t_end_us]);
     const mirrored = path.join(folder, 'mirrored.mp4');
     execFileSync(ffprobe.replace('ffprobe', 'ffmpeg'), ['-v', 'error', '-i', forward, '-vf', 'reverse', '-c:v', 'libx264', '-crf', '8', mirrored]);
-    const { cpSync } = await import('node:fs'); await run('backward.mp4'); cpSync(folder, 'C:/Users/plelouch/AppData/Local/Temp/keep', { recursive: true });
-    matches(await run('backward.mp4'), mirrored, [0, 1, 45, 90, 177], 0.97);
+    matches(await run('backward.mp4'), mirrored, [0, 1, 45, 90, 177], exportSsimFloor());
     await invokeCmd(page, 'reverse_layers', { layerIds: [layerId] });
     expect((await layer()).params).toEqual(before.params);
 
     // A curve that never changes speed is that rate, read through the curve.
+    // Its knots are whole µs, so a time on a source frame's very edge may fall
+    // to the frame before it: aligned pictures, not identical ones.
     await invokeCmd(page, 'retime_layers', { layerIds: [layerId], target: { kind: 'Rate', value: { num: 2, den: 1 } } });
     const flat = await run('flat.mp4');
     await invokeCmd(page, 'retime_layers', { layerIds: [layerId], target: { kind: 'Curve', points: [{ at: 0, speed: 2 }, { at: 1, speed: 2 }] } });
-    matches(await run('curve.mp4'), flat, [0, 15, 45, 87], 0.99);
+    matches(await run('curve.mp4'), flat, [0, 15, 45, 87], exportSsimFloor());
   } finally { await app.close(); }
 });
