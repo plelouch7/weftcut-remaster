@@ -251,6 +251,9 @@ export class TextSprite implements StageableSprite {
   /// whether the layer is standing still this frame.
   private lastX = NaN;
   private lastY = NaN;
+  /// `Transform.anchor` of the last `update`: the point of the box at local (0, 0).
+  private boxAnchorX = 0.5;
+  private boxAnchorY = 0.5;
 
   constructor(init: TextSpriteInit) {
     this.layerId = init.layerId;
@@ -305,6 +308,12 @@ export class TextSprite implements StageableSprite {
     const w = this.boxW ?? (glyphless ? Math.max(b.width, em) : b.width);
     const h = this.boxH ?? this.plainBlockH ?? (b.height > 0 ? b.height : em);
     return w > 0 && h > 0 ? { w, h } : null;
+  }
+
+  /// The box, not the glyph block Pixi's own bounds describe.
+  localFrame(): { x: number; y: number; width: number; height: number } | null {
+    const size = this.naturalSize();
+    return size && { x: -this.boxAnchorX * size.w, y: -this.boxAnchorY * size.h, width: size.w, height: size.h };
   }
 
   /// What the last `update` did with the font size — the `GizmoProbe.textFitOf`
@@ -410,6 +419,8 @@ export class TextSprite implements StageableSprite {
 
     // Per-frame transforms and alpha are cheap and do not rebuild the atlas.
     const anchorX = view.anchor_x ?? 0.5, anchorY = view.anchor_y ?? 0.5;
+    this.boxAnchorX = anchorX;
+    this.boxAnchorY = anchorY;
     // Auto on both axes short-circuits the measurement, not just the
     // arithmetic: there is nothing to place the block against, and Auto width
     // must not start paying for `getLocalBounds` per frame.

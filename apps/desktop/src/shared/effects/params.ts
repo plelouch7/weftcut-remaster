@@ -18,6 +18,17 @@ export interface EffectParamRange {
   step?: number
 }
 
+/** Mask params are percentages. `x`/`y`/`width`/`height` are of the layer's own
+ *  size; `size` and `feather` are of its shorter side. */
+const MASK_CENTER = {
+  x: { default: 50, range: [-100, 200], step: 1 },
+  y: { default: 50, range: [-100, 200], step: 1 },
+} satisfies Record<string, EffectParamRange>
+const MASK_EDGE = {
+  feather: { default: 0, range: [0, 100], step: 1 },
+  invert: { default: 0, range: [0, 1], step: 1 },
+} satisfies Record<string, EffectParamRange>
+
 export const VISUAL_EFFECT_PARAMS: Readonly<Record<string, Readonly<Record<string, EffectParamRange>>>> = {
   blur: { strength: { default: 8, range: [0, 100], step: 1 } },
   chromakey: {
@@ -37,6 +48,18 @@ export const VISUAL_EFFECT_PARAMS: Readonly<Record<string, Readonly<Record<strin
   highlights: { amount: { default: 0, range: [-100, 100], step: 1 } },
   saturation: { amount: { default: 0, range: [-100, 100], step: 1 } },
   sharpen: { amount: { default: 0, range: [0, 100], step: 1 } },
+  mask_circle: { ...MASK_CENTER, size: { default: 80, range: [0, 300], step: 1 }, ...MASK_EDGE },
+  mask_rectangle: {
+    ...MASK_CENTER,
+    width: { default: 80, range: [0, 200], step: 1 },
+    height: { default: 80, range: [0, 200], step: 1 },
+    ...MASK_EDGE,
+  },
+  mask_gradient: {
+    ...MASK_CENTER,
+    angle: { default: 0, range: [-360, 360], step: 1 },
+    feather: { default: 50, range: [0, 200], step: 1 },
+  },
 }
 
 /** Every kind `add_effect` accepts: the visual catalog, then the `audio.*`

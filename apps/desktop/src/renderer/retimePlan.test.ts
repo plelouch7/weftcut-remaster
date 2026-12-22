@@ -174,3 +174,26 @@ describe('retime endpoint quantization', () => {
     expect(rate([clip('a')], ['a'], 1, Number.MAX_SAFE_INTEGER)).toMatchObject({ ok: false, conflict: { kind: 'Numeric', reason: 'Overflow' } });
   });
 });
+
+describe('variable speed plans', () => {
+  const curve = { kind: 'Curve' as const, points: [{ at: 0, speed: 1 }, { at: 1, speed: 3 }] };
+  const plan = (clips: RetimeClip[], target: Parameters<typeof planRetime>[0]['target']) => planRetime({ clips, layer_ids: [clips[0]!.id], transitions: [], target });
+
+  it('keeps the content, stretches with a duration and gives way to a rate', () => {
+    const before = clip('a', 0, 4_000_000, { variable: true });
+    const edit = success(plan([before], curve))[0]!;
+    expect(edit.timing.time_map.kind).toBe('Curve');
+    expect([edit.timing.content_in, edit.timing.content_out]).toEqual([before.timing!.content_in, before.timing!.content_out]);
+    expect(mapContentTime(edit.timing, exactTime(edit.duration_us))).toEqual(before.timing!.content_out);
+    const curved = { ...before, t_end_us: edit.t_end_us, timing: edit.timing };
+    const longer = success(plan([curved], { kind: 'Duration', duration_us: 5_000_000 }))[0]!;
+    expect(longer.timing.time_map.kind).toBe('Curve');
+    expect(mapContentTime(longer.timing, exactTime(5_000_000))).toEqual(before.timing!.content_out);
+    const flat = success(plan([curved], { kind: 'Rate', value: exactTime(1) }))[0]!;
+    expect(flat.timing).toEqual(before.timing);
+  });
+
+  it('refuses a clip whose clock is one rate', () => {
+    expect(plan([clip('group')], curve)).toEqual({ ok: false, conflict: { kind: 'ConstantOnly', layer_id: 'group' } });
+  });
+});

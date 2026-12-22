@@ -2567,6 +2567,7 @@ const zhCN: Resources = {
     category: {
       blur: "模糊",
       keying: "抠像",
+      mask: "蒙版",
       color: "调色",
       stylize: "风格化",
       audio: "音频",
@@ -2671,6 +2672,39 @@ const zhCN: Resources = {
       name: "锐化",
       desc: "让偏软或缩小后的画面更清晰",
       params: { amount: "强度" },
+    },
+    mask_circle: {
+      name: "圆形蒙版",
+      desc: "保留圆形区域，边缘可羽化",
+      params: {
+        x: "中心 X（%）",
+        y: "中心 Y（%）",
+        size: "大小（%）",
+        feather: "羽化（%）",
+        invert: "反转",
+      },
+    },
+    mask_rectangle: {
+      name: "矩形蒙版",
+      desc: "保留矩形区域，或柔化片段边缘",
+      params: {
+        x: "中心 X（%）",
+        y: "中心 Y（%）",
+        width: "宽度（%）",
+        height: "高度（%）",
+        feather: "羽化（%）",
+        invert: "反转",
+      },
+    },
+    mask_gradient: {
+      name: "渐变蒙版",
+      desc: "让片段沿一个方向渐隐",
+      params: {
+        x: "中心 X（%）",
+        y: "中心 Y（%）",
+        angle: "角度（°）",
+        feather: "羽化（%）",
+      },
     },
   },
   property_panel: {

@@ -8,7 +8,7 @@ import { applyLinksCreate } from './links';
 import { applyRetimeLayers } from './retime';
 import { applyTrimLayer } from './trim';
 import { applySplitLayer } from './split';
-import { sourceIn, sourceOut, keyTimeExact, layerRate } from '../../../renderer/layerTiming';
+import { contentAtUs, sourceIn, sourceOut, keyTimeExact, layerRate } from '../../../renderer/layerTiming';
 import { addTime, multiplyTime, exactTime } from '../../../renderer/timeMapping';
 import { normalizeKeyframes } from './animated';
 import { upgradeWire } from '../migrate';
@@ -134,5 +134,41 @@ describe('upgradeWire v2 → v3: retiming fields', () => {
     const migrated = (id: string) => rootComposition(result).tracks.flatMap(t => t.layers).find(l => l.id === id)!;
     expect(migrated(v).params).not.toHaveProperty('speed'); expect(layerRate(migrated(v).params)).toEqual({ num: 1, den: 1 });
     expect((migrated(a).params as unknown as { props: Record<string, unknown> }).props.speed).toBe(9);
+  });
+});
+
+describe('variable speed', () => {
+  const curve = { kind: 'Curve' as const, points: [{ at: 0, speed: 1 }, { at: 1, speed: 3 }] };
+  const played = (l: Layer, t: number) => contentAtUs(l.params as never, t - l.t_start_us);
+
+  it('keeps every key on its picture', () => {
+    const { p, gen, v, layer } = setup(); const l = layer(v);
+    if (l.params.kind !== 'VideoClip') throw new Error('fixture');
+    const key = (t_us: number): Keyframe<number> => ({ id: gen(), t_us, value: 0.5,
+      in: { x: 2 / 3, y: 2 / 3, mode: 'Free' }, out: { x: 1 / 3, y: 1 / 3, mode: 'Free' }, continuity: 'Broken', segment: { kind: 'Linear' } });
+    const at = [500_000, 3_000_000, 5_500_000];
+    l.params.opacity = { mode: 'Keyframed', value: at.map(key), extrapolate: { before: 'Hold', after: 'Hold' } };
+    const pictures = at.map(t => played(l, l.t_start_us + t));
+    applyRetimeLayers(p, [v], curve);
+    const after = layer(v);
+    if (after.params.kind !== 'VideoClip' || after.params.opacity.mode !== 'Keyframed') throw new Error('fixture');
+    after.params.opacity.value.forEach((k, i) => {
+      const t = keyTimeExact(k);
+      expect(Math.abs(played(after, after.t_start_us + t.num / t.den) - pictures[i]!)).toBeLessThanOrEqual(3);
+    });
+  });
+
+  it('plays the same picture at every instant after a split and a trim', () => {
+    const { p, gen, v, c, layer } = setup();
+    applyRetimeLayers(p, [v], curve);
+    const whole = structuredClone(layer(v));
+    applySplitLayer(p, gen, v, whole.t_start_us + 1_000_000, true);
+    const halves = c.tracks[0]!.layers.filter(l => l.params.kind === 'VideoClip').sort((a, b) => a.t_start_us - b.t_start_us);
+    expect(halves).toHaveLength(2);
+    applyTrimLayer(p, halves[1]!.id, 'In', whole.t_start_us + 1_500_000, true);
+    for (const half of halves.map(h => layer(h.id))) for (const f of [0, 0.4, 1]) {
+      const t = Math.round(half.t_start_us + f * (half.t_end_us - half.t_start_us));
+      expect(Math.abs(played(half, t) - played(whole, t))).toBeLessThanOrEqual(3);
+    }
   });
 });

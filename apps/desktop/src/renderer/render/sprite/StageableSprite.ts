@@ -9,4 +9,7 @@ export interface StageableSprite {
   /** Sprite-backed kinds gate on a real (non-EMPTY) texture; Graphics/Text
    *  are always ready. */
   readonly stageReady: boolean;
+  /** The layer's own rectangle in `displayObject`'s local space, for a kind
+   *  whose node's bounds are not it. */
+  localFrame?(): { x: number; y: number; width: number; height: number } | null;
 }
