@@ -63,6 +63,16 @@ A file written from a stretch of another media item, last frame first. A clip
 plays backwards by playing one; the clip itself has no direction.
 _Avoid_: negative speed, reversed clip mode
 
+**Stabilized media**:
+A file written from a stretch of another media item with its camera shake
+smoothed out. A clip is stabilized by playing one.
+_Avoid_: stabilization effect
+
+**Subject**:
+What was clicked in a video to be followed: by a clip, by a mask, or by the
+framing of the video itself (**Reframe**).
+_Avoid_: target, tracker, tracking point in UI strings
+
 **Retime**:
 An edit that changes the timeline duration of a selected content range,
 keeping the range and scaling the clip's own keys. Requested as a rate or a

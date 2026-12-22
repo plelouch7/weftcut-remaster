@@ -266,6 +266,9 @@ export interface MediaItem {
   /** Set on a file written by a reversal: it plays source time `s` of `media`
    *  at `origin_us - s` (ADR 0201). Absent on everything else. */
   reversed_from?: { media: Uuid; origin_us: TimeUs }
+  /** Set on a file written by a stabilization: it plays source time `s` of
+   *  `media` at `s - origin_us`, steadied over `smoothing` frames (ADR 0204). */
+  stabilized_from?: { media: Uuid; origin_us: TimeUs; smoothing: number }
 }
 export interface ProjectMetadata { name: string; created_at: string; modified_at: string; description: string | null }
 /** The Shots Panel's review parameters: the score a candidate must exceed to

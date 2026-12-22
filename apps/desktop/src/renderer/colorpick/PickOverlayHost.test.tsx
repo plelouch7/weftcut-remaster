@@ -121,6 +121,16 @@ describe("PickOverlayHost", () => {
     expect(settle).toHaveBeenCalledWith({ hex: "#00ff00", source: "composition" });
   });
 
+  it("a pick of a place answers it, and takes nothing outside the composition", () => {
+    registerPreviewSampler(sampler);
+    const { settle } = seedSession({ opts: { pointHint: "Click the subject" } });
+    render(<PickOverlayHost />);
+    fireEvent.click(screen.getByTestId("colorpick-overlay"), { clientX: 10, clientY: 10 });
+    expect(settle).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("colorpick-overlay"), { clientX: 150, clientY: 150 });
+    expect(settle).toHaveBeenCalledWith(expect.objectContaining({ at: { x: 5, y: 5 } }));
+  });
+
   it("click outside the canvas commits the snapshot sample", () => {
     registerPreviewSampler(sampler);
     const { settle } = seedSession();

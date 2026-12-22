@@ -263,6 +263,8 @@ export interface MediaSummary {
   duration_us: number | null;
   /// Earliest container PTS that maps to source content time 0, when known.
   start_pts_us?: number | null;
+  /// Frames of smoothing, on a file a stabilization wrote (ADR 0204).
+  stabilized?: number;
   /// Raw ffprobe duration before subtracting any start offset, for diagnostics.
   container_duration_us?: number | null;
   width: number | null;
@@ -3621,6 +3623,19 @@ export function retimeLayers(layerIds: string[], target: import('../../shared/ti
 /// reversed file is written and the clips point at it.
 export function reverseLayers(layerIds: string[]): Promise<{ media_id: string }> {
   return invoke('reverse_layers', { layerIds });
+}
+/// Steady this video clip over `smoothing` frames either side; 0 returns to the
+/// original. Resolves once the clip plays the file written.
+export function stabilizeLayer(layerId: string, smoothing: number): Promise<{ media_id: string }> {
+  return invoke('stabilize_layer', { layerId, smoothing });
+}
+/// Where what `region` holds at source time `atUs` is in every picture of a
+/// video clip's `[srcInUs, srcOutUs)`. Places are fractions of the picture.
+export function trackMotion(
+  layerId: string, srcInUs: number, srcOutUs: number, atUs: number,
+  region: { x: number; y: number; width: number; height: number },
+): Promise<{ points: { t_us: number; x: number; y: number }[]; lost: boolean }> {
+  return invoke('track_motion', { layerId, srcInUs, srcOutUs, atUs, region });
 }
 export function setPreservePitch(layerIds: string[], preservePitch: boolean): Promise<void> {
   return invoke('set_preserve_pitch', { layerIds, preservePitch });

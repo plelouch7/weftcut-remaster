@@ -195,6 +195,27 @@ const enUS = {
     "reverse_hint": "Play the clip backwards. A reversed copy of what it plays is written to the project folder; reversing again returns to the original.",
     "hint": "Change duration by adjusting speed, keeping the content range."
   },
+  stabilize: {
+    title: "Stabilization",
+    hint: "Smooths camera shake, zooming in just enough to hide the edges. A steadied copy of what the clip plays is written to the project folder; Off returns to the original.",
+    off: "Off",
+    light: "Light",
+    medium: "Medium",
+    strong: "Strong",
+    busy: "Stabilizing…",
+  },
+  tracking: {
+    follow: "Follow a subject",
+    follow_hint: "Click something in a video under this clip: the clip keeps its distance from it. Replaces the position keyframes.",
+    mask_hint: "Click something in the video: the mask stays centered on it. Replaces the keyframes of X and Y.",
+    reframe: "Reframe",
+    reframe_hint: "Fills the frame with the clip and keeps what you click in view, for example after switching to a vertical format. Replaces position and scale.",
+    pick: "Pick subject",
+    pick_hint: "Click the subject to follow",
+    busy: "Tracking…",
+    lost: "The subject was lost before the end. Keyframes cover the part where it was seen.",
+    no_video: "No video is shown there under this clip.",
+  },
   crop: { title: "Crop", edit: "Crop in preview", done: "Finish cropping (Enter / Esc)", reset: "Reset crop", unavailable: "Select an unlocked, visible video clip in the preview composition to crop" },
   layer_scale: { menu_title: "Preview actions", fit: "Fit to frame", fill: "Fill frame", original: "Restore original size" },
   number_field: {
@@ -3759,6 +3780,8 @@ const enUS = {
     recording_failed_import: "Recording saved at {{kept}}, but it could not be added to the media pool",
     reverse_started: "Reversing “{{clip}}”",
     reverse_done: "Reversed “{{clip}}”",
+    stabilize_started: "Stabilizing “{{clip}}”",
+    stabilize_done: "Stabilization changed on “{{clip}}”",
     mark_pauses_started: "Marking pauses in “{{clip}}”",
     // The COUNT is the whole point of the row: the marks land in the ruler's
     // lower half, which the user may not have been looking at.
@@ -3832,6 +3855,7 @@ const enUS = {
       scale_link: "Linked scale",
       scale_unlink: "Unlinked scale",
       reverse: "Reversed clip",
+      stabilize: "Changed clip stabilization",
       separate_audio: "Separated audio",
       add_av_pair: "Added A/V pair",
     },

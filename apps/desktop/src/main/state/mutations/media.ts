@@ -156,6 +156,13 @@ export function applySetMediaReversal(pool: Record<string, MediaItem>, id: Uuid,
   return { ...pool, [id]: { ...item, reversed_from } }
 }
 
+/** Record which media a pool item steadies (ADR 0204). UNRECORDED, as above. */
+export function applySetMediaStabilization(pool: Record<string, MediaItem>, id: Uuid, stabilized_from: NonNullable<MediaItem['stabilized_from']>): Record<string, MediaItem> {
+  const item = pool[id]
+  if (!item) throw new CommandFailure({ error: 'MediaNotFound', media: id })
+  return { ...pool, [id]: { ...item, stabilized_from } }
+}
+
 /** Layer ids referencing this media, in composition-then-track-then-layer
  *  order, across EVERY composition — a Group's clip pins its media too.
  *  VideoClip/Audio/ImageOverlay only. */

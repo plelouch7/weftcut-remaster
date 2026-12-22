@@ -41,6 +41,7 @@ import { AudioRegionRow } from "./AudioRegionRow";
 import { EffectParamFields } from "./EffectParamField";
 import { EffectPicker } from "./EffectPicker";
 import { LutFileRow } from "./LutFileRow";
+import { TrackSubjectField } from "./TrackingFields";
 import { AppIcon } from "@/components/AppIcon";
 
 interface Props {
@@ -392,6 +393,9 @@ function EffectRow({
               </div>
             </div>
           ))}
+          {effect.kind.startsWith("mask_") && (layer.params.kind === "VideoClip" || layer.params.kind === "Color") && (
+            <TrackSubjectField layer={layer} effect={effect} action="follow" tInLayerUs={tInLayerUs} playheadInSpan={playheadInSpan} onMutated={onMutated} />
+          )}
           {effect.kind === "lut" && <LutFileRow layer={layer} effect={effect} run={run} />}
           <EffectParamFields
             layer={layer}

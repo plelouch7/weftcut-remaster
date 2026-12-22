@@ -36,6 +36,12 @@ export interface ComputeNapi {
   /** Write a stretch of a serialized MediaItem backwards into the project
    *  folder → {path, origin_us} JSON. Optional like the shot calls below. */
   reverseMedia?(mediaJson: string, srcInUs: number, srcOutUs: number): Promise<string>
+  /** Write a stretch of a serialized MediaItem steadied into the project folder
+   *  → {path, origin_us} JSON. */
+  stabilizeMedia?(mediaJson: string, srcInUs: number, srcOutUs: number, smoothing: number): Promise<string>
+  /** Follow what a region holds at `atUs` through a stretch of a serialized
+   *  MediaItem → {points, lost} JSON. Writes nothing. */
+  trackMotion?(mediaJson: string, srcInUs: number, srcOutUs: number, atUs: number, regionJson: string): Promise<string>
   /** Parse a subtitle body → {cues, simplified, label} JSON. (apply_subtitles) */
   parseSubtitles(body: string, format: string | null): Promise<string>
   /** synthesize_speech: TTS + cache + probe → {media_item, …} JSON. */

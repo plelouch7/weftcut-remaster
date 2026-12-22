@@ -49,6 +49,7 @@ import { resolveAnimatedColor } from "../render/animated";
 import { InspectorAnimField } from "./InspectorAnimField";
 import { ScaleFields } from "./ScaleFields";
 import { PositionFields } from './PositionFields';
+import { StabilizeField, TrackSubjectField } from "./TrackingFields";
 import { TEXT_BOX_MODES, textBoxModeOf, textBoxPatchFor, type TextBoxMode } from "./textBoxMode";
 import { useTextFit } from "./useTextFit";
 
@@ -756,6 +757,12 @@ function TransformFields({
       <InspectorAnimField layer={layer} desc={ROTATION} tInLayerUs={tInLayerUs} playheadInSpan={playheadInSpan} onMutated={onMutated} />
       <InspectorAnimField layer={layer} desc={OPACITY} tInLayerUs={tInLayerUs} playheadInSpan={playheadInSpan} onMutated={onMutated} />
       <BlendModeField layer={layer} commit={commit} />
+      {/* A motion path owns the position, so nothing else can drive it. */}
+      {"position" in layer.params && layer.params.position?.mode === "Path" ? null : <>
+        <TrackSubjectField key={`follow:${layer.id}`} layer={layer} action="follow" tInLayerUs={tInLayerUs} playheadInSpan={playheadInSpan} onMutated={onMutated} />
+        {video ? <TrackSubjectField key={`reframe:${layer.id}`} layer={layer} action="reframe" tInLayerUs={tInLayerUs} playheadInSpan={playheadInSpan} onMutated={onMutated} /> : null}
+      </>}
+      {video ? <StabilizeField key={`stabilize:${layer.id}`} layer={layer} onMutated={onMutated} /> : null}
       {video ? <InspectorRow label={t("property_panel.flip")} reserveStopwatch>
         <div className="prop-flags">
           <Button size="xs" variant="ghost" className="prop-flag" aria-label={t("property_panel.flip_h")} aria-pressed={video.flip_h} onClick={() => void commit({ kind: "VideoClip", flip_h: !video.flip_h })}>{t("property_panel.horizontal")}</Button>

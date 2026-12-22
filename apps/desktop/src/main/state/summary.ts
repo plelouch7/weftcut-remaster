@@ -415,6 +415,7 @@ export interface MarkerSummary {
 export interface TransitionView { id: string; from_layer: string; to_layer: string; duration_us: number; kind: TransitionKind; extended_us: number }
 export interface MediaSummary {
   id: string; label: string; path: string; kind: string; duration_us: number | null
+  stabilized?: number
   start_pts_us: number | null; container_duration_us: number | null
   width: number | null; height: number | null; size_bytes: number; available: boolean
   /** The file is there but holds other bytes than the item records; such an
@@ -500,6 +501,7 @@ export function buildProjectSummary(
     const source = f.source
     return {
       id: m.id, label: mediaLabel(m), path: m.path_abs, kind: m.kind, duration_us: m.metadata.duration_us,
+      ...(m.stabilized_from ? { stabilized: m.stabilized_from.smoothing } : {}),
       start_pts_us: m.metadata.start_pts_us ?? null,
       container_duration_us: m.metadata.container_duration_us ?? null,
       width: (video?.width as number | undefined) ?? null, height: (video?.height as number | undefined) ?? null,

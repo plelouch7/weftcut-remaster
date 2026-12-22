@@ -56,6 +56,7 @@ interface Hit {
   patchBuf: FrameBuffer;
   px: number;
   py: number;
+  at?: { x: number; y: number };
 }
 
 function PickOverlay({ session }: { session: PickSession }) {
@@ -88,13 +89,14 @@ function PickOverlay({ session }: { session: PickSession }) {
             patchBuf: session.comp,
             px: p.x,
             py: p.y,
+            ...(session.opts.pointHint ? { at: m } : {}),
           };
         }
         // Letterbox bars inside the canvas element are painted chrome, not
         // composition content — fall through to the window snapshot.
       }
     }
-    if (session.snap) {
+    if (session.snap && !session.opts.pointHint) {
       const buf: FrameBuffer = {
         pixels: session.snap.data.data,
         width: session.snap.data.width,
@@ -138,7 +140,7 @@ function PickOverlay({ session }: { session: PickSession }) {
     const p = down.current ?? { x: e.clientX, y: e.clientY };
     down.current = null;
     const hit = sampleAt(p.x, p.y);
-    if (hit) session.settle({ hex: hit.hex, source: hit.source });
+    if (hit) session.settle({ hex: hit.hex, source: hit.source, ...(hit.at ? { at: hit.at } : {}) });
   };
 
   useEffect(() => {
@@ -150,6 +152,7 @@ function PickOverlay({ session }: { session: PickSession }) {
         session.settle(null);
       } else if (
         isScreenPickKey(e) &&
+        !session.opts.pointHint &&
         screenPickAvailable()
       ) {
         e.preventDefault();
@@ -191,7 +194,7 @@ function PickOverlay({ session }: { session: PickSession }) {
           height={(MAG_RADIUS * 2 + 1) * MAG_SCALE}
           style={{ border: "2px solid var(--border)", borderRadius: 6, background: "#000" }}
         />
-        <span
+        {!session.opts.pointHint && <span
           ref={hexRef}
           // Written in the same rAF pass that fires `onHover` (the live-apply),
           // which makes it the one observable proof from outside that a hover
@@ -205,13 +208,13 @@ function PickOverlay({ session }: { session: PickSession }) {
             padding: "1px 6px",
             borderRadius: 3,
           }}
-        />
+        />}
       </div>
       <div
         style={HINT_STYLE}
       >
-        {t("colorpick.hint_cancel")}
-        {screenPickAvailable() ? ` · ${t("colorpick.hint_screen")}` : ""}
+        {session.opts.pointHint ? `${session.opts.pointHint} · ` : ""}{t("colorpick.hint_cancel")}
+        {screenPickAvailable() && !session.opts.pointHint ? ` · ${t("colorpick.hint_screen")}` : ""}
         {screenError && <div role="alert">{t(`colorpick.error_${screenError}`)}</div>}
         {session.opts.effectInput && !session.comp && <div role="alert">{t('colorpick.error_effect_input')}</div>}
       </div>

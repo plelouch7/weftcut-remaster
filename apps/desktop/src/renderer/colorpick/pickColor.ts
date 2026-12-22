@@ -19,11 +19,16 @@ export interface PickOptions {
   effectInput?: EffectInputTarget;
   /// rAF-throttled by the active overlay; transient, never a project commit.
   onHover?: (hex: string) => void;
+  /// Set when the place is wanted, not the colour: only the composition can be
+  /// picked, and this replaces the hint.
+  pointHint?: string;
 }
 
 export interface PickResult {
   hex: string;
   source: "composition" | "effect-input" | "ui" | "screen";
+  /// Composition pixels, for a pick on the composition.
+  at?: { x: number; y: number };
 }
 
 export interface PickSession {

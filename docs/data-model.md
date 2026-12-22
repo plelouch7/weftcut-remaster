@@ -378,7 +378,9 @@ Motif's intrinsic content.
 −1..1.
 
 **Color.** A fill with no transform and no opacity; `color` is its only
-animatable param.
+animatable param. With `adjustment: true` (absent otherwise) it draws nothing and
+its effects apply to every track under it
+([ADR 0203](adr/0203-an-adjustment-clip-is-a-color-layer-that-filters-what-is-under-it.md)).
 
 ### Text box
 
@@ -1028,5 +1030,8 @@ c_us }, …] }`, a speed that varies: 2 to 256 knots of whole µs from `(0, 0)`,
 both coordinates strictly rising, straight between knots. `offset_us` is where
 the clip starts on the knots' clock; trims and splits change it alone. A pool
 item written by a reversal carries `reversed_from: { media, origin_us }`: it
-plays source time `s` of `media` at `origin_us - s`. Rationale:
+plays source time `s` of `media` at `origin_us - s`. One written by a
+stabilization carries `stabilized_from: { media, origin_us, smoothing }` and plays
+`s` at `s - origin_us`
+([ADR 0204](adr/0204-a-stabilized-clip-plays-a-stabilized-file.md)). Rationale:
 [ADR 0201](adr/0201-speed-varies-along-a-curve-and-a-reversed-clip-plays-a-reversed-file.md).

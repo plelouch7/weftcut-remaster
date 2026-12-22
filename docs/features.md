@@ -21,7 +21,7 @@ History lives in `apps/desktop/src/main/state/history.ts`; per-op routing in
 | layer, track, marker, transition, link and Group edits; `rename_track`; `set_role_gain` | yes |
 | `move_layers_to_new_track` | yes — **one** entry: the new track, every moved layer and every source track it emptied |
 | `update_track_flags` (eye / M / S / lock), `update_role_flags`, `clear_audio_solos` | no — undo never flips a track or role control |
-| `add_media_item`, `set_media_workspace_paths`, `set_media_derivatives`, `set_media_hash`, `set_media_reversal` | no |
+| `add_media_item`, `set_media_workspace_paths`, `set_media_derivatives`, `set_media_hash`, `set_media_reversal`, `set_media_stabilization` | no |
 | `remove_media` with no referencing layers | no — mirror of an import |
 | `remove_media { force: true }` with referencing layers | yes — the cascade is `delete_layers`' delete |
 | `update_project_settings` (incl. `shot_review`, `pause_review`) | no |
@@ -665,6 +665,41 @@ untouched. A mask limits the effects to one area and leaves the rest of the
 picture as it is; a blend mode mixes the result with it. It lands on the top
 lane, or on a new one, takes no transition, and inside a Group reaches the
 Group's tracks only.
+
+## Stabilization
+
+*Stabilization* in a video clip's Transform section takes Off, Light, Medium or
+Strong: 10, 30 or 60 frames of camera motion averaged either side of each
+picture. What the clip plays, with up to 2 s beyond either end, is steadied into
+`Media/Stabilized/` and the clip is pointed at the file, as one undo entry; its
+length, speed, keys and anchored markers stay. The strength is always measured
+from the original, and Off returns to it without a render. The picture is zoomed
+just enough to hide the moving edges, and the file holds no sound: the clip's
+audio is a clip of its own. Agents have no tool for it.
+([ADR 0204](adr/0204-a-stabilized-clip-plays-a-stabilized-file.md);
+`main/state/stabilize.ts`, `main/state/mutations/repoint.ts`,
+`native/src/jobs/stabilize.rs`.)
+
+## Following a subject
+
+*Pick subject* freezes the preview and waits for a click on what to follow; `Esc`
+cancels. It is tracked both ways from the playhead, and linear keyframes land as
+one undo entry, replacing the ones there:
+
+- **Follow a subject** (Transform section): the clip keeps its present distance
+  from what was clicked in the topmost video under it. Not in Path mode.
+- **On a mask**: the mask stays centred on it. On a video clip the subject is in
+  that clip; on an adjustment clip, in the topmost video under it, so a blur and
+  a mask hide a face or a plate as it moves.
+- **Reframe** (video clips): the clip fills the frame and moves so that the
+  subject stays in view, smoothly and never past its own edges. For a vertical
+  version, change the composition's size first.
+
+The subject is a square of 12% of the picture's short side around the click, and
+only its position is followed. When it is hidden, leaves the picture or stops
+looking like itself, tracking stops there, the inspector says so, and the last
+place is held. ([ADR 0205](adr/0205-a-subject-is-followed-by-template-matching.md);
+`renderer/tracking/`, `native/src/jobs/track.rs`.)
 
 ## Freeze frame
 

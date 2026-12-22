@@ -41,21 +41,29 @@ pub struct Reversed {
 
 /// The source stretch to write, on the source's own frames when it has any.
 #[derive(Debug, PartialEq)]
-struct Range {
-    start_us: i64,
-    end_us: i64,
+pub(super) struct Range {
+    pub(super) start_us: i64,
+    pub(super) end_us: i64,
     /// First frame, frame count, and the rate they are counted at.
-    video: Option<(i64, i64, i64, i64)>,
+    pub(super) video: Option<(i64, i64, i64, i64)>,
 }
 
-fn range(media: &MediaItem, src_in_us: i64, src_out_us: i64) -> Result<Range> {
+/// Where to seek for frame `start`, and how much of what follows comes before it.
+/// Half a frame early, so rounding cannot seek past the picture wanted.
+pub(super) fn seek_to(start: i64, num: i64, den: i64) -> (f64, f64) {
+    let seconds = |frames: f64| frames * den as f64 / num as f64;
+    let seek = seconds(start as f64 - 0.5).max(0.0);
+    (seek, seconds(start as f64) - seek)
+}
+
+pub(super) fn range(media: &MediaItem, src_in_us: i64, src_out_us: i64) -> Result<Range> {
     let duration = media
         .metadata
         .duration_us
-        .context("the length of this media is unknown, so it cannot be reversed")?;
+        .context("the length of this media is unknown")?;
     let start = (src_in_us - HANDLE_US).max(0);
     let end = (src_out_us + HANDLE_US).min(duration);
-    anyhow::ensure!(start < end, "nothing to reverse in this range");
+    anyhow::ensure!(start < end, "nothing plays in this range");
     let Some(video) = &media.metadata.video else {
         return Ok(Range {
             start_us: start,
@@ -336,10 +344,8 @@ fn frames_of<'a>(body: &'a [u8], header: &[u8]) -> Result<Vec<&'a [u8]>> {
 /// Decode up to `count` pictures from frame `start` as y4m, forward.
 async fn decode(media: &MediaItem, start: i64, count: i64, num: i64, den: i64) -> Result<Vec<u8>> {
     let seconds = |frames: f64| frames * den as f64 / num as f64;
-    // Half a frame early, so rounding cannot seek past the picture wanted; the
-    // filter takes the half frame back off before the grid is laid.
-    let seek = seconds(start as f64 - 0.5).max(0.0);
-    let lead = seconds(start as f64) - seek;
+    // The filter takes the lead back off before the grid is laid.
+    let (seek, lead) = seek_to(start, num, den);
     let filter = format!(
         "setpts=PTS-{lead:.9}/TB,fps={num}/{den}:start_time=0,trim=end_frame={count},{}",
         proxy::video_filter(media, u32::MAX)

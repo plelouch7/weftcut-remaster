@@ -1,5 +1,6 @@
 import { applyRetimeLayers, applyPreservePitch } from './mutations/retime'
 import { applyReverseLayers } from './mutations/reverse'
+import { applyRepointLayerMedia } from './mutations/repoint'
 import type { RetimeTarget } from '../../shared/timeMapping'
 // apps/desktop/src/main/state/actor.ts
 import { isDeepStrictEqual } from 'node:util'
@@ -50,7 +51,7 @@ import { applyDeleteTrack, applyMoveTrack, applyRenameTrack } from './mutations/
 import { applyAddEffect, applyUpdateEffect, applyMoveEffect, applyRemoveEffect, type EffectPatch } from './mutations/effects'
 import { applyAddTransition, applyRemoveTransition, applyUpdateTransition, type TransitionBounce } from './mutations/transitions'
 import { videoClipParams, audioParams, imageOverlayParams, mediaExtent, applySeparateAudio, mediaItemTemplate,
-  applySetMediaDerivatives, applySetMediaWorkspacePaths, applySetMediaHash, applySetMediaReversal, applyRebaseMedia, referencingLayers,
+  applySetMediaDerivatives, applySetMediaWorkspacePaths, applySetMediaHash, applySetMediaReversal, applySetMediaStabilization, applyRebaseMedia, referencingLayers,
   type MediaDerivativesPatch, type WorkspacePaths } from './mutations/media'
 import type { MediaItem } from './model'
 import { isProjectPath } from '../../shared/projectPath'
@@ -885,6 +886,11 @@ export function createActor(opts: ActorOptions): ActorHandle {
     history.replaceMediaPoolEverywhere(applySetMediaReversal(current().media_pool, id, from))
     broadcastUnrecorded('Updated media origin', current())
   }
+  // set_media_stabilization — UNRECORDED, as above.
+  function setMediaStabilization(id: Uuid, from: { media: Uuid; origin_us: number; smoothing: number }): void {
+    history.replaceMediaPoolEverywhere(applySetMediaStabilization(current().media_pool, id, from))
+    broadcastUnrecorded('Updated media origin', current())
+  }
   // ── rebase_media — UNRECORDED. Save As moved the project to another
   //    folder: every snapshot's pool is placed there, so an undo after the
   //    save names the copied files, never the old folder's. Each snapshot
@@ -1167,6 +1173,10 @@ export function createActor(opts: ActorOptions): ActorHandle {
         case 'reverse_layers':
           commit(HISTORY_SUMMARY.layerReverse, (a.layers as Uuid[]).flatMap(layerRef), { kind: 'Coarse' },
             (d) => applyReverseLayers(d, a.layers as Uuid[], a.from as Uuid, a.to as Uuid, a.origin_us as number));
+          return { ok: true, value: null }
+        case 'repoint_layer_media':
+          commit(HISTORY_SUMMARY.layerStabilize, layerRef(a.layer as Uuid), { kind: 'Coarse' },
+            (d) => applyRepointLayerMedia(d, a.layer as Uuid, a.from as Uuid, a.to as Uuid, a.shift_us as number));
           return { ok: true, value: null }
         case 'set_preserve_pitch':
           commit(HISTORY_SUMMARY.layerUpdateParams, (a.layers as Uuid[]).flatMap(layerRef), { kind: 'Coarse' },
@@ -1695,6 +1705,7 @@ export function createActor(opts: ActorOptions): ActorHandle {
         case 'set_media_workspace_paths': setMediaWorkspacePaths(a.media as Uuid, a.paths as WorkspacePaths); return { ok: true, value: null }
         case 'set_media_hash': setMediaHash(a.media as Uuid, a.file_hash_blake3 as string); return { ok: true, value: null }
         case 'set_media_reversal': setMediaReversal(a.media as Uuid, a.reversed_from as { media: Uuid; origin_us: number }); return { ok: true, value: null }
+        case 'set_media_stabilization': setMediaStabilization(a.media as Uuid, a.stabilized_from as { media: Uuid; origin_us: number; smoothing: number }); return { ok: true, value: null }
         case 'rebase_media': rebaseMedia(a.project_dir as string, a.derivatives as Record<Uuid, MediaDerivativesPatch>, a.platform as PathPlatform | undefined); return { ok: true, value: null }
         case 'remove_media': removeMedia(a.media as Uuid, (a.force as boolean) ?? false); return { ok: true, value: null }
         case 'set_role_gain': setRoleGain(a.role as string, parseNum(a.gain_db, 'gain_db')); return { ok: true, value: null }

@@ -54,7 +54,7 @@ const ALL_CHANNELS: readonly string[] = [
   // audio-fx baker route (main-served: the baker holds the derived bake state)
   'audio_fx_snapshot', 'ensure_export_audio_fx', 'audio_fx_reverify',
   // hybrids (native-compute → TS-write)
-  'import_media', 'reverse_layers', 'drop_shot_markers', 'apply_shot_cuts', 'mark_pauses', 'mark_beats', 'remove_pauses',
+  'import_media', 'reverse_layers', 'stabilize_layer', 'track_motion', 'drop_shot_markers', 'apply_shot_cuts', 'mark_pauses', 'mark_beats', 'remove_pauses',
   'apply_subtitles', 'synthesize_speech', 'apply_lut',
   // clip compute (actor-resolved { layer, media } slice, no actor write)
   'detect_pauses', 'transcribe_clip', 'describe_clip',

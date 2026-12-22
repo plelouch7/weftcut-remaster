@@ -30,7 +30,9 @@ pub mod quick_proxy;
 pub mod reverse;
 pub mod shot;
 pub(crate) mod singleflight;
+pub mod stabilize;
 mod thumbnails;
+pub mod track;
 pub mod waveform;
 
 pub use frame::extract as extract_frame;

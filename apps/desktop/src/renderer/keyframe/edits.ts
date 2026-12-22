@@ -44,7 +44,7 @@ function newId(): string {
 
 /// A fresh key with identity sides, Broken, Linear — what every insert starts
 /// from before it inherits or is given an easing.
-function newKey<T extends TrackValue>(id: string, tUs: number, value: T): Keyframe<T> {
+export function newKey<T extends TrackValue>(id: string, tUs: number, value: T): Keyframe<T> {
   return {
     id,
     t_us: tUs,

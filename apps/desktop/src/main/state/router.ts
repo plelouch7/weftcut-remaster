@@ -69,7 +69,7 @@ export type Route =
  *  channel serves the very same arm. */
 export const HYBRID_CHANNELS: ReadonlySet<string> = new Set([
   'import_media', 'drop_shot_markers', 'apply_shot_cuts', 'mark_pauses', 'mark_beats',
-  'remove_pauses', 'apply_subtitles', 'synthesize_speech', 'reverse_layers',
+  'remove_pauses', 'apply_subtitles', 'synthesize_speech', 'reverse_layers', 'stabilize_layer', 'track_motion',
   'apply_lut',
 ])
 

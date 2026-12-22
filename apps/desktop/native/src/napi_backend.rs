@@ -553,6 +553,60 @@ impl Backend {
         serde_json::to_string(&reversed).map_err(|e| Error::from_reason(e.to_string()))
     }
 
+    /// Steady `[src_in_us, src_out_us)` of `media` into a new file of the open
+    /// project (`jobs::stabilize`). Returns JSON `{ path, origin_us }`. NO actor
+    /// write, as `reverse_media`.
+    #[napi]
+    #[cfg(feature = "jobs")]
+    pub async fn stabilize_media(
+        &self,
+        media_json: String,
+        src_in_us: i64,
+        src_out_us: i64,
+        smoothing: u32,
+    ) -> napi::Result<String> {
+        let media: crate::state::MediaItem = serde_json::from_str(&media_json)
+            .map_err(|e| Error::from_reason(format!("parse media: {e}")))?;
+        let workspace = self
+            .workspace
+            .current()
+            .ok_or_else(|| Error::from_reason("no project is open"))?;
+        let made = crate::jobs::stabilize::run(
+            &self.cache.snapshot(),
+            &workspace,
+            &media,
+            src_in_us,
+            src_out_us,
+            smoothing,
+        )
+        .await
+        .map_err(|e| Error::from_reason(format!("{e:#}")))?;
+        serde_json::to_string(&made).map_err(|e| Error::from_reason(e.to_string()))
+    }
+
+    /// Follow what `region_json` (`{ x, y, width, height }`, fractions of the
+    /// picture) holds at `at_us` through `[src_in_us, src_out_us)` of `media`
+    /// (`jobs::track`). Returns JSON `{ points: [{ t_us, x, y }], lost }`.
+    #[napi]
+    #[cfg(feature = "jobs")]
+    pub async fn track_motion(
+        &self,
+        media_json: String,
+        src_in_us: i64,
+        src_out_us: i64,
+        at_us: i64,
+        region_json: String,
+    ) -> napi::Result<String> {
+        let media: crate::state::MediaItem = serde_json::from_str(&media_json)
+            .map_err(|e| Error::from_reason(format!("parse media: {e}")))?;
+        let region = serde_json::from_str(&region_json)
+            .map_err(|e| Error::from_reason(format!("parse region: {e}")))?;
+        let tracked = crate::jobs::track::run(&media, src_in_us, src_out_us, at_us, region)
+            .await
+            .map_err(|e| Error::from_reason(format!("{e:#}")))?;
+        serde_json::to_string(&tracked).map_err(|e| Error::from_reason(e.to_string()))
+    }
+
     /// Whether `media`'s floor scan is already on disk
     /// (`jobs::shot::is_report_cached`). A probe, never a scan — the Panel calls
     /// it on every selection change to decide between rendering rows and offering

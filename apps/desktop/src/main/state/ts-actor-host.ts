@@ -30,6 +30,8 @@ import { markStructure } from './playbackComparison'
 import { runHybrid, type ComputeNapi, type HybridDeps } from './hybrids'
 import { recoverInterruptedImports } from './importRecovery'
 import { reverseLayers } from './reverse'
+import { stabilizeLayer } from './stabilize'
+import { trackMotion } from './trackMotion'
 import { captureImportSession, createMediaImporter, untilAborted, type MediaImporter } from './mediaImport'
 import type { ImportCopies } from './importCopies'
 import { createPoolFiles, type PoolFiles, type PoolFilesFs } from './poolFiles'
@@ -1353,6 +1355,8 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
         // The renderer's import answers the media id alone.
         if (route.tool === 'import_media') return (await mediaImporter.ensureImported(args.path as string)).mediaId
         if (route.tool === 'reverse_layers') return reverseLayers(args.layerIds as string[], hybridDeps, mediaImporter)
+        if (route.tool === 'stabilize_layer') return stabilizeLayer(args.layerId as string, args.smoothing as number, hybridDeps, mediaImporter)
+        if (route.tool === 'track_motion') return trackMotion(args as never, hybridDeps)
         return runHybrid(route.tool, args, hybridDeps)
       }
       case 'motif':

@@ -876,7 +876,8 @@ plus the span at rate 1; `audio` defaults to `auto_pair_audio_on_import` and
 frame-grid endpoints like every layer, sub-frame sync is a slip of
 `src_in_us` through `update_layer_params`, and the window may reach past the
 media into silence; `role` defaults to `music`), `text` (born in the
-style's tokens for its `graphic_role`), `color` (the composition's size),
+style's tokens for its `graphic_role`), `color` (the composition's size), `adjustment` (draws nothing; its effects apply
+to every track under it; without `track_id` it takes the top lane),
 `motif` (props validated against `props_schema`; omitted props take style
 tokens, then manifest defaults; a `media` prop names `"<media_id>"` or
 `"<media_id>@<t_us>"`) and `group` (another instance of an existing
