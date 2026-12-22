@@ -96,7 +96,7 @@ function EffectParamField({
   const name = t(`${i18nBase}.params.${paramName}`, { defaultValue: paramName });
   // The unit rides in the label, as `property_panel.gain_db` already does —
   // one string to read, and no per-row chrome to style.
-  const label = spec.unit === "dB" ? `${name} (dB)` : name;
+  const label = spec.unit ? `${name} (${spec.unit})` : name;
   const step = spec.step ?? (spec.range && spec.range[1] - spec.range[0] <= 10 ? 0.1 : 1);
   // An audio effect is an offline whole-clip bake, so its params are static by
   // construction (spec Decision 11) — no stopwatch, and no playhead gate

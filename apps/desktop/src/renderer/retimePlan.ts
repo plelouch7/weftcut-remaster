@@ -5,9 +5,9 @@ import { TimeMappingError, type ContentTiming, type ExactTime, type RetimeTarget
 import { timeUsAtFrame } from './eval';
 import { type Grid, isCanonicalOnGrid, snapDownOnGrid } from './grid';
 import {
-  UNIT_RATE, ZERO_TIME, addTime, compareTime, contentRateAt,
+  UNIT_RATE, ZERO_TIME, addTime, approximateTime, checkSpeedPoints, compareTime, curveDurationUs, curveMap,
   divideTime, exactTime, multiplyTime, readContentTiming, readExactTime,
-  retimeTiming, roundTime, subtractTime,
+  mappedTiming, retimeTiming, roundTime, stretchCurve, subtractTime,
 } from './timeMapping';
 
 /** Include ALL placed clips (also disabled/locked/unselected ones), and every
@@ -23,6 +23,9 @@ export interface RetimeClip {
   readonly grid: Grid;
   readonly timing: ContentTiming | null;
   readonly locked: boolean;
+  /** Speed can vary over a video or a sound; a Group's clock and a Motif's are
+   *  one rate (ADR 0201). */
+  readonly variable?: boolean;
   readonly composition_ref?: string;
 }
 
@@ -50,7 +53,7 @@ export interface RetimeEdit {
 
 export type RetimeConflict =
   | { readonly kind: 'EmptyTargets' }
-  | { readonly kind: 'LayerMissing' | 'Locked' | 'UnsupportedContent'; readonly layer_id: string }
+  | { readonly kind: 'LayerMissing' | 'Locked' | 'UnsupportedContent' | 'ConstantOnly'; readonly layer_id: string }
   | { readonly kind: 'NestedTargets'; readonly ancestor_id: string; readonly descendant_id: string }
   | { readonly kind: 'InvalidSnapshot'; readonly layer_id: string }
   | { readonly kind: 'InvalidTarget' }
@@ -80,6 +83,8 @@ function validateTarget(target: RetimeTarget): void {
     if (compareTime(readExactTime(target.value), ZERO_TIME) <= 0) throw new TimeMappingError('NonPositiveRate');
   } else if (target.kind === 'Duration') {
     if (compareTime(exactTime(target.duration_us), ZERO_TIME) <= 0) throw new TimeMappingError('InvalidRange');
+  } else if (target.kind === 'Curve') {
+    checkSpeedPoints(target.points);
   } else {
     throw new TimeMappingError('InvalidRange');
   }
@@ -111,7 +116,8 @@ function descendantOf(ancestor: RetimeClip, child: RetimeClip, clips: readonly R
 function makeEdit(clip: RetimeClip, target: RetimeTarget): RetimeEdit {
   const timing = readContentTiming(clip.timing);
   const contentSpan = subtractTime(timing.content_out, timing.content_in);
-  const requestedDuration = target.kind === 'Rate' ? divideTime(contentSpan, target.value) : exactTime(target.duration_us);
+  const requestedDuration = target.kind === 'Rate' ? divideTime(contentSpan, target.value)
+    : exactTime(target.kind === 'Duration' ? target.duration_us : Math.round(curveDurationUs(target.points, approximateTime(contentSpan))));
   const requestedRate = target.kind === 'Rate' ? target.value : divideTime(contentSpan, requestedDuration);
   // A duration is not itself a canonical lattice point. Snap the ABSOLUTE end,
   // retaining the exact desired endpoint until the shared integer round step.
@@ -124,14 +130,20 @@ function makeEdit(clip: RetimeClip, target: RetimeTarget): RetimeEdit {
   if (duration.num <= 0) return {
     layer_id: clip.id, t_start_us: clip.t_start_us, t_end_us: endUs, duration_us: duration.num,
     timing, animation_scale: UNIT_RATE, requested_duration: requestedDuration,
-    requested_rate: requestedRate, actual_rate: contentRateAt(timing, ZERO_TIME), rate_delta: ZERO_TIME,
+    requested_rate: requestedRate, actual_rate: requestedRate, rate_delta: ZERO_TIME,
   };
   exactTime(endUs); // Decoder/grid APIs return numbers; check the wire range.
-  const next = retimeTiming(timing, duration);
-  const actualRate = contentRateAt(next, ZERO_TIME);
+  const oldDuration = clip.t_end_us - clip.t_start_us;
+  // A target duration keeps the shape of a variable speed; a rate replaces it.
+  const next = target.kind === 'Curve'
+    ? mappedTiming(timing.content_in, timing.content_out, curveMap(target.points, roundTime(contentSpan), duration.num))
+    : target.kind === 'Duration' && timing.time_map.kind === 'Curve'
+      ? mappedTiming(timing.content_in, timing.content_out, stretchCurve(timing.time_map, oldDuration, duration.num))
+      : retimeTiming(timing, duration);
+  const actualRate = divideTime(contentSpan, duration);
   return {
     layer_id: clip.id, t_start_us: clip.t_start_us, t_end_us: endUs, duration_us: duration.num,
-    timing: next, animation_scale: divideTime(duration, exactTime(clip.t_end_us - clip.t_start_us)),
+    timing: next, animation_scale: divideTime(duration, exactTime(oldDuration)),
     requested_duration: requestedDuration, requested_rate: requestedRate,
     actual_rate: actualRate, rate_delta: subtractTime(actualRate, requestedRate),
   };
@@ -169,6 +181,7 @@ function computePlan({ clips, transitions, layer_ids: ids, target }: RetimePlanI
     if (!clip) return refused({ kind: 'LayerMissing', layer_id: id });
     if (clip.locked) return refused({ kind: 'Locked', layer_id: id });
     if (!clip.timing) return refused({ kind: 'UnsupportedContent', layer_id: id });
+    if (target.kind === 'Curve' && !clip.variable) return refused({ kind: 'ConstantOnly', layer_id: id });
     if (!validPlacement(clip)) return refused({ kind: 'InvalidSnapshot', layer_id: id });
     selected.push(clip);
   }

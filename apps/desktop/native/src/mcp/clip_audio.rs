@@ -75,6 +75,9 @@ struct ExtractClipAudioResult {
     src_out_us: i64,
     duration_us: i64,
     rate: crate::state::timing::Fraction,
+    /// The speed curve of a variable-speed layer, whose `rate` is an average.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    time_map: Option<crate::state::timing::TimeMap>,
     sample_rate_hz: u32,
     channels: u8,
     bits_per_sample: u8,
@@ -148,7 +151,8 @@ pub(super) async fn extract_clip_audio(
         src_in_us: resolved.source_in_us,
         src_out_us: resolved.source_out_us,
         duration_us,
-        rate: resolved.rate,
+        rate: resolved.timing.exact_rate(),
+        time_map: resolved.timing.curve().cloned(),
         sample_rate_hz: SAMPLE_RATE_HZ,
         channels: 1,
         bits_per_sample: 16,
@@ -398,7 +402,7 @@ mod tests {
                 .unwrap();
         assert_eq!(resolved.source_in_us, 1_500_001);
         assert_eq!(resolved.source_out_us, 2_500_032);
-        assert_eq!(resolved.playback_rate, 2.0);
+        assert_eq!(resolved.timing.rate(), 2.0);
     }
 
     #[test]
@@ -434,7 +438,7 @@ mod tests {
             (resolved.source_in_us, resolved.source_out_us),
             (2_000_000, 4_000_000)
         );
-        assert_eq!(resolved.playback_rate, 2.0);
+        assert_eq!(resolved.timing.rate(), 2.0);
     }
 
     /// End-to-end against real ffmpeg: the two content blocks, the alignment

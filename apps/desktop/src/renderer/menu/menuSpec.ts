@@ -132,6 +132,7 @@ export const EDIT_MENU: MenuSection = {
     "autoCaptionSelected",
     "detectPausesSelected",
     "markBeatsSelected",
+    { id: "duckMusic", hintKey: "actions.duck_music_hint" },
     "describeSelected",
     "openVoiceoverDialog",
   ],

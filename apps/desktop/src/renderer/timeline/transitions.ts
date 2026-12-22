@@ -4,6 +4,7 @@
 // Pure functions only — the components stay thin and these get unit tests.
 // See ADR 0035 (render node) and ADR 0048 (overlap placement).
 
+import { takesDirection, type TransitionKindName } from "../../shared/transitionKinds";
 import type {
   CompositionSummary,
   LayerSummary,
@@ -22,7 +23,7 @@ import {
   windowRoomFrames,
 } from "../../shared/transitionRoom";
 import { trackLayersById, transitionIndex } from "../transitionIndex";
-import { layerRateNumber, sourceOut } from "../layerTiming";
+import { isVariableSpeed, layerRateNumber, sourceOut, tailRoomUs } from "../layerTiming";
 import { approximateTime } from "../timeMapping";
 
 const US_PER_SEC = 1_000_000;
@@ -31,20 +32,6 @@ const US_PER_SEC = 1_000_000;
 /// LayerBlock's EDGE_ZONE_PX so the two edge affordances feel like one.
 export const CUT_CLICK_TOLERANCE_PX = 6;
 
-export type TransitionKindName = TransitionKindView["kind"];
-
-export const TRANSITION_KIND_NAMES: readonly TransitionKindName[] = [
-  "Crossfade",
-  "Wipe",
-  "Slide",
-];
-
-export const TRANSITION_DIRECTIONS: readonly TransitionDirection[] = [
-  "left",
-  "right",
-  "up",
-  "down",
-];
 
 /// A hard cut between two same-track adjacent VISUAL layers — the only place
 /// `add_transition` (adjacent case) is valid. `cutUs` is the shared boundary:
@@ -315,11 +302,9 @@ export function layerTailHandleUs(
 ): number {
   const params = layer.params;
   if (params.kind !== "VideoClip" && params.kind !== "Audio") return Infinity;
-  return transitionTailHandleUs(
-    params.kind,
-    approximateTime(sourceOut(layer)),
-    mediaDurationUs(params.media_id),
-  ) / layerRateNumber(params);
+  const mediaUs = mediaDurationUs(params.media_id);
+  if (isVariableSpeed(params)) return mediaUs == null ? Infinity : tailRoomUs(layer, mediaUs);
+  return transitionTailHandleUs(params.kind, approximateTime(sourceOut(layer)), mediaUs) / layerRateNumber(params);
 }
 
 /// Left edge = B's timeline start; A.end is pinned. Snap the DESTINATION to
@@ -448,10 +433,9 @@ export function transitionRightEdgeDragArgs(
 }
 
 /// Flat (kind, direction) wire args for add/update_transition. The backend
-/// REJECTS Wipe/Slide without a direction and Crossfade WITH one
-/// (`parseTransitionKind`), so the pairing is assembled here once: Crossfade
-/// omits direction; Wipe/Slide always carry one, defaulting to 'left' when
-/// the caller has none (e.g. kind change away from Crossfade).
+/// REJECTS a directional kind without a direction and any other WITH one
+/// (`parseTransitionKind`), so the pairing is assembled here once, defaulting
+/// to 'left' when the caller has none (e.g. kind change away from Crossfade).
 export interface TransitionKindArgs {
   kind: TransitionKindName;
   direction?: TransitionDirection;
@@ -461,15 +445,15 @@ export function buildTransitionKindArgs(
   kind: TransitionKindName,
   direction?: TransitionDirection | null,
 ): TransitionKindArgs {
-  if (kind === "Crossfade") return { kind };
+  if (!takesDirection(kind)) return { kind };
   return { kind, direction: direction ?? "left" };
 }
 
-/// Current direction of a wire kind, or null for Crossfade.
+/// Current direction of a wire kind, or null for a kind without one.
 export function transitionDirectionOf(
   kind: TransitionKindView,
 ): TransitionDirection | null {
-  return kind.kind === "Crossfade" ? null : kind.direction;
+  return "direction" in kind ? kind.direction : null;
 }
 
 /// `update_transition` wire args, as assembled by the chip menu's three
@@ -483,9 +467,9 @@ export interface TransitionUpdateArgs {
   direction?: TransitionDirection;
 }
 
-/// Kind pick: Wipe↔Slide keeps the current direction; switching to Crossfade
-/// drops it; switching out of Crossfade takes the 'left' default — all of
-/// which is `buildTransitionKindArgs`'s contract. Null = picked the current
+/// Kind pick: one directional kind to another keeps the current direction;
+/// switching to a plain kind drops it; switching out of one takes the 'left'
+/// default — all of which is `buildTransitionKindArgs`'s contract. Null = picked the current
 /// kind, nothing to commit.
 export function transitionKindUpdateArgs(
   transition: TransitionSummary,
@@ -499,13 +483,13 @@ export function transitionKindUpdateArgs(
 }
 
 /// Direction pick: kind rides along (the wire contract pairs them). Null =
-/// picked the current direction, or the kind is Crossfade (which the menu
+/// picked the current direction, or the kind has none (which the menu
 /// prevents by hiding the submenu — this is the belt to that suspender).
 export function transitionDirectionUpdateArgs(
   transition: TransitionSummary,
   direction: TransitionDirection,
 ): TransitionUpdateArgs | null {
-  if (transition.kind.kind === "Crossfade") return null;
+  if (!takesDirection(transition.kind.kind)) return null;
   if (direction === transitionDirectionOf(transition.kind)) return null;
   return { transitionId: transition.id, kind: transition.kind.kind, direction };
 }

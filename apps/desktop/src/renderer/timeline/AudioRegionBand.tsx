@@ -1,4 +1,4 @@
-import { sourceIn, layerRateNumber } from '../layerTiming';
+import { sourceIn, averageRate } from '../layerTiming';
 import { approximateTime } from '../timeMapping';
 // The noise-profile sample region drawn on its clip: a translucent band between
 // the effect's two stored bounds, with an edge handle at each end. Visible only
@@ -94,7 +94,7 @@ export function AudioRegionBand({
     // Drawn edges clipped to the clip's window: the part outside it is audio
     // this clip does not play. Each handle stays on its clipped edge, which is
     // how a bound a trim pushed out gets dragged back in.
-    const map = { tStartUs: layer.t_start_us, srcInUs: sourceHeadUs(layer), rate: layerRateNumber(layer.params) };
+    const map = { tStartUs: layer.t_start_us, srcInUs: sourceHeadUs(layer), rate: averageRate(layer) };
     return {
       inUs: compUsFromSourceUs(Math.max(inUs, visibleLoUs), map),
       outUs: compUsFromSourceUs(Math.min(outUs, visibleHiUs), map),

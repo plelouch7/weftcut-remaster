@@ -5,7 +5,8 @@ import { CORRECTION_SCRIPT_MAX } from '../../shared/textCorrectionRequest'
 import { pauseAmpFromDb } from '../../shared/pauseLevel'
 import { TEXT_INTROS, TEXT_OUTROS } from '../../shared/textAnimation'
 import { validateTimeFraction } from '../../renderer/layerTiming'
-import { readExactTime } from '../../renderer/timeMapping'
+import { checkSpeedPoints, readExactTime } from '../../renderer/timeMapping'
+import { MAX_CURVE_SPEED, MAX_SPEED_POINTS, MIN_CURVE_SPEED } from '../../shared/timeMapping'
 import { cropProblem } from '../../shared/crop'
 import { BUILTIN_GRAPHIC_ROLES, GRAPHIC_ROLE_PATTERN, graphicRoleProblem } from '../../shared/graphicRole'
 // apps/desktop/src/main/state/mcp-commands.ts
@@ -14,6 +15,7 @@ import { BUILTIN_GRAPHIC_ROLES, GRAPHIC_ROLE_PATTERN, graphicRoleProblem } from 
 // The byte-exact mcp.differential gate (vs Rust dispatch_tool) is the backstop.
 // Mirrors native/src/mcp/{tools.rs,wire.rs}.
 import type { CommandError } from './errors'
+import { DIRECTIONAL_TRANSITION_KINDS, takesDirection, TRANSITION_DIRECTIONS, TRANSITION_KINDS, type TransitionKindName } from '../../shared/transitionKinds'
 import type { Animated, Continuity, EaseDir, Extrapolate, Extrapolation, Interpolation, Keyframe, Rgba, Segment, Tangent, TangentMode, TransitionDirection, TransitionKind } from './model'
 import { HOLD_EXTRAPOLATION, IN_IDENTITY, OUT_IDENTITY } from '../../shared/keyframe'
 import { isUuid, uuidV7Gen, type IdGen } from './ids'
@@ -795,23 +797,22 @@ export function parseRole(v: unknown): string {
   return v
 }
 
-const TRANSITION_KINDS = new Set(['Crossfade', 'Wipe', 'Slide'])
-const TRANSITION_DIRECTIONS = new Set(['left', 'right', 'up', 'down'])
 /** Flat (kind, direction) wire args → TransitionKind (model.ts). Strict on
  *  the pairing so agents get a precise error instead of a silently ignored
- *  field: Wipe/Slide REQUIRE direction; Crossfade REJECTS one. Shared by the
+ *  field: Wipe/Slide/Push REQUIRE direction; the others REJECT one. Shared by the
  *  actor dispatch arms and the MCP parsers (single source — no drift). */
 export function parseTransitionKind(kind: unknown, direction: unknown): TransitionKind {
-  if (typeof kind !== 'string' || !TRANSITION_KINDS.has(kind))
-    throw new McpArgError(`unknown transition kind '${String(kind)}' (expected 'Crossfade' | 'Wipe' | 'Slide')`, 'kind')
-  if (kind === 'Crossfade') {
+  if (!(TRANSITION_KINDS as readonly unknown[]).includes(kind))
+    throw new McpArgError(`unknown transition kind '${String(kind)}' (expected ${TRANSITION_KINDS.map((k) => `'${k}'`).join(' | ')})`, 'kind')
+  const name = kind as TransitionKindName
+  if (!takesDirection(name)) {
     if (direction !== undefined && direction !== null)
-      throw new McpArgError(`direction does not apply to Crossfade — omit it (only Wipe/Slide take one)`, 'direction')
-    return { kind: 'Crossfade' }
+      throw new McpArgError(`direction does not apply to ${name} — omit it (only ${DIRECTIONAL_TRANSITION_KINDS.join('/')} take one)`, 'direction')
+    return { kind: name }
   }
-  if (typeof direction !== 'string' || !TRANSITION_DIRECTIONS.has(direction))
-    throw new McpArgError(`${kind} requires direction 'left' | 'right' | 'up' | 'down', got ${String(direction)}`, 'direction')
-  return { kind: kind as 'Wipe' | 'Slide', direction: direction as TransitionDirection }
+  if (!(TRANSITION_DIRECTIONS as readonly unknown[]).includes(direction))
+    throw new McpArgError(`${name} requires direction 'left' | 'right' | 'up' | 'down', got ${String(direction)}`, 'direction')
+  return { kind: name, direction: direction as TransitionDirection }
 }
 
 /** add_transition's placement — a closed two-value enum defaulting 'overlap'
@@ -836,7 +837,7 @@ export function parseTransitionAudio(v: unknown): 'linked' | 'none' {
 export function parseTransitionKindOpt(kind: unknown, direction: unknown): TransitionKind | undefined {
   if (kind === undefined || kind === null) {
     if (direction !== undefined && direction !== null)
-      throw new McpArgError(`direction requires kind ('Wipe' | 'Slide') in the same patch`, 'direction')
+      throw new McpArgError(`direction requires kind ('Wipe' | 'Slide' | 'Push') in the same patch`, 'direction')
     return undefined
   }
   return parseTransitionKind(kind, direction)
@@ -1002,9 +1003,10 @@ function retimeRefusal(r: Record<string, unknown>): string {
     case 'LayerMissing': return `layer ${String(r.layer_id)} not found — project://tracks lists the current layers`
     case 'Locked': return `layer ${String(r.layer_id)} is locked, or sits on a locked track; unlock it (set_layer_flags { layer_ids, locked: false } or set_track_flags) and retry`
     case 'UnsupportedContent': return `layer ${String(r.layer_id)} has no timed content to retime — only VideoClip, Audio, Motif, Group and animated image layers have a playback rate`
+    case 'ConstantOnly': return `layer ${String(r.layer_id)} plays at one speed only: a Curve is for VideoClip and Audio layers — send it a Rate`
     case 'NestedTargets': return `layer ${String(r.descendant_id)} sits inside Group ${String(r.ancestor_id)}, which is also selected; retiming the Group already retimes it — drop one of the two from layer_ids`
     case 'InvalidSnapshot': return `layer ${String(r.layer_id)} has a span or timing the retime planner cannot read; read project://layers/${String(r.layer_id)} and retry, or report it`
-    case 'InvalidTarget': return 'the target is not a usable rate or duration: send { kind: "Rate", value: { num, den } } with a positive reduced rational, or { kind: "Duration", duration_us } with a positive integer'
+    case 'InvalidTarget': return 'the target is not a usable rate or duration: send { kind: "Rate", value: { num, den } } with a positive reduced rational, { kind: "Duration", duration_us } with a positive integer, or { kind: "Curve", points } running from at 0 to at 1'
     case 'Numeric': return `the rate arithmetic failed (${String(r.reason)}): the requested rate or duration is too extreme to represent exactly — choose a simpler rational rate`
     case 'DurationTooShort': return `layer ${String(r.layer_id)} would be shorter than one grid step at that rate — choose a slower rate or a longer duration`
     case 'Transition': return `transition ${String(r.transition_id)} touches a selected layer, and its overlap must stay exactly its duration, which this retime would change — delete_transition it, retime, then add_transition again`
@@ -1906,10 +1908,11 @@ export const MCP_TOOL_DEFS: ReadonlyArray<McpToolDef> = [
   // The pitch policy rides the retime it matters to (a rate of 1 plays at
   // pitch either way), and may be sent alone to change only the policy.
   { name: 'retime_layers', exec: 'table', annotations: ANN_SET,
-    description: "Retime exactly these clips in one recorded edit, keeping their starts and source windows. `target` is an absolute Rate — source µs per timeline µs, so 2/1 plays twice as fast at half the length — or a Duration (µs). `preserve_pitch` sets the pitch policy of the Audio and Group clips among them (default true), with or without a target. Nothing is expanded: pass link partners too, or their A/V sync drifts; the answer's `unretimed_partners` names any left out. Atomic; refuses collisions, transitions, locks and nested targets. Returns `{ layers: [{ layer_id, t_end_us, duration_us, actual_rate, … }], unretimed_partners }` after grid snapping.",
-    inputSchema: { type: 'object', properties: { layer_ids: LAYER_IDS_SCHEMA('Explicit target clips'), target: { type: 'object', description: 'Absolute rate or duration.', oneOf: [
+    description: "Retime exactly these clips in one recorded edit, keeping their starts and source windows. `target` is an absolute Rate — source µs per timeline µs, so 2/1 plays twice as fast at half the length — a Duration (µs), or a Curve: speeds along the content of VideoClip/Audio clips, straight between points (a Rate undoes it, a Duration keeps its shape). `preserve_pitch` sets the pitch policy of the Audio and Group clips among them (default true), with or without a target. Nothing is expanded: pass link partners too, or their A/V sync drifts; the answer's `unretimed_partners` names any left out. Atomic; refuses collisions, transitions, locks and nested targets. Returns `{ layers: [{ layer_id, t_end_us, duration_us, actual_rate, … }], unretimed_partners }` after grid snapping.",
+    inputSchema: { type: 'object', properties: { layer_ids: LAYER_IDS_SCHEMA('Explicit target clips'), target: { type: 'object', description: 'Absolute rate, duration or speed curve.', oneOf: [
       { type: 'object', properties: { kind: { type: 'string', const: 'Rate', description: 'Rate target.' }, value: { type: 'object', description: 'Reduced positive rational: source µs per timeline µs.', properties: { num: { type: 'integer', minimum: 1, description: 'Numerator.' }, den: { type: 'integer', minimum: 1, description: 'Denominator.' } }, required: ['num', 'den'], additionalProperties: false } }, required: ['kind', 'value'], additionalProperties: false },
-      { type: 'object', properties: { kind: { type: 'string', const: 'Duration', description: 'Duration target.' }, duration_us: { type: 'integer', minimum: 1, description: 'Target microseconds.' } }, required: ['kind', 'duration_us'], additionalProperties: false }
+      { type: 'object', properties: { kind: { type: 'string', const: 'Duration', description: 'Duration target.' }, duration_us: { type: 'integer', minimum: 1, description: 'Target microseconds.' } }, required: ['kind', 'duration_us'], additionalProperties: false },
+      { type: 'object', properties: { kind: { type: 'string', const: 'Curve', description: 'Variable speed.' }, points: { type: 'array', minItems: 2, maxItems: MAX_SPEED_POINTS, description: 'In rising order, the first at 0 and the last at 1.', items: { type: 'object', properties: { at: { type: 'number', minimum: 0, maximum: 1, description: 'Fraction of the content.' }, speed: { type: 'number', minimum: MIN_CURVE_SPEED, maximum: MAX_CURVE_SPEED, description: 'Speed there; 1 is normal.' } }, required: ['at', 'speed'], additionalProperties: false } } }, required: ['kind', 'points'], additionalProperties: false }
     ] }, preserve_pitch: { type: 'boolean', description: 'Keep the pitch of the Audio and Group clips when the rate changes. Omit to leave the policy alone.' } }, required: ['layer_ids'] },
     parseArgs: (a) => {
       refuseUnknownArgs(a, ['layer_ids', 'target', 'preserve_pitch'], 'retime_layers')
@@ -2021,7 +2024,7 @@ export const MCP_TOOL_DEFS: ReadonlyArray<McpToolDef> = [
     parseArgs: (a) => ({ op: 'compositions_delete', args: { composition: parseUuid(a.composition_id, 'composition_id') } }) },
   // ── table-exec: effects ──────────────────────────────────────────────────
   { name: 'add_effect', exec: 'table', annotations: ANN_WRITE,
-    description: "Append an effect to a layer's chain (applied last), with `params` as plain numbers, and return its record (`effect_id`, `kind`, `index`, `params`). An unset param is its catalog default (`effects://catalog`: every kind's params, defaults and ranges), and can be keyframed at once as `effects[<effect_id>].params[<key>]`. Visual kinds (\"blur\", \"chromakey\", \"brightness\", \"contrast\", \"highlights\", \"saturation\", \"sharpen\") go on visual layers; the colour controls and sharpen default to 0, no change; chromakey's key colour `keyR`/`keyG`/`keyB` is 0..1, not 0..255. `audio.*` kinds go on Audio layers ONLY, params STATIC ONLY (`AudioEffectParamStatic`); a kind on the wrong layer kind is `EffectKindNotApplicable`. \"audio.denoise\" (`strength`, `margin` dB) does nothing until `profile_in_us`/`profile_out_us`, SOURCE-time bounds of a noise-only span ≥ 250000 µs, are set.",
+    description: "Append an effect to a layer's chain (applied last), with `params` as plain numbers, and return its record (`effect_id`, `kind`, `index`, `params`). An unset param is its catalog default (`effects://catalog`: every kind's params, defaults and ranges), and can be keyframed at once as `effects[<effect_id>].params[<key>]`. Visual kinds go on visual layers; the colour controls and sharpen default to 0, no change; chromakey's key colour `keyR`/`keyG`/`keyB` is 0..1, not 0..255. `audio.*` kinds go on Audio layers ONLY, params STATIC ONLY (`AudioEffectParamStatic`); a kind on the wrong layer kind is `EffectKindNotApplicable`. \"audio.denoise\" (`strength`, `margin` dB) does nothing until `profile_in_us`/`profile_out_us`, SOURCE-time bounds of a noise-only span ≥ 250000 µs, are set; put it first, before \"audio.eq\", \"audio.compressor\" or \"audio.normalize\".",
     inputSchema: { type: 'object', properties: {
       kind: { type: 'string', enum: [...EFFECT_KINDS], description: 'Catalog key: visual kinds on visual layers, audio.* on Audio layers.' },
       layer_id: LAYER_ID_SCHEMA,
@@ -2054,13 +2057,13 @@ export const MCP_TOOL_DEFS: ReadonlyArray<McpToolDef> = [
     parseArgs: (a) => ({ op: 'remove_effect', args: { layer: parseUuid(a.layer_id, 'layer_id'), effect: parseUuid(a.effect_id, 'effect_id') } }) },
   // ── table-exec: transitions ──────────────────────────────────────────────
   { name: 'add_transition', exec: 'table', annotations: ANN_WRITE,
-    description: "Add a transition at the cut between two adjacent layers on one track and return its record. Visual pairs take `kind` 'Crossfade' (default) | 'Wipe' | 'Slide'; Audio pairs take 'Crossfade' only. `direction` is the MOTION direction, required for Wipe/Slide and rejected for Crossfade. `placement` 'overlap' (default) moves the INCOMING layer left by the frame-rounded duration with what its links and outgoing transitions join to it; nothing else moves. 'extend' borrows outgoing tail media, nothing moves; short tail: `TransitionInsufficientHandle { available_us }`. A pair already overlapped by the duration attaches as-is. `audio` 'linked' (default): when the clips' linked Audio meets at the same cut on one track, their crossfade is added too, on its lane; 'none' skips it. Refuses: a moved layer locked, linked to the outgoing one, or in a transition landing on another, a move crossing t = 0, a duration over a layer's free span, a mixed pair or an audio Wipe/Slide (`TransitionUnsupportedLayerKind`), an audio move carrying picture (`AudioTransitionMovesPicture`). One undo reverts it all.",
+    description: "Add a transition at the cut between two adjacent layers on one track and return its record. Visual pairs take any `kind`; Audio pairs take 'Crossfade' only. `direction` is the MOTION direction, required for Wipe/Slide/Push and rejected for the others. `placement` 'overlap' (default) moves the INCOMING layer left by the frame-rounded duration with what its links and outgoing transitions join to it; nothing else moves. 'extend' borrows outgoing tail media, nothing moves; short tail: `TransitionInsufficientHandle { available_us }`. A pair already overlapped by the duration attaches as-is. `audio` 'linked' (default): when the clips' linked Audio meets at the same cut on one track, their crossfade is added too, on its lane; 'none' skips it. Refuses: a moved layer locked, linked to the outgoing one, or in a transition landing on another, a move crossing t = 0, a duration over a layer's free span, a mixed pair or an audio pair with another kind (`TransitionUnsupportedLayerKind`), an audio move carrying picture (`AudioTransitionMovesPicture`). One undo reverts it all.",
     inputSchema: { type: 'object', properties: {
       audio: { type: 'string', enum: ['linked', 'none'], description: "At a visual cut: 'linked' (default) also crossfades the clips' linked audio when it meets there; 'none' leaves it unpaired." },
-      direction: { type: 'string', enum: ['left', 'right', 'up', 'down'], description: 'Motion direction. Required for Wipe / Slide, refused for Crossfade.' },
+      direction: { type: 'string', enum: ['left', 'right', 'up', 'down'], description: 'Motion direction. Required for Wipe / Slide / Push, refused for the others.' },
       duration_us: US_SCHEMA('Transition length'),
       from_layer_id: { type: 'string', description: 'Outgoing layer — the one that ends at the cut.' },
-      kind: { type: 'string', enum: ['Crossfade', 'Wipe', 'Slide'], description: 'Default Crossfade.' },
+      kind: { type: 'string', enum: [...TRANSITION_KINDS], description: 'Default Crossfade. Slide moves the incoming picture over the outgoing one; Push moves both.' },
       placement: { type: 'string', enum: ['overlap', 'extend'], description: "'overlap' (default): the incoming layer moves left, trimmed ranges preserved. 'extend': the outgoing layer borrows tail media, positions untouched." },
       to_layer_id: { type: 'string', description: 'Incoming layer — the one that starts at the cut.' },
     }, required: ['duration_us', 'from_layer_id', 'to_layer_id'] },
@@ -2071,12 +2074,12 @@ export const MCP_TOOL_DEFS: ReadonlyArray<McpToolDef> = [
       return { op: 'add_transition', args: { from: parseUuid(a.from_layer_id, 'from_layer_id'), to: parseUuid(a.to_layer_id, 'to_layer_id'), duration_us: parseNum(a.duration_us, 'duration_us'), kind: a.kind, direction: a.direction, placement: a.placement, audio: a.audio } }
     } },
   { name: 'update_transition', exec: 'table', annotations: ANN_SET,
-    description: "Patch a transition's `duration_us`, `kind`/`direction` and/or `extended_us` in one recorded commit; unset fields stay. `direction` rides with `kind`: Wipe/Slide need both; `direction` alone or beside Crossfade is rejected. Geometry is two targets: `extended_us` is the borrowed share of the overlap (0 = pure placement, `duration_us` = pure borrow); the outgoing layer ends at its exit frame + `extended_us`, the incoming starts `duration_us` before that. With `extended_us` OMITTED the trimmed ranges are preserved — growing moves the incoming layer left, never borrowing; shrinking returns borrowed tail first, then moves it right. Only an explicit `extended_us` grows the borrow (short tail: `TransitionInsufficientHandle { available_us }`); a NEGATIVE one is a deliberate trim of real tail. The incoming layer carries what its links and outgoing transitions join to it. Refuses: a duration over a layer's free span, a move onto occupied space or across t = 0. Linked audio crossfades follow; an audio one refuses moving picture (`AudioTransitionMovesPicture`). Unknown id: `TransitionNotFound`.",
+    description: "Patch a transition's `duration_us`, `kind`/`direction` and/or `extended_us` in one recorded commit; unset fields stay. `direction` rides with `kind`: Wipe/Slide/Push need both, the others refuse it. Geometry is two targets: `extended_us` is the borrowed share of the overlap (0 = pure placement, `duration_us` = pure borrow); the outgoing layer ends at its exit frame + `extended_us`, the incoming starts `duration_us` before that. With `extended_us` OMITTED the trimmed ranges are preserved — growing moves the incoming layer left, never borrowing; shrinking returns borrowed tail first, then moves it right. Only an explicit `extended_us` grows the borrow (short tail: `TransitionInsufficientHandle { available_us }`); a NEGATIVE one is a deliberate trim of real tail. The incoming layer carries what its links and outgoing transitions join to it. Refuses: a duration over a layer's free span, a move onto occupied space or across t = 0. Linked audio crossfades follow; an audio one refuses moving picture (`AudioTransitionMovesPicture`). Unknown id: `TransitionNotFound`.",
     inputSchema: { type: 'object', properties: {
-      direction: { type: 'string', enum: ['left', 'right', 'up', 'down'], description: 'Motion direction; rides with `kind` (Wipe / Slide need it, Crossfade refuses it).' },
+      direction: { type: 'string', enum: ['left', 'right', 'up', 'down'], description: 'Motion direction; rides with `kind` (Wipe / Slide / Push need it, the others refuse it).' },
       duration_us: US_SCHEMA('New transition length'),
       extended_us: { type: 'integer', description: 'Borrowed-tail target in µs, at most duration_us. Omit to preserve trimmed ranges; negative = deliberate tail trim of real content.' },
-      kind: { type: 'string', enum: ['Crossfade', 'Wipe', 'Slide'], description: 'New kind; send `direction` with Wipe / Slide.' },
+      kind: { type: 'string', enum: [...TRANSITION_KINDS], description: 'New kind; send `direction` with Wipe / Slide / Push.' },
       transition_id: ID_SCHEMA('Transition'),
     }, required: ['transition_id'] },
     parseArgs: (a) => {
@@ -2734,7 +2737,7 @@ export const MCP_ARG_PARSERS: Record<string, (a: Record<string, unknown>, idGen?
 export const MCP_TOOLS: ReadonlySet<string> = new Set(MCP_TOOL_DEFS.map((d) => d.name))
 
 function parseRetimeTarget(value: unknown): import('../../shared/timeMapping').RetimeTarget {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new McpArgError('target must be Rate or Duration', 'target');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new McpArgError('target must be Rate, Duration or Curve', 'target');
   const t = value as Record<string, unknown>;
   if (t.kind === 'Duration' && Number.isSafeInteger(t.duration_us) && (t.duration_us as number) > 0 && Object.keys(t).every(k => ['kind', 'duration_us'].includes(k))) return { kind: 'Duration', duration_us: t.duration_us as number };
   if (t.kind === 'Rate' && t.value && typeof t.value === 'object' && Object.keys(t).every(k => ['kind', 'value'].includes(k))) {
@@ -2742,7 +2745,12 @@ function parseRetimeTarget(value: unknown): import('../../shared/timeMapping').R
     if (Number.isSafeInteger(r.num) && Number.isSafeInteger(r.den) && (r.num as number) > 0 && (r.den as number) > 0 && Object.keys(r).every(k => ['num', 'den'].includes(k)))
       return { kind: 'Rate', value: { num: r.num as number, den: r.den as number } };
   }
-  throw new McpArgError('target requires a positive rational Rate or integer Duration', 'target');
+  if (t.kind === 'Curve' && Object.keys(t).every(k => ['kind', 'points'].includes(k))) {
+    const points = t.points as import('../../shared/timeMapping').SpeedPoint[];
+    try { checkSpeedPoints(points); return { kind: 'Curve', points: points.map(({ at, speed }) => ({ at, speed })) }; }
+    catch { throw new McpArgError(`target.points needs 2 to ${MAX_SPEED_POINTS} { at, speed } in rising order, the first at 0, the last at 1, each speed ${MIN_CURVE_SPEED} to ${MAX_CURVE_SPEED}`, 'target'); }
+  }
+  throw new McpArgError('target requires a positive rational Rate, an integer Duration or a Curve', 'target');
 }
 function parseTimeFraction(v: unknown) {
   try { const fraction = readExactTime(v); validateTimeFraction(fraction); return fraction; }

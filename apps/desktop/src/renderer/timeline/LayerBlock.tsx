@@ -1,5 +1,5 @@
 import type { ModifierFlags } from "@/modKeyReading";
-import { sourceIn, sourceOut, layerRateNumber } from '../layerTiming';
+import { sourceIn, sourceOut, averageRate } from '../layerTiming';
 import { approximateTime } from '../timeMapping';
 import { readLayerParamTrack } from "../keyframe/channels";
 import { keyInSpan } from "../keyframe/curveGraph";
@@ -539,7 +539,7 @@ export function LayerBlock({
   /// region must name sound the media has. Source span and timeline span map 1:1
   /// over the source window at the layer's rate.
   const sound = (() => {
-    const rate = layerRateNumber(layer.params);
+    const rate = averageRate(layer);
     const srcOutUs = "src_out_us" in layer.params ? approximateTime(sourceOut(layer)) : srcInUs;
     const lo = Math.max(srcInUs, 0);
     const hi = audioMediaDurationUs === null ? srcOutUs : Math.min(srcOutUs, audioMediaDurationUs);
@@ -629,7 +629,7 @@ export function LayerBlock({
         tStartUs: sound.tStartUs,
         tEndUs: sound.tEndUs,
         srcInUs,
-        rate: layerRateNumber(layer.params),
+        rate: averageRate(layer),
         pxPerSec,
         blockLeftPx: blockRect.left,
       })
@@ -853,7 +853,7 @@ export function LayerBlock({
     const inTrack = effect?.params[card.inKey];
     const outTrack = effect?.params[card.outKey];
     if (inTrack?.mode !== "Static" || outTrack?.mode !== "Static") return null;
-    const map = { tStartUs: layer.t_start_us, srcInUs, rate: layerRateNumber(layer.params) };
+    const map = { tStartUs: layer.t_start_us, srcInUs, rate: averageRate(layer) };
     return {
       inUs: compUsFromSourceUs(inTrack.value, map),
       outUs: compUsFromSourceUs(outTrack.value, map),
@@ -1089,7 +1089,7 @@ export function LayerBlock({
                 tStartUs: sound.tStartUs,
                 tEndUs: sound.tEndUs,
                 srcInUs,
-                rate: layerRateNumber(layer.params),
+                rate: averageRate(layer),
                 pxPerSec,
                 // Measured at the press, in the coordinates the press reports.
                 blockLeftPx: blockElRef.current?.getBoundingClientRect().left ?? 0,

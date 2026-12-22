@@ -80,7 +80,7 @@ export async function prepareExportResourcePlans(input: {
 }): Promise<ExportResourcePlan[]> {
   const comp=rootCompositionOf(input.summary);
   const clips=selectActiveVideoLayers(input.summary,input.startUs,input.endUs-1).map(l => ({
-    key:exportHandleKey(l.mediaId,l.srcInUs,l.tStartUs,l.rate), mediaId:l.mediaId,
+    key:exportHandleKey(l), mediaId:l.mediaId,
     start:Math.max(input.startUs,l.tStartUs), end:Math.min(input.endUs,l.tEndUs),
   }));
   const pixels=comp.width*comp.height*(input.bitDepth===10?8:4);

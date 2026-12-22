@@ -1,5 +1,5 @@
-import { sourceIn, sourceOut, writeSourceWindow, layerRate, layerRateNumber } from '../../../renderer/layerTiming'
-import { addTime, multiplyTime, exactTime, approximateTime } from '../../../renderer/timeMapping'
+import { moveSourceEdge, sourceIn, sourceOut, tailRoomUs, writeSourceWindow } from '../../../renderer/layerTiming'
+import { exactTime } from '../../../renderer/timeMapping'
 import type { Composition, Layer, Project, Transition, Uuid } from '../model'
 import type { IdGen } from '../ids'
 import { CommandFailure } from '../errors'
@@ -36,7 +36,7 @@ import { checkLinkLock, linkedAudioPartner, linkSiblingsExcluding, indexLinks } 
  *  canonical. A rate-derived "n frames in µs" would not. */
 export function extendLayerTEnd(layer: Layer, deltaUs: number): void {
   if (hasSourceWindow(layer.params) || layer.params.kind === 'Motif' || layer.params.kind === 'ImageOverlay')
-    writeSourceWindow(layer.params, sourceIn(layer.params), addTime(sourceOut(layer), multiplyTime(exactTime(deltaUs), layerRate(layer.params))));
+    moveSourceEdge(layer, 'Out', deltaUs)
   layer.t_end_us += deltaUs
 }
 
@@ -45,9 +45,10 @@ export function extendLayerTEnd(layer: Layer, deltaUs: number): void {
  *  pre-positioned overlap's real content is never trimmed). */
 export function shrinkLayerTEnd(layer: Layer, deltaUs: number): void {
   const pa = layer.params;
-  const out = addTime(sourceOut(layer), multiplyTime(exactTime(-deltaUs), layerRate(pa)));
-  if (hasSourceWindow(pa) || pa.kind === 'Motif' || pa.kind === 'ImageOverlay')
-    writeSourceWindow(pa, sourceIn(pa), out.num < 0 ? exactTime(0) : out);
+  if (hasSourceWindow(pa) || pa.kind === 'Motif' || pa.kind === 'ImageOverlay') {
+    moveSourceEdge(layer, 'Out', -deltaUs)
+    if (sourceOut(layer).num < 0) writeSourceWindow(pa, sourceIn(pa), exactTime(0))
+  }
   layer.t_end_us = Math.max(0, layer.t_end_us - deltaUs)
 }
 
@@ -73,7 +74,7 @@ function tailHandleUs(p: Project, layer: Layer): number {
   if (!hasSourceWindow(pa)) return Infinity
   const dur = sourceDurationUs(p, pa)
   if (dur === null) return Infinity
-  return Math.max((dur - approximateTime(sourceOut(layer))) / layerRateNumber(pa), 0)
+  return tailRoomUs(layer, dur)
 }
 
 /** A requested span as a whole number of composition frames. FAILS a request

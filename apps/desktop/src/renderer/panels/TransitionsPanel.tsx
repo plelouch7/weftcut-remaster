@@ -1,8 +1,7 @@
 // The Transitions panel: the browse-and-apply half of transition
-// discoverability (#16). Nine static cards — Crossfade, and Wipe/Slide per
-// motion direction — fully expanded because direction is half the effect for
-// the directional kinds (CONTEXT.md § Transitions), and so a future kind
-// (Push) is "add four cards", not an information-architecture change.
+// discoverability (#16). One static card per kind, and per motion direction for
+// the directional kinds, because direction is half their effect (CONTEXT.md
+// § Transitions).
 //
 // A card click dispatches through the same `applyTransitionAtPlayhead` kernel
 // as the palette command and the strip button — only the (kind, direction)
@@ -16,10 +15,19 @@ import {
   ArrowRight,
   ArrowUp,
   Blend,
+  ChevronsDown,
+  ChevronsLeft,
+  ChevronsRight,
+  ChevronsUp,
+  Circle,
+  Droplets,
+  Moon,
   MoveDown,
   MoveLeft,
   MoveRight,
   MoveUp,
+  Sun,
+  ZoomIn,
   type LucideIcon,
 } from "lucide-react";
 
@@ -30,13 +38,18 @@ import {
   useHasTransitionCut,
 } from "../timeline/applyTransition";
 import {
+  DIRECTIONAL_TRANSITION_KINDS,
+  PLAIN_TRANSITION_KINDS,
   TRANSITION_DIRECTIONS,
+  type DirectionalTransitionKind,
+  type PlainTransitionKind,
   type TransitionKindName,
-} from "../timeline/transitions";
+} from "../../shared/transitionKinds";
 import { AppIcon } from "@/components/AppIcon";
 
 // Direction glyphs are per KIND: a wipe's boundary sweeps (plain arrow), a
-// slide's incoming capture travels (arrow with a tail line). Both depict the
+// slide's incoming capture travels (arrow with a tail line), a push moves both
+// pictures (double chevron). All depict the
 // MOTION direction, matching the glossary and the i18n comments.
 const WIPE_ICONS: Record<TransitionDirection, LucideIcon> = {
   left: ArrowLeft,
@@ -50,6 +63,12 @@ const SLIDE_ICONS: Record<TransitionDirection, LucideIcon> = {
   up: MoveUp,
   down: MoveDown,
 };
+const PUSH_ICONS: Record<TransitionDirection, LucideIcon> = {
+  left: ChevronsLeft,
+  right: ChevronsRight,
+  up: ChevronsUp,
+  down: ChevronsDown,
+};
 
 interface TransitionCard {
   kind: TransitionKindName;
@@ -57,36 +76,40 @@ interface TransitionCard {
   icon: LucideIcon;
 }
 
+const PLAIN_ICONS: Record<PlainTransitionKind, LucideIcon> = {
+  Crossfade: Blend,
+  DipToBlack: Moon,
+  DipToWhite: Sun,
+  Blur: Droplets,
+  Zoom: ZoomIn,
+  Circle: Circle,
+};
+const DIRECTIONAL_ICONS: Record<DirectionalTransitionKind, Record<TransitionDirection, LucideIcon>> = {
+  Wipe: WIPE_ICONS,
+  Slide: SLIDE_ICONS,
+  Push: PUSH_ICONS,
+};
+
 interface TransitionGroup {
-  kind: TransitionKindName;
   labelKey: string;
   cards: TransitionCard[];
 }
 
+/// The kinds without a direction share a section, one card each; a directional
+/// kind has a section of its own with a card per direction.
 const GROUPS: readonly TransitionGroup[] = [
   {
-    kind: "Crossfade",
-    labelKey: "transitions.kind_crossfade",
-    cards: [{ kind: "Crossfade", icon: Blend }],
+    labelKey: "transitions.group_plain",
+    cards: PLAIN_TRANSITION_KINDS.map((kind) => ({ kind, icon: PLAIN_ICONS[kind] })),
   },
-  {
-    kind: "Wipe",
-    labelKey: "transitions.kind_wipe",
+  ...DIRECTIONAL_TRANSITION_KINDS.map((kind) => ({
+    labelKey: `transitions.kind_${kind.toLowerCase()}`,
     cards: TRANSITION_DIRECTIONS.map((direction) => ({
-      kind: "Wipe" as const,
+      kind,
       direction,
-      icon: WIPE_ICONS[direction],
+      icon: DIRECTIONAL_ICONS[kind][direction],
     })),
-  },
-  {
-    kind: "Slide",
-    labelKey: "transitions.kind_slide",
-    cards: TRANSITION_DIRECTIONS.map((direction) => ({
-      kind: "Slide" as const,
-      direction,
-      icon: SLIDE_ICONS[direction],
-    })),
-  },
+  })),
 ];
 
 function cardTestId(card: TransitionCard): string {
@@ -106,17 +129,16 @@ export function TransitionsPanel({
   // Full "Add wipe · Left" phrasing: a card has no parent row to say "add",
   // unlike the cut context menu's *Add transition ›* rows.
   const cardLabel = (card: TransitionCard): string => {
-    if (card.kind === "Crossfade") return t("timeline.add_transition_crossfade");
-    const direction = t(`transitions.direction_${card.direction}`);
-    return card.kind === "Wipe"
-      ? t("timeline.add_transition_wipe", { direction })
-      : t("timeline.add_transition_slide", { direction });
+    const key = `timeline.add_transition_${card.kind.toLowerCase()}`;
+    return card.direction === undefined
+      ? t(key)
+      : t(key, { direction: t(`transitions.direction_${card.direction}`) });
   };
 
   return (
     <div className="flex flex-col gap-3 p-2" data-testid="transitions-panel">
       {GROUPS.map((group) => (
-        <section key={group.kind} aria-label={t(group.labelKey)}>
+        <section key={group.labelKey} aria-label={t(group.labelKey)}>
           <h3 className="mb-1 text-xs font-medium text-muted-foreground">
             {t(group.labelKey)}
           </h3>
@@ -154,7 +176,7 @@ export function TransitionsPanel({
                   <span className="text-xs">
                     {card.direction
                       ? t(`transitions.direction_${card.direction}`)
-                      : t("transitions.kind_crossfade")}
+                      : t(`transitions.kind_${card.kind.toLowerCase()}`)}
                   </span>
                 </Button>
               );

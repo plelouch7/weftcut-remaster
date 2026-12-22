@@ -11,8 +11,8 @@
 // (track enabled/muted/solo/locked/height, the composition envelope, settings,
 // media derivatives) — are never compared: a value patched everywhere cannot differ.
 // Role gain and media membership can change in recorded commits too.
-import { layerRate, sourceIn, sourceOut } from '../../renderer/layerTiming'
-import { approximateTime, compareTime, divideTime, subtractTime } from '../../renderer/timeMapping'
+import { averageRate, layerMap, sourceIn, sourceOut } from '../../renderer/layerTiming'
+import { approximateTime, compareTime, subtractTime } from '../../renderer/timeMapping'
 import type { Composition, Effect, Layer, LayerParams, Marker, MediaItem, Project, Uuid } from './model'
 import { hasSourceWindow } from './mutations/helpers'
 import { mediaLabel } from './summary'
@@ -214,7 +214,7 @@ function timeDetails(a: number, b: number, field: Extract<ChangeDetail, { type: 
  *  Source windows allow a trim to remain measurable after a move. Without
  *  one, only nested timeline spans identify which edges gained/lost time. */
 function trimDetails(a: Layer, b: Layer, rebased: boolean): ChangeDetail[] {
-  if (a.params.kind !== b.params.kind || rateOf(a.params) !== rateOf(b.params)) return []
+  if (a.params.kind !== b.params.kind || !sameSpeed(a.params, b.params)) return []
   if ('media' in a.params && 'media' in b.params && a.params.media !== b.params.media) return []
   if ('composition' in a.params && 'composition' in b.params && a.params.composition !== b.params.composition) return []
   let start: number, end: number
@@ -226,8 +226,8 @@ function trimDetails(a: Layer, b: Layer, rebased: boolean): ChangeDetail[] {
     const tail = subtractTime(sourceOut(b), sourceOut(a))
     // Equal source translations are a slip, not a shorter/longer window.
     if (compareTime(head, tail) === 0) return []
-    start = -approximateTime(divideTime(head, layerRate(b.params)))
-    end = approximateTime(divideTime(tail, layerRate(b.params)))
+    start = -approximateTime(head) / averageRate(b)
+    end = approximateTime(tail) / averageRate(b)
   } else {
     if (rebased) return []
     const ds = b.t_start_us - a.t_start_us, de = b.t_end_us - a.t_end_us
@@ -257,6 +257,12 @@ function rateOf(p: LayerParams): number | null {
   return map.kind === 'Affine' ? approximateTime(map.rate) : null
 }
 
+/** The same playback speed throughout; a trim only slides a curve's offset. */
+function sameSpeed(a: LayerParams, b: LayerParams): boolean {
+  const ma = layerMap(a), mb = layerMap(b)
+  return ma.kind === 'Curve' && mb.kind === 'Curve' ? jsonEqual(ma.knots, mb.knots) : rateOf(a) === rateOf(b)
+}
+
 /** One detail per effect instance (by id) added, removed or changed. A
  *  reorder alone says nothing here. */
 function effectDetails(a: readonly Effect[], b: readonly Effect[]): ChangeDetail[] {
@@ -282,7 +288,7 @@ function layerDetails(a: LayerEntity, b: LayerEntity, aspects: readonly ChangeAs
         else if (a.track_id !== b.track_id) out.push({ type: 'track', from: a.track_id, to: b.track_id })
         return
       case 'timing': out.push(...layerTimingDetails(la, lb, rebased)); return
-      case 'retime': { const from = rateOf(la.params), to = rateOf(lb.params); if (from !== to) out.push({ type: 'speed', from, to }); return }
+      case 'retime': { const from = rateOf(la.params), to = rateOf(lb.params); if (!sameSpeed(la.params, lb.params)) out.push({ type: 'speed', from, to }); return }
       case 'params': if (keys.params.size > 0) out.push({ type: 'params', keys: [...keys.params] }); return
       case 'keyframes': if (keys.keyframes.size > 0) out.push({ type: 'keyframes', keys: [...keys.keyframes] }); return
       case 'effects': out.push(...effectDetails(la.effects, lb.effects)); return

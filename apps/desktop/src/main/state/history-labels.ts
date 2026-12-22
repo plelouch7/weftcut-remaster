@@ -64,6 +64,7 @@ export const HISTORY_SUMMARY = {
   layerKeyframeParamsMulti: { key: 'history.layer.keyframe_params_multi', text: 'Keyframed params across clips' },
   layerScaleLink: { key: 'history.layer.scale_link', text: 'Linked scale' },
   layerScaleUnlink: { key: 'history.layer.scale_unlink', text: 'Unlinked scale' },
+  layerReverse: { key: 'history.layer.reverse', text: 'Reversed clip' },
   layerSeparateAudio: { key: 'history.layer.separate_audio', text: 'Separated audio' },
   layerAddAvPair: { key: 'history.layer.add_av_pair', text: 'Added A/V pair' },
 

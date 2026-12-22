@@ -57,6 +57,7 @@ import { canRippleDeleteSelection } from "../timeline/rippleEligibility";
 import { canDescribeSelection } from "./describeCommands";
 import { canOpenSelectedGroup } from "./groupCommands";
 import { canDetectPausesSelection } from "./pauseCommands";
+import { canDuckMusic, duckMusic } from "./duckMusic";
 import { canAutoCaptionSelection } from "./speechCommands";
 import { currentOpenComposition, useProjectStore } from "../state/projectStore";
 import {
@@ -110,15 +111,18 @@ export function openProjectAllowed(busy: boolean): boolean {
 }
 
 /// The commands App supplies through `menu`: the assignable ones, then every
-/// keyless one but `resetCrop`, which needs nothing from App.
+/// keyless one but these, which need nothing from App.
+const SELF_CONTAINED_KEYLESS_IDS = ["resetCrop", "duckMusic"] as const;
+type SelfContainedKeylessId = (typeof SELF_CONTAINED_KEYLESS_IDS)[number];
 type AppMenuCommandId =
   | (typeof APP_MENU_COMMAND_IDS)[number]
-  | Exclude<KeylessCommandId, "resetCrop">;
+  | Exclude<KeylessCommandId, SelfContainedKeylessId>;
 export type MenuCommandDeps = Record<AppMenuCommandId, Handler>;
-type SelfContainedCommandId = (typeof SELF_CONTAINED_COMMAND_IDS)[number] | "resetCrop";
+type SelfContainedCommandId = (typeof SELF_CONTAINED_COMMAND_IDS)[number] | SelfContainedKeylessId;
 
 const APP_KEYLESS_COMMAND_IDS = (Object.keys(KEYLESS_COMMAND_LABELS) as KeylessCommandId[])
-  .filter((id): id is Exclude<KeylessCommandId, "resetCrop"> => id !== "resetCrop");
+  .filter((id): id is Exclude<KeylessCommandId, SelfContainedKeylessId> =>
+    !(SELF_CONTAINED_KEYLESS_IDS as readonly string[]).includes(id));
 
 /// A command's fixed identity: its label, and the action whose key runs it when
 /// it has one.
@@ -457,6 +461,7 @@ export function buildAppCommands(
     restoreLayerSize: { run: () => scalePrimaryLayer('original'), enabled: () => !flags.busy && !flags.exportLocked && canScaleLayer() },
     editCrop: { run: editCrop, enabled: canEditCrop, checked: () => useCropEditingStore.getState().layerId !== null },
     resetCrop: { run: resetCrop, enabled: canResetCrop },
+    duckMusic: { run: duckMusic, enabled: () => !flags.busy && canDuckMusic() },
     previewZoomIn: {
       run: () => stepPreviewZoom(1),
       enabled: () => projectHasLayers() && canStepPreviewZoom(1),

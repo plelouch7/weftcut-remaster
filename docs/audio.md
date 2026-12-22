@@ -226,16 +226,24 @@ visible.
 ## Clip effects (baked)
 
 An Audio layer's `audio.*` effects (in `Layer.effects`) are rendered once by
-ffmpeg from the media conform into a sibling conform that both mixers read. The
-only kind is `audio.denoise` (`afftdn` with a user-sampled noise profile). The
-command layer refuses an `audio.*` kind on a non-Audio layer and a visual kind
+ffmpeg from the media conform into a sibling conform that both mixers read:
+
+| Kind | Filter | Params |
+|---|---|---|
+| `audio.denoise` | `afftdn`, user-sampled noise profile | `strength`, `margin`, sample region |
+| `audio.eq` | `lowshelf` 120 Hz, `equalizer` Q 1, `highshelf` 8 kHz | `low`, `mid`, `mid_freq`, `high` |
+| `audio.compressor` | `acompressor` | `threshold`, `ratio`, `attack`, `release`, `makeup` |
+| `audio.normalize` | `loudnorm` (EBU R128), one pass | `target` LUFS, `peak` dBTP |
+
+The command layer refuses an `audio.*` kind on a non-Audio layer and a visual kind
 on an Audio layer (`EffectKindNotApplicable`), and refuses keyframes on audio
 params (`AudioEffectParamStatic`).
 
 The **effective chain** is the enabled, catalogued, complete audio effects in
 stored order; an incomplete one is dropped like a disabled one and its card says
 what is missing. A denoise is complete when both region bounds are set, the span
-is ≥ 250 ms, and it lies inside the media's duration. Region bounds are source
+is ≥ 250 ms, and it lies inside the media's duration; the other kinds always
+are. Region bounds are source
 time, so move, trim, slip and split never invalidate a bake.
 
 ### Pipeline
@@ -263,7 +271,7 @@ nothing about effects.
 
 ### Signature and paths
 
-`shared/audioEffects/` holds the catalog (`catalog.ts`, `denoise.ts`), graph
+`shared/audioEffects/` holds the catalog (`catalog.ts`, one module per kind), graph
 composer (`graph.ts`), conform-format twins (`conform.ts`), canonical string
 (`signature.ts`) and status vocabulary (`status.ts`). Only main hashes
 (`main/audioFx/signature.ts`).
@@ -284,7 +292,14 @@ streaming, so without the pre-roll audio before the region is processed
 untrained (measured 3.7 dB reduction vs 9.3 dB). Both trims count samples, not
 seconds (second-valued bounds can differ by one sample and fail the frame-count
 check). `nf = clamp(round(region_rms_dbfs + margin), -80, -20)`, because
-`sample_noise` sets the profile's shape, never its level.
+`sample_noise` sets the profile's shape, never its level. The RMS is read off the
+raw conform, so Denoise belongs first: an EQ, compressor or normalize before it
+moves the real floor away from the derived one.
+
+**Normalize** covers the whole source, not the trimmed clip, and being one pass it
+rides the gain over time on sources longer than 3 s: the result lands near the
+target, not exactly on it. It sits before clip gain and role gain, which still
+move the level.
 
 ### Seams
 
@@ -447,7 +462,7 @@ Muxing and the no-audio short-circuit are in [export.md](export.md).
 
 `gain_db`, `pan`, `fade_in_us` and `fade_out_us` are live in both paths and
 the tool descriptions say so. The master meter is the `composition://meter`
-resource. Clip effects use the four effect tools with `audio.denoise`; both
+resource. Clip effects use the four effect tools with the `audio.*` kinds; both
 audio refusals name the rule in the message because the client drops
 structured error data. Bake status is not on MCP: an agent that needs processed
 audio exports, and the export gate waits. See [mcp.md](mcp.md).

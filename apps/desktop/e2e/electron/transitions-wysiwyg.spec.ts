@@ -33,6 +33,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { PNG } from 'pngjs'
 import { defaultCompositionSettings } from '../../src/main/state/model'
+import type { TransitionDirection, TransitionKindName } from '../../src/shared/transitionKinds'
 import { launchApp, newProject, invokeCmd, driveExport, tmpDir, rootSummary } from './helpers/driver'
 
 // ── Composition + timeline shape ─────────────────────────────────────────────
@@ -63,35 +64,40 @@ const TIMES = {
 type TimeName = keyof typeof TIMES
 const frameIndexAt = (us: number) => Math.round((us * CANVAS.fpsNum) / (1_000_000 * CANVAS.fpsDen))
 
-// Probe columns (composition px, y = 180): two per half, the near pair 40 px
-// off the boundary column at x = 320 to pin "boundary at center".
+// Probe columns (composition px, y = 180): one by the left edge, then two per
+// half, the near pair 40 px off the boundary column at x = 320 to pin
+// "boundary at center".
 const PROBE_Y = 180
-const PROBE_X = { left: 160, nearLeft: 280, nearRight: 360, right: 480 } as const
+const PROBE_X = { edge: 40, left: 160, nearLeft: 280, nearRight: 360, right: 480 } as const
 type PointName = keyof typeof PROBE_X
 
 interface Rgb { r: number; g: number; b: number }
 type FrameSamples = Record<PointName, Rgb>
 type FrameExpectation = Record<PointName, Rgb>
 
-const uniform = (c: Rgb): FrameExpectation => ({ left: c, nearLeft: c, nearRight: c, right: c })
+const uniform = (c: Rgb): FrameExpectation => ({ edge: c, left: c, nearLeft: c, nearRight: c, right: c })
 /// left half `l`, right half `r` — the p=0.5 boundary-at-center geometry.
-const halves = (l: Rgb, r: Rgb): FrameExpectation => ({ left: l, nearLeft: l, nearRight: r, right: r })
+const halves = (l: Rgb, r: Rgb): FrameExpectation => ({ edge: l, left: l, nearLeft: l, nearRight: r, right: r })
 
 interface Variant {
   name: string
-  kind: 'Crossfade' | 'Wipe' | 'Slide'
-  direction?: 'left' | 'right' | 'up' | 'down'
+  kind: TransitionKindName
+  direction?: TransitionDirection
+  /// The outgoing RED layer's width, as `incomingWidth` is BLUE's.
+  outgoingWidth?: number
   /// The incoming BLUE layer's width when it is not the full canvas. A Color
   /// layer is drawn from the composition origin (`ColorSprite`), so a narrower
   /// one leaves the frame's right side to the background.
   incomingWidth?: number
   mid: FrameExpectation
+  /// The before-window frame when it is not all RED.
+  before?: FrameExpectation
   /// The after-window frame when it is not all BLUE.
   after?: FrameExpectation
 }
 
 // before/after are kind-independent (outside the window): all-RED / all-BLUE,
-// unless a variant's narrower incoming layer names its own after frame.
+// unless a variant's narrower layer names its own frame.
 const EXPECT_BEFORE = uniform(RED)
 const EXPECT_AFTER = uniform(BLUE)
 
@@ -257,6 +263,11 @@ function toolText(res: unknown): string {
 }
 
 // ── The gate ─────────────────────────────────────────────────────────────────
+/// RED over the columns left of `width`, the background right of it.
+const redUpTo = (width: number): FrameExpectation =>
+  Object.fromEntries(Object.entries(PROBE_X).map(([pt, x]) => [pt, x < width ? RED : BACKGROUND])) as FrameExpectation
+const over = (a: Rgb, b: Rgb, w: number): Rgb => ({ r: a.r + (b.r - a.r) * w, g: a.g + (b.g - a.g) * w, b: a.b + (b.b - a.b) * w })
+
 const VARIANTS: Variant[] = [
   { name: 'crossfade', kind: 'Crossfade', mid: uniform(MIX) },
   // Wipe left: boundary sweeps right-to-left ⇒ incoming revealed from the
@@ -276,6 +287,26 @@ const VARIANTS: Variant[] = [
     mid: halves(RED, BLUE),
     after: halves(BLUE, BACKGROUND),
   },
+  // Push left: the pair Slide has, with RED over the left half only. Slide
+  // leaves RED where it is; Push has carried it out of the frame by p = 0.5.
+  {
+    name: 'push-left', kind: 'Push', direction: 'left', outgoingWidth: 320, incomingWidth: 320,
+    before: redUpTo(320), mid: halves(BACKGROUND, BLUE), after: halves(BLUE, BACKGROUND),
+  },
+  { name: 'dip-to-black', kind: 'DipToBlack', mid: uniform({ r: 0, g: 0, b: 0 }) },
+  { name: 'dip-to-white', kind: 'DipToWhite', mid: uniform({ r: 255, g: 255, b: 255 }) },
+  // Blur: RED's edge lies on a probe, which half of the disc's taps then miss.
+  // An unblurred dissolve has all of RED there or none of it.
+  {
+    name: 'blur', kind: 'Blur', outgoingWidth: 280,
+    before: redUpTo(280),
+    mid: { edge: MIX, left: MIX, nearLeft: over(over(BACKGROUND, RED, 0.5), BLUE, 0.5), nearRight: over(BACKGROUND, BLUE, 0.5), right: over(BACKGROUND, BLUE, 0.5) },
+  },
+  // Zoom: at p = 0.5 RED is twice its size about the centre, so its edge has
+  // gone from x = 200 to x = 80, and little of BLUE has dissolved in.
+  { name: 'zoom', kind: 'Zoom', outgoingWidth: 200, before: redUpTo(200), mid: redUpTo(80) },
+  // Circle: at p = 0.5 the radius is a quarter of the frame's diagonal, 184 px.
+  { name: 'circle', kind: 'Circle', mid: { ...uniform(BLUE), edge: RED } },
 ]
 
 for (const variant of VARIANTS) {
@@ -295,12 +326,24 @@ for (const variant of VARIANTS) {
 
       // ── Author: RED [0,2s] + BLUE [2s,4s] on ONE track, then the transition
       // through the real MCP tool (the agent command surface).
+      if (variant.outgoingWidth !== undefined) {
+        // An opaque floor under a pair that leaves part of the frame empty:
+        // `sampleComposite` reads the stage without the canvas's black clear,
+        // and on WebGPU a translucent pixel comes back unpremultiplied.
+        await invokeCmd(page, 'add_color_layer', {
+          trackId: await invokeCmd<string>(page, 'add_track', {}),
+          color: { ...BACKGROUND, a: 255 },
+          tStartUs: 0,
+          durationUs: WINDOW_START_US + CUT_US,
+        })
+      }
       const trackId = await invokeCmd<string>(page, 'add_track', {})
       const redId = await invokeCmd<string>(page, 'add_color_layer', {
         trackId,
         color: { ...RED, a: 255 },
         tStartUs: 0,
         durationUs: CUT_US,
+        ...(variant.outgoingWidth !== undefined ? { width: variant.outgoingWidth } : {}),
       })
       const blueId = await invokeCmd<string>(page, 'add_color_layer', {
         trackId,
@@ -347,7 +390,7 @@ for (const variant of VARIANTS) {
       })
 
       const want: Record<TimeName, FrameExpectation> = {
-        before: EXPECT_BEFORE,
+        before: variant.before ?? EXPECT_BEFORE,
         mid: variant.mid,
         after: variant.after ?? EXPECT_AFTER,
       }

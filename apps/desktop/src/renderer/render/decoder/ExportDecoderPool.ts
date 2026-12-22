@@ -18,6 +18,7 @@ import { DecodeClock } from "./decodeClock";
 import { handleDecodeError } from "./decoderFallback";
 import { openMediaInput, type OpenedMedia } from "./mediaInput";
 import { acquireRenderResources } from '../resourceClient';
+import type { DecodePlacement } from "../activeVideoLayers";
 import type { NativeNv12Frame } from "./nv12Frame";
 import { copyToTenBit, isTenBitDecoderFormat, type TenBitFrame } from "./tenBitFrame";
 import { REORDER_MARGIN } from "../../../shared/tuning";
@@ -1009,13 +1010,10 @@ export class ExportSourceHandle implements ExportDecodeSession {
 /// WebCodecs pool once the gap exceeds it), and their concurrent
 /// `decodeRange` calls would corrupt the shared cursor + evict each other's
 /// frames (the same-source overlap export wedge) — so each phase gets its
-/// own pipeline.
-export function exportHandleKey(
-  mediaId: string,
-  srcInUs: number,
-  tStartUs: number,
-  rate = 1,
-): string {
+/// own pipeline. A variable-speed clip marches with nobody, so it is keyed by
+/// its own placement.
+export function exportHandleKey({ layerId, mediaId, srcInUs, tStartUs, rate = 1, sourceAt }: DecodePlacement): string {
+  if (sourceAt) return `${mediaId}#${layerId}`;
   return rate === 1 ? `${mediaId}#${srcInUs - tStartUs}` : `${mediaId}#${srcInUs - tStartUs * rate}@${rate}`;
 }
 

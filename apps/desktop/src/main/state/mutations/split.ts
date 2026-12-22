@@ -1,4 +1,4 @@
-import { contentAt, sourceIn, sourceOut, writeSourceWindow } from '../../../renderer/layerTiming'
+import { contentAt, shiftLayerMap, sourceIn, sourceOut, writeSourceWindow } from '../../../renderer/layerTiming'
 import { exactTime } from '../../../renderer/timeMapping'
 // apps/desktop/src/main/state/mutations/split.ts
 import type { LayerParams, Project, Uuid } from '../model'
@@ -69,8 +69,10 @@ function splitSingleLayer(p: Project, idGen: IdGen, id: Uuid, atTUsRaw: number, 
   right.t_end_us = original.t_end_us
   // Split does not re-derive the Motif content cap (no MotifCatalog reaches here;
   // `resolveMotifMaxDurUs` owns it), so a Motif's src_in_us is not rebased.
-  if (hasSourceWindow(right.params) || right.params.kind === 'Motif' || right.params.kind === 'ImageOverlay')
+  if (hasSourceWindow(right.params) || right.params.kind === 'Motif' || right.params.kind === 'ImageOverlay') {
     writeSourceWindow(right.params, contentAt(original.params, exactTime(splitOffset)), sourceOut(original));
+    shiftLayerMap(right.params, splitOffset)
+  }
   // Keyframes are content: each half keeps the whole track, the right on its
   // own clock, so a cut changes no curve. Keys past a half's ends still shape
   // the segments that cross them (docs/features.md#split-at-the-playhead).

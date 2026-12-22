@@ -1,4 +1,4 @@
-import { contentAtUs, layerRateNumber } from '../layerTiming';
+import { contentAtUs, isVariableSpeed, layerRateNumber } from '../layerTiming';
 import { approximateTime } from '../timeMapping';
 // The single source of truth for "which VideoClip layers does export decode?"
 // Both the export Worker's decode loop (exportWorker.ts `activeVideoClips`)
@@ -13,8 +13,10 @@ import { approximateTime } from '../timeMapping';
 // window implies — which is what lets the Worker and the export-mode
 // Compositor derive the same `exportHandleKey` for it.
 
-import type { ProjectSummary } from "../ipc";
-import { forEachLayerInTime, instanceKey } from "./compositionWalk";
+import type { LayerSummary, ProjectSummary } from "../ipc";
+import { forEachLayerInTime, instanceKey, type PlacedLayer } from "./compositionWalk";
+
+type VideoClipSummaryParams = Extract<LayerSummary["params"], { kind: "VideoClip" }>;
 
 export interface ActiveVideoLayer {
   /// Per-instance identity: the bare layer id at the root, path-prefixed
@@ -29,6 +31,32 @@ export interface ActiveVideoLayer {
   /// whatever the clipping cut off the head.
   srcInUs: number;
   rate?: number;
+  /// Source time at a ROOT time, for a variable-speed clip: `srcInUs` and one
+  /// `rate` cannot say it. Rising, so an interval maps end to end.
+  sourceAt?: (tUs: number) => number;
+}
+
+/// The part of a clip's timing its export decode pipeline is keyed by.
+export type DecodePlacement = Pick<ActiveVideoLayer, "layerId" | "mediaId" | "tStartUs" | "srcInUs" | "rate" | "sourceAt">;
+
+/// Read a placed clip the one way the Worker, the resource plan and the
+/// export-mode Compositor all key by.
+export function decodePlacement(
+  params: VideoClipSummaryParams,
+  layerId: string,
+  placed: Pick<PlacedLayer, "tStartUs" | "headUs" | "clock">,
+): DecodePlacement {
+  const clockRate = placed.clock ? approximateTime(placed.clock.rate) : 1;
+  const at = { layerId, mediaId: params.media_id, tStartUs: placed.tStartUs, srcInUs: contentAtUs(params, placed.headUs) };
+  if (isVariableSpeed(params))
+    return { ...at, sourceAt: (tUs) => contentAtUs(params, placed.headUs + (tUs - placed.tStartUs) * clockRate) };
+  const rate = layerRateNumber(params) * clockRate;
+  return rate === 1 ? at : { ...at, rate };
+}
+
+/// Source time a placed clip shows at ROOT time `tUs`.
+export function decodeSourceAt(l: DecodePlacement, tUs: number): number {
+  return l.sourceAt ? l.sourceAt(tUs) : l.srcInUs + (tUs - l.tStartUs) * (l.rate ?? 1);
 }
 
 /// Every enabled VideoClip layer on an enabled track whose interval overlaps
@@ -48,12 +76,8 @@ export function selectActiveVideoLayers(
     const { layer } = placed;
     if (layer.params.kind !== "VideoClip") return;
     out.push({
-      layerId: instanceKey(placed.path, layer.id),
-      mediaId: layer.params.media_id,
-      tStartUs: placed.tStartUs,
+      ...decodePlacement(layer.params, instanceKey(placed.path, layer.id), placed),
       tEndUs: placed.tEndUs,
-      srcInUs: contentAtUs(layer.params, placed.headUs),
-      ...((layerRateNumber(layer.params) * (placed.clock ? approximateTime(placed.clock.rate) : 1)) === 1 ? {} : { rate: layerRateNumber(layer.params) * (placed.clock ? approximateTime(placed.clock.rate) : 1) }),
     });
   });
   return out;
