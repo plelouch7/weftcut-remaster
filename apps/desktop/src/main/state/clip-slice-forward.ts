@@ -9,11 +9,11 @@ import { missingDerivativeState } from './derivative-jobs'
  *  `detect_pauses` / `transcribe_clip` / `extract_clip_audio` read the layer's
  *  audio; `describe_clip` and `analyze_clip` read its video frames.
  *
- *  `detect_pauses` takes its slice from `resolvePauseComputeArgs` below rather
- *  than from `resolveClipSliceArgs`: it is the one tool whose slice is not the
- *  named layer (spec Decision 1). */
+ *  `PLAYED_PEAKS_TOOLS` take their slice from `resolvePauseComputeArgs` below
+ *  rather than from `resolveClipSliceArgs`: theirs is not necessarily the named
+ *  layer (spec Decision 1). */
 export const CLIP_SLICE_TOOLS: ReadonlySet<string> = new Set([
-  'detect_pauses', 'transcribe_clip', 'describe_clip', 'analyze_clip', 'extract_clip_audio',
+  'detect_pauses', 'detect_beats', 'transcribe_clip', 'describe_clip', 'analyze_clip', 'extract_clip_audio',
 ])
 
 /** The clip tools that read the audio that PLAYS (docs/mcp.md, the audio
@@ -87,7 +87,11 @@ function resolveTargetSlice(
   return resolveLayerSlice(typeof layerId === 'string' ? layerId : '', snapshot)
 }
 
-/** Resolve `detect_pauses`' slice: the SUBJECT Audio layer, its media, and the
+/** The detectors that read the peaks of what plays, through
+ *  `resolvePauseComputeArgs`. */
+export const PLAYED_PEAKS_TOOLS: ReadonlySet<string> = new Set(['detect_pauses', 'detect_beats'])
+
+/** Resolve a `PLAYED_PEAKS_TOOLS` slice: the SUBJECT Audio layer, its media, and the
  *  peaks file the detection must read.
  *
  *  Not `resolveClipSliceArgs`, because the named layer is not necessarily the
@@ -106,6 +110,7 @@ function resolveTargetSlice(
  *  through would surface the host's own unresolved delegation as a wire-shape
  *  complaint about a layer kind the agent was invited to pass. */
 export function resolvePauseComputeArgs(
+  name: string,
   args: Record<string, unknown>,
   snapshot: Pick<Project, 'compositions' | 'media_pool'>,
   peaksPathFor: (subjectLayerId: string) => string | null,
@@ -113,7 +118,7 @@ export function resolvePauseComputeArgs(
   const layerId = (args as { layer_id?: string }).layer_id ?? ''
   const resolved = resolvePauseSubject(layerId, snapshot)
   if (!resolved.ok) {
-    if (resolved.reason === 'plays_no_sound') throw playsNoSoundError('detect_pauses', layerId, snapshot)
+    if (resolved.reason === 'plays_no_sound') throw playsNoSoundError(name, layerId, snapshot)
     return { ...args, layer: null, media: null, peaks_path: null }
   }
   const { subject } = resolved

@@ -59,13 +59,15 @@ export type Route =
  *  `apply_shot_cuts`' reason — an agent already has the read tool and
  *  `add_markers`.
  *
+ *  `mark_beats` is the same again over `detect_beats`.
+ *
  *  `remove_pauses` is the one pause arm reachable from BOTH the Attribute
  *  Panel's Pauses section and MCP: cutting the cores out and closing the gaps
  *  is one recorded edit no sequence of advertised tools reproduces, so it
  *  carries a tool of its own (`mcp/mutationTools.ts` `HYBRID_TOOLS`) and this
  *  channel serves the very same arm. */
 export const HYBRID_CHANNELS: ReadonlySet<string> = new Set([
-  'import_media', 'drop_shot_markers', 'apply_shot_cuts', 'mark_pauses',
+  'import_media', 'drop_shot_markers', 'apply_shot_cuts', 'mark_pauses', 'mark_beats',
   'remove_pauses', 'apply_subtitles', 'synthesize_speech',
 ])
 

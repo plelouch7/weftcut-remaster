@@ -396,6 +396,8 @@ export function buildAppCommands(
     // pauses alone: a clip whose sound nothing plays has no subject to measure
     // (`commands/pauseCommands.ts`).
     detectPausesSelected: canDetectPausesSelection,
+    // Same subject: both read the audio that plays.
+    markBeatsSelected: canDetectPausesSelection,
     // The picture-clip gate, one notch narrower than the audio one above: a
     // description reads FRAMES, so an Audio layer the two rows above accept is
     // the wrong kind here (`describe/describeEligibility.ts`).

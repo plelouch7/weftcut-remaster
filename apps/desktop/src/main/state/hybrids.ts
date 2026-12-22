@@ -15,6 +15,7 @@ import { eachLayer, rootComposition } from './model'
 import { McpArgError, mcpDef, parseReviewedPauses } from './mcp-commands'
 import type { Cue } from './mutations/captions'
 import { scopeComposition } from './mutations/helpers'
+import { sourceInstantAt } from './mutations/markers'
 import { parseDiscardSegments } from './mutations/split'
 import { splitSiblings } from './mcp-results'
 import type { MediaImportDeps } from './mediaImport'
@@ -77,7 +78,13 @@ export interface ComputeNapi {
    *  Optional like the shot entries above: a build without it wired refuses
    *  with an actionable error rather than marking nothing. */
   detectPauses?(args: { layer_id: string; threshold_db?: number; min_pause_us?: number }): Promise<DetectPausesResult>
+  /** Musical beats in one layer's PLAYED audio, routed as `detectPauses` is. */
+  detectBeats?(args: { layer_id: string }): Promise<DetectBeatsResult>
 }
+
+/** `detect_beats`' answer: timeline-absolute, sorted, clipped to the layer.
+ *  `bpm` is null, with no beats, when nothing in the clip keeps a pulse. */
+export interface DetectBeatsResult { bpm: number | null; beats_t_us: number[]; peaks_source: PeaksSource }
 
 /** One pause in the layer's OWN composition clock. Mirrors native `PauseRegion`
  *  serde (`native/src/mcp/tools.rs`); the renderer reads the same shape through
@@ -521,6 +528,40 @@ export async function markPauses(
   return res.value as string[]
 }
 
+/** Violet, apart from shot blue and pause amber on the one lane. */
+export const BEAT_MARKER_COLOR: Rgba = { r: 170, g: 110, b: 240, a: 255 }
+const BEAT_LABEL = 'Beat'
+/** Nearer than this, two beats are one: a third of the shortest beat the
+ *  detector tracks (200 BPM), and wider than its jitter between two trims. */
+const SAME_BEAT_US = 100_000
+
+/** Detect one clip's beats and land a POINT marker on each in ONE commit,
+ *  anchored to the subject for `markPauses`' reason. A beat that already has
+ *  its mark is skipped, so running again after a trim fills in only what the
+ *  clip newly shows; nothing new means no commit. */
+export async function markBeats(layerId: string, deps: HybridDeps): Promise<{ markers: number; bpm: number | null }> {
+  const detect = deps.compute.detectBeats
+  if (!detect) throw new Error('mark beats: beat detection is not available in this build')
+  const { bpm, beats_t_us } = await detect({ layer_id: resolvePauseTarget(layerId, deps, 'mark beats').subject.id })
+  // Resolved again: the clip may have moved while the detection ran.
+  const { subject, composition } = resolvePauseTarget(layerId, deps, 'mark beats')
+  const marked = composition.markers.filter((m) => m.anchor?.layer === subject.id && m.label === BEAT_LABEL)
+  const markers = beats_t_us
+    .filter((t) => t >= subject.t_start_us && t < subject.t_end_us)
+    .filter((t) => !marked.some((m) => Math.abs(m.t_us - t) < SAME_BEAT_US))
+    .map((t) => ({
+      t_us: t,
+      label: BEAT_LABEL,
+      color: BEAT_MARKER_COLOR,
+      anchor: { layer: subject.id, ...sourceInstantAt(subject, t) },
+    }))
+  if (markers.length > 0) {
+    const res = deps.actor.dispatch('add_markers', { markers, composition_id: composition.id })
+    if (!res.ok) throw new Error(JSON.stringify(res.error))
+  }
+  return { markers: markers.length, bpm }
+}
+
 /** What one removal did: the subject's remaining pieces in timeline order, how
  *  many pauses were cut, and how much time went with them (the sum of the
  *  CORES, not of the pauses — the pad stays on the timeline). */
@@ -746,7 +787,7 @@ export async function removePauses(
  *  stringifies whatever comes back into one `ToolResult` text block, so an arm
  *  listed in `mcp/mutationTools.ts` `HYBRID_TOOLS` returns a JSON string
  *  (apply_subtitles, synthesize_speech, auto_split_by_shot, remove_pauses).
- *  `drop_shot_markers`, `apply_shot_cuts` and `mark_pauses` have no MCP tool
+ *  `drop_shot_markers`, `apply_shot_cuts`, `mark_pauses` and `mark_beats` have no MCP tool
  *  at all, so they return the object their IPC caller reads directly —
  *  `apply_shot_cuts` a union discriminated by the `mode` it was asked for, since
  *  what the splitting verbs produce (surviving segments) and what a mark
@@ -870,6 +911,13 @@ export async function runHybrid(tool: string, args: Record<string, unknown>, dep
         ...(typeof args.min_pause_us === 'number' ? { min_pause_us: args.min_pause_us } : {}),
       }, deps)
       return { markers: ids.length, marker_ids: ids }
+    }
+    case 'mark_beats': {
+      // Renderer-only for `mark_pauses`' reason.
+      const layerId = args.layer_id
+      if (typeof layerId !== 'string' || layerId.length === 0)
+        throw new Error('mark_beats: layer_id is required')
+      return markBeats(layerId, deps)
     }
     case 'remove_pauses': {
       // The pause entry's cutting half, and the only pause arm reachable from

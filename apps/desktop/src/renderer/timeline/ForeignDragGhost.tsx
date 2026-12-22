@@ -57,6 +57,7 @@ import {
   type PlacementValidity,
 } from "./placement";
 import { resolveTimelineDragSnap } from "./snapping";
+import { snapMarkers } from "./snapMarkers";
 import { setTimelineSnapGuide } from "./timelineSnapFeedbackStore";
 import { foreignCompositionAtPoint } from "./timelineSurfaces";
 
@@ -323,6 +324,7 @@ function resolveForeignDrop(
     // This Panel's own playhead: the same root moment projected onto this
     // composition's clock (ADR 0053 decision 2), which is where its line is drawn.
     currentTimeUs: playheadClockUs(compositionId),
+    markers: snapMarkers(compositionId),
     fpsNum,
     fpsDen,
     pxPerSec,

@@ -126,6 +126,7 @@ import {
   openSelectedGroup,
   ungroupSelected,
 } from "./commands/groupCommands";
+import { markBeatsSelected } from "./commands/beatCommands";
 import { describeSelected } from "./commands/describeCommands";
 import { ComputeJobNotice } from "./compute/ComputeJobNotice";
 import { useSettingsRequest } from "./settings/settingsRequest";
@@ -1010,6 +1011,7 @@ export function App({ onCloseProject, onWorkspaceReady, onProjectReplaced }: App
           workspaceController?.openPanel("attribute");
           openPausesForSelection();
         },
+        markBeatsSelected: () => void markBeatsSelected(),
         // Describe RUNS rather than raising a dialog — its parameters are Settings
         // now (`commands/describeCommands.ts`). So this is not a bare slot: App
         // lends the Settings remedy. The timeline job band owns progress/Cancel.

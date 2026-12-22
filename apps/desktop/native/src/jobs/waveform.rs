@@ -60,6 +60,19 @@ pub struct PeaksHeader {
     pub levels: Vec<PeakLevel>,
 }
 
+impl PeaksHeader {
+    /// The level nearest 100 peaks/sec while remaining at or above it, with its
+    /// index. Its rational timebase is exact: map through `frames_per_peak`,
+    /// never through a nominal integer rate.
+    pub fn level_near_100hz(&self) -> (usize, PeakLevel) {
+        self.levels
+            .iter()
+            .enumerate()
+            .rfind(|(_, l)| l.peaks_per_second(self.sample_rate) >= 100.0)
+            .map_or((0, self.levels[0]), |(i, l)| (i, *l))
+    }
+}
+
 #[inline]
 pub fn quantize(sample: f32) -> i16 {
     (sample.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16
@@ -845,17 +858,7 @@ pub fn read_peaks_file(path: &std::path::Path) -> Result<PeaksFile> {
     if header.channels == 0 {
         anyhow::bail!("peaks file has no channels");
     }
-    // Pick the level nearest 100 peaks/sec while remaining at or above it.
-    // Crucially, return that level's exact rational timebase rather than
-    // resampling it to a nominal integer rate.
-    const TARGET_PEAKS_PER_SECOND: f64 = 100.0;
-    let (level_idx, level) = header
-        .levels
-        .iter()
-        .enumerate()
-        .rfind(|(_, l)| l.peaks_per_second(header.sample_rate) >= TARGET_PEAKS_PER_SECOND)
-        .map(|(i, l)| (i, *l))
-        .unwrap_or((0, header.levels[0]));
+    let (level_idx, level) = header.level_near_100hz();
 
     let mut peaks = vec![0.0f32; level.peak_count as usize];
     for ch in 0..header.channels as usize {

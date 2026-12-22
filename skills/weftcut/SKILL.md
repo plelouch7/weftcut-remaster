@@ -124,8 +124,8 @@ Which tool for a job — the descriptions carry the rest:
 - Rough cut: `analyze_clip` or `auto_split_by_shot`, then trim and
   `delete_layers` with `ripple: true` where the gap should close.
 - Placing clips, titles, music, stills: one `add_layers` call for the batch.
-- Music alignment: `analyze_audio` onsets, then slip the clip. Onsets are not
-  beats: audition.
+- Cut to music: `detect_beats` on the music clip, then cut or place at its
+  `beats_t_us`. To align one hit: `analyze_audio` onsets, then slip the clip.
 - A title, a lower third, a credit: a text layer with its `graphic_role`.
 
 ## Where the user is looking

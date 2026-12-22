@@ -32,7 +32,7 @@ import { agentMotifRow, shapeMotifMcpResult } from './motifResult.js'
 import { composeMotifSheet } from './motifSheet.js'
 import { untrustedRefusal } from '../motif/motifTools.js'
 import { runHybrid } from '../state/hybrids.js'
-import { CLIP_SLICE_TOOLS, HEARD_SLICE_TOOLS, resolveClipSliceArgs, resolveHeardSliceArgs, resolvePauseComputeArgs, TWO_SLICE_TOOLS, resolveTwoSliceArgs } from '../state/clip-slice-forward.js'
+import { CLIP_SLICE_TOOLS, HEARD_SLICE_TOOLS, PLAYED_PEAKS_TOOLS, resolveClipSliceArgs, resolveHeardSliceArgs, resolvePauseComputeArgs, TWO_SLICE_TOOLS, resolveTwoSliceArgs } from '../state/clip-slice-forward.js'
 import { resolvePauseSubject } from '../state/pauseSubject.js'
 import { sourceSignature } from '../state/mutations/textCorrection.js'
 import { serveProjectResource, buildResourceInjection, RESOURCE_NOT_FOUND } from '../state/resource-views.js'
@@ -201,11 +201,11 @@ export async function callClipComputeTool(
   peaksPathFor: PeaksPathProvider = NO_PEAKS_PATH,
   caller?: ComputeCaller,
 ): Promise<ServerResult> {
-  // `detect_pauses` takes its own resolver: the slice is the SUBJECT Audio
+  // The played-peaks detectors take their own resolver: the slice is the SUBJECT Audio
   // layer, not the layer the caller named, and the peaks file rides with it
   // (spec Decisions 1 and 11).
-  const merged = name === 'detect_pauses'
-    ? resolvePauseComputeArgs(args, tsHost.actor.snapshot(), peaksPathFor)
+  const merged = PLAYED_PEAKS_TOOLS.has(name)
+    ? resolvePauseComputeArgs(name, args, tsHost.actor.snapshot(), peaksPathFor)
     : HEARD_SLICE_TOOLS.has(name) ? resolveHeardSliceArgs(name, args, tsHost.actor.snapshot())
     : resolveClipSliceArgs(args, tsHost.actor.snapshot())
   // ADR 0064: inject the explicitly selected model backend. None stays unset;

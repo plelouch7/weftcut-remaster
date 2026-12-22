@@ -77,7 +77,7 @@ export const HISTORY_SUMMARY = {
   trackAddCaption: { key: 'history.track.add_caption', text: 'Added captions' },
 
   markerAdd: { key: 'history.marker.add', text: 'Added marker' },
-  markerAddShots: { key: 'history.marker.add_shots', text: 'Added shot markers' },
+  markerAddShots: { key: 'history.marker.add_shots', text: 'Added markers' },
   markerUpdate: { key: 'history.marker.update', text: 'Updated marker' },
   markerRemove: { key: 'history.marker.remove', text: 'Removed marker' },
   markerAttach: { key: 'history.marker.attach', text: 'Anchored marker to clip' },

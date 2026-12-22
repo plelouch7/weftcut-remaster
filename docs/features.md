@@ -1025,7 +1025,8 @@ The magnet (`toggleTailSnap`) turns clip snapping on or off with one click; the
 radius is a Settings field in screen px (`tail_snap_enabled`,
 `tail_snap_strength_px`). Clip moves and trims, media drops, cross-Panel drags,
 marker drags and blade cuts snap to the frame-rounded edges of other visible
-clips and to the playhead; the dragged clips, and their link members unless the
+clips and to the playhead, and all but marker drags to the visible markers (both
+ends of a region); a moved clip skips the marks it carries; the dragged clips, and their link members unless the
 link override is on, are never targets. While a drag is snapped, one dashed line
 from the ruler's bottom edge down marks the boundary it snapped to, and every
 way out of the gesture clears it. The Blade draws no separate line: its own mark
@@ -1377,6 +1378,25 @@ Code: `renderer/properties/PausesSection.tsx`, `renderer/audition/`,
 command and renderer subject rule in `renderer/commands/pauseCommands.ts`, the
 main twin in `main/state/pauseSubject.ts`; hybrids in `main/state/hybrids.ts`;
 presets in `shared/pause-presets.ts`.
+
+## Beats
+
+**Mark beats of selected clip** (clip menu, Edit menu, palette; unbound) puts a
+violet *Beat* point marker on each musical beat of the clip's played audio, by
+the [Pauses](#pauses) subject rule, anchored to it, in one commit. Cuts, trims
+and clip moves [snap](#timeline-snapping) to the marks. It runs on the click,
+with no parameters, shows the marker lane if hidden, and logs the count and the
+tempo. Running again adds only beats not yet marked.
+
+The detector (Ellis dynamic programming over the waveform cache's level rises)
+assumes one steady tempo per clip, 60–200 BPM: split the clip where the tempo
+changes. It can settle on half or double the felt tempo, marks no downbeat, and
+finds nothing in under 3 s of audio or in sound without a pulse. It hears level,
+not pitch, so a rhythm hidden under a loud sustained sound is missed.
+
+Code: `native/src/mcp/beats.rs` (`detect_beats`, also an MCP tool); the
+renderer-only `mark_beats` hybrid; `renderer/commands/beatCommands.ts`;
+`renderer/timeline/snapMarkers.ts`.
 
 ## Global search palette
 

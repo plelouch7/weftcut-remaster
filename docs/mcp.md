@@ -701,6 +701,8 @@ One line per tool with a near neighbour: why both exist (convention 6).
 - `remove_pauses` vs `delete_layers { ripple: true }`: finds, splits and closes
   pauses inside one clip vs deletes whole layers.
 - `detect_pauses` vs `remove_pauses`: the same detection, read-only vs cut.
+- `detect_beats` vs `analyze_audio`: the steady beat of what plays, timeline µs,
+  vs every onset of the source, source µs.
 - `detect_pauses` vs `analyze_audio`: pauses in what plays (effect bake, link
   member) vs onsets and energy of a media item's source audio.
 - `rename_layer` / `set_layer_flags` vs `update_layer_params`: a layer's
@@ -793,6 +795,9 @@ One line per tool with a near neighbour: why both exist (convention 6).
   silence). `min_pause_us` defaults to 500000. The 80 ms bridge (a louder run
   that does not end a pause) is a constant, as in the UI, so a reviewed
   detection is the set a cut repeats.
+- `detect_beats { layer_id }` — `{ bpm, beats_t_us, peaks_source }` from the
+  peaks `detect_pauses` would read. One tempo per clip, an estimate; `bpm` null
+  and no beats without a steady pulse ([features.md](features.md#beats)).
 - `remove_pauses` — the same detection, or `pauses` (reviewed
   `detect_pauses` ranges, cut exactly as given), then cut each pause's core
   (keeping `pad_us`, default 100 ms, at each end) and close the gaps, as one
@@ -1709,7 +1714,7 @@ Human entries use the same code: main serves `transcribe_clip`,
 `detect_pauses` and `describe_clip` to the renderer through
 `callClipComputeTool` (`main/mcp/server.ts`), and `apply_subtitles` /
 `synthesize_speech` are hybrid channels shared with MCP. `drop_shot_markers`,
-`apply_shot_cuts` and `mark_pauses` are renderer-only hybrids because agents
+`apply_shot_cuts`, `mark_pauses` and `mark_beats` are renderer-only hybrids because agents
 compose them from existing tools; `remove_pauses` has a tool because its
 splits, deletes and gap closing must be one recorded edit.
 

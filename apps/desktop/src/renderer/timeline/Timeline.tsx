@@ -146,6 +146,7 @@ import { LayerDragTrimMonitor } from "./LayerDragTrimMonitor";
 import { useIsLayerDragging } from "./layerDragStore";
 import { layerIsReadOnly } from "../state/layerEditability";
 import { resolveTimelineTimeSnap } from "./snapping";
+import { snapMarkers } from "./snapMarkers";
 import { TimelineSnapGuide } from "./TimelineSnapGuide";
 import { TimeMarkOverlay } from "./TimeMarkOverlay";
 import { TimelineBladeMark } from "./TimelineBladeMark";
@@ -1487,6 +1488,7 @@ export const Timeline = memo(function Timeline({
         // subscription needed. Projected, because it is offered alongside layer
         // boundaries on this Panel's own axis.
         currentTimeUs: playheadClockUs(compositionId),
+        markers: snapMarkers(compositionId),
         fpsNum,
         fpsDen,
         pxPerSec,

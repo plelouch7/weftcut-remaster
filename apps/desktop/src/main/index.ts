@@ -1175,6 +1175,14 @@ void app.whenReady().then(async () => {
       )
       return toolResultPayload(result) as import('./state/hybrids.js').DetectPausesResult
     },
+    detectBeats: async (args: { layer_id: string }) => {
+      if (!tsHost) throw new Error('detect_beats: the project actor is not started yet')
+      const { callClipComputeTool } = await import('./mcp/server.js')
+      const result = await callClipComputeTool(
+        backend!, tsHost, 'detect_beats', { ...args }, undefined, undefined, peaksPathFor,
+      )
+      return toolResultPayload(result) as import('./state/hybrids.js').DetectBeatsResult
+    },
   }
 
   // Per-workspace view state — resolves the workspace dir per call; no-op pre-workspace.

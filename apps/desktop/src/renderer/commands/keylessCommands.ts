@@ -9,6 +9,7 @@ export const KEYLESS_COMMAND_LABELS = {
   moveToComposition: "actions.move_to_composition",
   autoCaptionSelected: "actions.auto_caption_selected",
   detectPausesSelected: "actions.detect_pauses_selected",
+  markBeatsSelected: "actions.mark_beats_selected",
   describeSelected: "actions.describe_selected",
   reviewShots: "actions.review_shots",
   openMotifPicker: "actions.motifs",

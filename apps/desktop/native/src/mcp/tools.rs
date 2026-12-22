@@ -274,18 +274,42 @@ fn db_from_amp(amp: f32) -> Option<f32> {
     (amp > 0.0).then(|| (20.0 * amp.log10() * 10.0).round() / 10.0)
 }
 
+/// The Audio layer a detector reads: the peaks file that describes what plays,
+/// and the source window with its mapping to the timeline.
 #[cfg(feature = "jobs")]
-pub(super) async fn detect_pauses(
+pub(super) struct HeardPeaks<'a> {
+    pub layer: &'a crate::state::Layer,
+    pub src_in_us: i64,
+    pub src_out_us: i64,
+    pub timing: &'a crate::state::timing::TimingFields,
+    pub path: std::path::PathBuf,
+    pub source: PeaksSource,
+}
+
+#[cfg(feature = "jobs")]
+impl HeardPeaks<'_> {
+    /// The timeline instant that plays source instant `src_us`, unclipped.
+    pub fn timeline_us(&self, src_us: i64) -> i64 {
+        let origin = self.timing.content_time(self.src_in_us, 0.0);
+        self.layer.t_start_us + ((src_us as f64 - origin) / self.timing.rate()).round() as i64
+    }
+}
+
+/// Resolve the slice the TS host injected for `detect_pauses` / `detect_beats`.
+#[cfg(feature = "jobs")]
+pub(super) fn heard_peaks<'a>(
     b: &Backend,
-    args: DetectPausesArgs,
-) -> Result<ToolResult, McpToolError> {
-    let layer_id = parse_uuid(&args.layer_id, "layer_id")?;
-    let layer = args
-        .layer
-        .as_ref()
+    layer_id: &str,
+    layer: Option<&'a crate::state::Layer>,
+    media: Option<&crate::state::MediaItem>,
+    peaks_path: Option<&str>,
+    start_waveform_job: bool,
+) -> Result<HeardPeaks<'a>, McpToolError> {
+    let layer_id = parse_uuid(layer_id, "layer_id")?;
+    let layer = layer
         .ok_or_else(|| McpToolError::invalid_params(format!("layer {layer_id} not found"), None))?;
 
-    // A pause is a fact about the audio that PLAYS: only `LayerParams::Audio`
+    // A pause or a beat is a fact about the audio that PLAYS: only `LayerParams::Audio`
     // reaches the mixer, so a VideoClip's embedded track is not what a listener
     // hears, and reading it would cut picture by sound nobody hears. The host
     // resolves a VideoClip to the Audio member of its link before calling, so
@@ -307,13 +331,60 @@ pub(super) async fn detect_pauses(
             ));
         }
     };
-    let media = args.media.as_ref().ok_or_else(|| {
+    let media = media.ok_or_else(|| {
         McpToolError::invalid_params(
             format!("layer {layer_id} references missing media {media_id}"),
             None,
         )
     })?;
 
+    // An fx peaks file that is not cached falls back to the raw one rather than
+    // refusing, mirroring the timeline's tile fetch; export keeps its own
+    // strict gate. The wait-for-the-waveform refusal is therefore raw-only.
+    let (path, source) = match peaks_path {
+        Some(fx) if cached_ok(std::path::Path::new(fx)) => {
+            let fx = std::path::PathBuf::from(fx);
+            crate::cache::touch_if_stale(&fx);
+            (fx, PeaksSource::Fx)
+        }
+        _ => {
+            let raw = b.cache.waveform(&media.file_hash_blake3);
+            crate::cache::touch_if_stale(&raw);
+            if !cached_ok(&raw) {
+                // The same producer the timeline's waveform readers queue on a
+                // miss (`commands::media::recover_derivative_read`), shared
+                // with any run already in flight.
+                if start_waveform_job && !media.file_hash_blake3.starts_with("pending-") {
+                    jobs::enqueue_waveform(
+                        b.events.clone(),
+                        b.log_slot.clone(),
+                        b.cache.snapshot(),
+                        media.clone(),
+                    );
+                }
+                let (message, data) =
+                    super::wire::derivative_not_ready(&media_id.to_string(), "waveform", "");
+                return Err(McpToolError::invalid_request(message, Some(data)));
+            }
+            (raw, PeaksSource::Raw)
+        }
+    };
+
+    Ok(HeardPeaks {
+        layer,
+        src_in_us,
+        src_out_us,
+        timing,
+        path,
+        source,
+    })
+}
+
+#[cfg(feature = "jobs")]
+pub(super) async fn detect_pauses(
+    b: &Backend,
+    args: DetectPausesArgs,
+) -> Result<ToolResult, McpToolError> {
     let threshold_db = args.threshold_db.unwrap_or(DEFAULT_PAUSE_THRESHOLD_DB);
     let min_pause_us = args.min_pause_us.unwrap_or(500_000);
     if !threshold_db.is_finite() || threshold_db > 0.0 {
@@ -332,39 +403,17 @@ pub(super) async fn detect_pauses(
         ));
     }
 
-    // An fx peaks file that is not cached falls back to the raw one rather than
-    // refusing, mirroring the timeline's tile fetch; export keeps its own
-    // strict gate. The wait-for-the-waveform refusal is therefore raw-only.
-    let (peaks_path, peaks_source) = match args.peaks_path.as_deref() {
-        Some(fx) if cached_ok(std::path::Path::new(fx)) => {
-            let fx = std::path::PathBuf::from(fx);
-            crate::cache::touch_if_stale(&fx);
-            (fx, PeaksSource::Fx)
-        }
-        _ => {
-            let raw = b.cache.waveform(&media.file_hash_blake3);
-            crate::cache::touch_if_stale(&raw);
-            if !cached_ok(&raw) {
-                // The same producer the timeline's waveform readers queue on a
-                // miss (`commands::media::recover_derivative_read`), shared
-                // with any run already in flight.
-                if args.start_waveform_job && !media.file_hash_blake3.starts_with("pending-") {
-                    jobs::enqueue_waveform(
-                        b.events.clone(),
-                        b.log_slot.clone(),
-                        b.cache.snapshot(),
-                        media.clone(),
-                    );
-                }
-                let (message, data) =
-                    super::wire::derivative_not_ready(&media_id.to_string(), "waveform", "");
-                return Err(McpToolError::invalid_request(message, Some(data)));
-            }
-            (raw, PeaksSource::Raw)
-        }
-    };
+    let heard = heard_peaks(
+        b,
+        &args.layer_id,
+        args.layer.as_ref(),
+        args.media.as_ref(),
+        args.peaks_path.as_deref(),
+        args.start_waveform_job,
+    )?;
+    let (layer, src_in_us, src_out_us) = (heard.layer, heard.src_in_us, heard.src_out_us);
 
-    let peaks_file = jobs::read_peaks_file(&peaks_path)
+    let peaks_file = jobs::read_peaks_file(&heard.path)
         .map_err(|e| McpToolError::internal_error(format!("read peaks: {e:#}"), None))?;
 
     // Map source-relative pauses to timeline-absolute coords:
@@ -373,8 +422,12 @@ pub(super) async fn detect_pauses(
     let mut pauses = detect_pauses_in_peaks(
         &peaks_file.peaks,
         threshold_amp,
-        ((min_pause_us as f64) * timing.rate()).round().max(1.0) as i64,
-        ((PAUSE_BRIDGE_US as f64) * timing.rate()).round().max(0.0) as i64,
+        ((min_pause_us as f64) * heard.timing.rate())
+            .round()
+            .max(1.0) as i64,
+        ((PAUSE_BRIDGE_US as f64) * heard.timing.rate())
+            .round()
+            .max(0.0) as i64,
         src_in_us,
         src_out_us,
         layer.t_start_us,
@@ -382,12 +435,7 @@ pub(super) async fn detect_pauses(
         peaks_file.frames_per_peak,
     );
     for pause in &mut pauses {
-        let origin = timing.content_time(src_in_us, 0.0);
-        let map = |t: i64| {
-            layer.t_start_us
-                + (((t - layer.t_start_us + src_in_us) as f64 - origin) / timing.rate()).round()
-                    as i64
-        };
+        let map = |t: i64| heard.timeline_us(t - layer.t_start_us + src_in_us);
         pause.t_start_us = map(pause.t_start_us).max(layer.t_start_us);
         pause.t_end_us = map(pause.t_end_us).min(layer.t_end_us);
     }
@@ -403,7 +451,7 @@ pub(super) async fn detect_pauses(
     ToolResult::json(&DetectPausesResult {
         pauses,
         noise_floor_db,
-        peaks_source,
+        peaks_source: heard.source,
     })
 }
 

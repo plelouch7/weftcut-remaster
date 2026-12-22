@@ -133,14 +133,14 @@ export const GROUP_MENU_COMMAND_IDS = [
 /// only ever refuse. The gate is the two kinds that carry a media reference with
 /// an audio stream, which is exactly what `resolve_clip_audio_source` accepts.
 ///
-/// Two rows, in the order they are reached: transcribe a clip, then measure its
-/// pauses. The first runs on the click — the clip is the selection and the
+/// In the order they are reached: transcribe a clip, measure its pauses, mark
+/// its beats. The first runs on the click — the clip is the selection and the
 /// language is the engine's to detect — and the second opens the Attribute
 /// Panel's Pauses section, because a threshold is a parameter someone has to
 /// choose against a waveform they can see.
 ///
 /// The pause row joins as *detect*, not as *cut pauses*, and the distinction is
-/// the reason the tier still holds two entries rather than three: MEASURING is
+/// the reason pauses hold one entry here rather than three: MEASURING is
 /// the half every pause recipe shares — mark them, tighten them, remove them —
 /// so the row that opens the surface is the measurement, and what becomes of
 /// the pauses is a decision made inside it rather than by which row was
@@ -148,6 +148,7 @@ export const GROUP_MENU_COMMAND_IDS = [
 export const ANALYSIS_MENU_COMMAND_IDS = [
   "autoCaptionSelected",
   "detectPausesSelected",
+  "markBeatsSelected",
 ] as const;
 
 /// The rows only a `VideoClip` gets. Registry-driven like the tiers above and
@@ -664,7 +665,7 @@ export function LayerContextMenu({
                     {...(id === "autoCaptionSelected" && autoCaptionHint
                       ? { hint: autoCaptionHint }
                       : {})}
-                    {...(id === "detectPausesSelected" && detectPausesHint
+                    {...((id === "detectPausesSelected" || id === "markBeatsSelected") && detectPausesHint
                       ? { hint: detectPausesHint }
                       : {})}
                   />

@@ -436,6 +436,12 @@ An amber anchored region marker per pause, written by **Mark pauses** /
 标记停顿; changes no timing. **Remove pauses** (`remove_pauses`) cuts them out.
 _Avoid_: pause region as a marker kind, cut pauses (for the mark)
 
+**Beat**:
+One pulse of the steady tempo in the audio a clip plays, estimated. **Mark
+beats** / 标记节拍 writes a violet anchored point marker on each.
+See [features.md](docs/features.md#beats).
+_Avoid_: onset (any attack, on the beat or not), downbeat, rhythm marker
+
 ## Shots
 
 **Shot**:
@@ -751,7 +757,7 @@ _Avoid_: generated panel, auto form
 **Source audio analysis**:
 Local amplitude measurements of an imported source: waveform, onset candidates,
 energy changes, in source time. Not beats or melody. Distinct from a Pause.
-_Avoid_: beat detection, melody detection
+_Avoid_: beat detection (that is **Beat**), melody detection
 
 **Audio effect**:
 An `Effect` on an Audio layer with an `audio.*` kind, baked once offline into

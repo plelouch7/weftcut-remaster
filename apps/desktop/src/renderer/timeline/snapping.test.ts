@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { timeUsAtFrame } from "../frames";
-import type { LinkSummary, LayerSummary, TrackSummary } from "../ipc";
+import type { LinkSummary, LayerSummary, MarkerSummary, TrackSummary } from "../ipc";
 import {
   resolveTimelineDragSnap,
   resolveTimelineTimeSnap,
@@ -281,5 +281,33 @@ describe("magnetic feedback contract (#156)", () => {
     expect(resolveTimelineTimeSnap({
       ...baseOpts({ enabled: false }), timeUs: 2_966_667,
     })).toEqual({ timeUs: 2_966_667, boundaryUs: null });
+  });
+});
+
+describe("marker targets", () => {
+  const mark = (tUs: number, anchorLayer: string | null): MarkerSummary => ({
+    id: `m-${tUs}`, t_us: tUs, end_t_us: null, label: "Beat", note: "", color_hint: "#aa6ef0",
+    anchor_layer: anchorLayer, anchor_src_us: anchorLayer === null ? null : tUs, hibernating: false,
+  });
+  const opts = {
+    ...baseOpts({ visibleTracks: [track([layer("a", 0, 1_000_000)])], currentTimeUs: 30_000_000 }),
+    enabled: true, strengthPx: 10, pxPerSec: 100,
+  };
+  const drag = (kind: "move" | "trim-end", markers: MarkerSummary[]) => resolveTimelineDragSnap({
+    ...opts, markers, frameDeltaUs: 1_000_000,
+    state: { kind, layerId: "a", originalTStart: 0, originalTEnd: 1_000_000, escapeLink: false },
+  }).boundaryUs;
+
+  it("cuts and trims land on a mark, the clip's own included", () => {
+    const markers = [mark(2_050_000, "a")].map((m) => ({ ...m, t_us: timeUsAtFrame(61, 30, 1) }));
+    const beat = markers[0]!.t_us;
+    expect(resolveTimelineTimeSnap({ ...opts, markers, layerId: "a", timeUs: 2_000_000 }).boundaryUs).toBe(beat);
+    expect(drag("trim-end", markers)).toBe(beat);
+  });
+
+  it("a moved clip snaps to other marks, never to those it carries", () => {
+    const at = timeUsAtFrame(61, 30, 1);
+    expect(drag("move", [mark(at, "music")])).toBe(at);
+    expect(drag("move", [mark(at, "a")])).toBeNull();
   });
 });

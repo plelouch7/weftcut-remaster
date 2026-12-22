@@ -982,6 +982,7 @@ const zhCN: Resources = {
     auto_caption_selected: "转写片段语音",
     // 带省略号：阈值是参数，要先打开属性面板里的"停顿"一节去挑。
     detect_pauses_selected: "检测停顿…",
+    mark_beats_selected: "标记节拍",
     // 用"描述…内容"而不是"描述片段"：模型读的是画面里有什么，这一行的产物是
     // 落在镜头行上的文字，而不是关于片段这个对象的任何说明。
     //
@@ -1421,6 +1422,7 @@ const zhCN: Resources = {
     "analyze_shots_floor": "检测镜头",
     "compare_frames": "比较画面",
     "detect_pauses": "检测停顿",
+    "detect_beats": "检测节拍",
     "import_media": "导入素材",
     "synthesize_speech": "合成语音",
     "list_voices": "列出声音",
@@ -3277,6 +3279,9 @@ const zhCN: Resources = {
     mark_pauses_started: "正在标记“{{clip}}”的停顿",
     // 数量是这行的全部意义：标记落在标尺下半部分，用户当时未必在看那里。
     mark_pauses_done: "已为“{{clip}}”添加 {{markers}} 个停顿标记",
+    mark_beats_started: "正在标记“{{clip}}”的节拍",
+    mark_beats_done: "已为“{{clip}}”添加 {{markers}} 个节拍标记（{{bpm}} BPM）",
+    mark_beats_none: "“{{clip}}”中没有找到稳定的节拍",
     remove_pauses_started: "正在移除“{{clip}}”的停顿",
     // 和标记那行只写数量不同，这里连总时长一起写：移除会让片子变短，取走了多少
     // 才说明下游整体挪了多远。这里的总时长是真正剪掉的那部分，而不是找到的停顿
@@ -3344,7 +3349,7 @@ const zhCN: Resources = {
     },
     marker: {
       add: "添加标记",
-      add_shots: "添加镜头标记",
+      add_shots: "添加标记",
       update: "修改标记",
       remove: "删除标记",
       attach: "标记锚定到片段",

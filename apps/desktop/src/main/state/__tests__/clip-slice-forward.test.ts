@@ -83,7 +83,7 @@ const pauseSnap = {
 describe('resolvePauseComputeArgs', () => {
   it('injects the subject Audio layer, its media and the fx peaks path', () => {
     const peaksPathFor = vi.fn(() => 'C:/cache/fx/abc.peaks')
-    const out = resolvePauseComputeArgs({ layer_id: 'A1', threshold_db: -34 }, pauseSnap, peaksPathFor)
+    const out = resolvePauseComputeArgs('detect_pauses', { layer_id: 'A1', threshold_db: -34 }, pauseSnap, peaksPathFor)
     expect(out.layer).toBe(audio)
     expect(out.media).toBe(media2)
     expect(out.peaks_path).toBe('C:/cache/fx/abc.peaks')
@@ -95,7 +95,7 @@ describe('resolvePauseComputeArgs', () => {
 
   it('resolves a VideoClip to its linked Audio partner, peaks and all', () => {
     const peaksPathFor = vi.fn(() => 'C:/cache/fx/abc.peaks')
-    const out = resolvePauseComputeArgs({ layer_id: 'L1' }, pauseSnap, peaksPathFor)
+    const out = resolvePauseComputeArgs('detect_pauses', { layer_id: 'L1' }, pauseSnap, peaksPathFor)
     expect(out.layer).toBe(audio)
     expect(out.media).toBe(media2)
     expect(peaksPathFor).toHaveBeenCalledWith('A1')
@@ -104,7 +104,7 @@ describe('resolvePauseComputeArgs', () => {
   it('falls back to the raw peaks when no bake is ready, rather than refusing', () => {
     // The same fallback the waveform tile fetch takes; export keeps its own
     // strict gate.
-    const out = resolvePauseComputeArgs({ layer_id: 'A1' }, pauseSnap, () => null)
+    const out = resolvePauseComputeArgs('detect_pauses', { layer_id: 'A1' }, pauseSnap, () => null)
     expect(out.peaks_path).toBeNull()
     expect(out.layer).toBe(audio)
   })
@@ -115,7 +115,7 @@ describe('resolvePauseComputeArgs', () => {
   // `running` and hides the failure the retry was meant to read.
   it('asks for the waveform job only while none is running or has failed', () => {
     resetDerivativeJobs()
-    const ask = () => resolvePauseComputeArgs({ layer_id: 'A1' }, pauseSnap, () => null).start_waveform_job
+    const ask = () => resolvePauseComputeArgs('detect_pauses', { layer_id: 'A1' }, pauseSnap, () => null).start_waveform_job
     expect(ask(), 'no job has run for this media').toBe(true)
     recordDerivativeJob('media:job_started', { media_id: 'm2', kind: 'waveform' })
     expect(ask(), 'one is running').toBe(false)
@@ -132,7 +132,7 @@ describe('resolvePauseComputeArgs', () => {
   })
 
   it('injects a null layer for a missing id and lets Rust own the not-found refusal', () => {
-    expect(resolvePauseComputeArgs({ layer_id: 'gone' }, pauseSnap, () => null))
+    expect(resolvePauseComputeArgs('detect_pauses', { layer_id: 'gone' }, pauseSnap, () => null))
       .toMatchObject({ layer: null, media: null, peaks_path: null })
   })
 
@@ -145,9 +145,9 @@ describe('resolvePauseComputeArgs', () => {
       root_id: 'r',
       media_pool: { m1: media },
     } as never
-    expect(() => resolvePauseComputeArgs({ layer_id: 'L1' }, unlinked, () => null))
+    expect(() => resolvePauseComputeArgs('detect_pauses', { layer_id: 'L1' }, unlinked, () => null))
       .toThrow('detect_pauses: layer L1 plays no sound — it is a VideoClip with no linked Audio layer; select the audio clip')
-    expect(() => resolvePauseComputeArgs({ layer_id: 'L2' }, unlinked, () => null))
+    expect(() => resolvePauseComputeArgs('detect_pauses', { layer_id: 'L2' }, unlinked, () => null))
       .toThrow(/plays no sound — it is a Text/)
   })
 })

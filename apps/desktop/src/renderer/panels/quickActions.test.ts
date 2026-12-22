@@ -36,7 +36,7 @@ function commandIds(): Set<string> {
     allHandlers(),
     {
       openGroup: () => {}, addToGroup: () => {}, moveToComposition: () => {},
-      autoCaptionSelected: () => {}, detectPausesSelected: () => {}, describeSelected: () => {},
+      autoCaptionSelected: () => {}, detectPausesSelected: () => {}, markBeatsSelected: () => {}, describeSelected: () => {},
       reviewShots: () => {},
       addColorLayer: () => {},
       addTextLayer: () => {},

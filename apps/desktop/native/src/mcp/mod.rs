@@ -17,6 +17,8 @@
 
 #[cfg(feature = "jobs")]
 mod audio_analysis;
+#[cfg(feature = "jobs")]
+mod beats;
 mod catalog;
 #[cfg(feature = "speech")]
 mod clip_audio;

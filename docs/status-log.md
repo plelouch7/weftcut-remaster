@@ -71,7 +71,7 @@ or per chunk — the ring is 1000 entries.
   voiceover, Shots analyze/measure/apply, Pauses, describe. Always a `Started` /
   terminal pair under one `op_id`, even under 250 ms, because the rows carry what
   went out and what came back (counts, engine/model). Keys live under `log.*`
-  (`auto_caption_*`, `voiceover_*`, `shots_*`, `mark_pauses_done`,
+  (`auto_caption_*`, `voiceover_*`, `shots_*`, `mark_pauses_done`, `mark_beats_*`,
   `remove_pauses_*`, `describe_*`). Failures use `logMutationFailure` with the
   run's `op_id`. Rows never contain the voiceover script, only its length.
   A cancelled job (ADR 0121) closes with a `*_cancelled` key. A refusal that

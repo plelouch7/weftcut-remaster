@@ -1094,6 +1094,7 @@ const enUS = {
     // (`timeline/LayerContextMenu.tsx` carries the whole reason). Ellipsis
     // because that section comes first.
     detect_pauses_selected: "Detect pauses in selected clip…",
+    mark_beats_selected: "Mark beats of selected clip",
     // "Content" as the head noun: what the model reads is what is IN the
     // footage, and the row's answer lands as prose on the shot rows rather than
     // as anything about the clip as an object. "Clip" still names the unit the
@@ -1615,6 +1616,7 @@ const enUS = {
     "analyze_shots_floor": "Detect shots",
     "compare_frames": "Compare frames",
     "detect_pauses": "Detect pauses",
+    "detect_beats": "Detect beats",
     "import_media": "Import media",
     "synthesize_speech": "Synthesize speech",
     "list_voices": "List voices",
@@ -3608,6 +3610,9 @@ const enUS = {
     // The COUNT is the whole point of the row: the marks land in the ruler's
     // lower half, which the user may not have been looking at.
     mark_pauses_done: "{{markers}} pause markers added to “{{clip}}”",
+    mark_beats_started: "Marking beats in “{{clip}}”",
+    mark_beats_done: "{{markers}} beat markers added to “{{clip}}” ({{bpm}} BPM)",
+    mark_beats_none: "No steady beat found in “{{clip}}”",
     remove_pauses_started: "Removing pauses from “{{clip}}”",
     // The TOTAL beside the count, unlike the marking row's count alone: a
     // removal shortens the film, and how much it took out is what says how far
@@ -3690,7 +3695,7 @@ const enUS = {
     },
     marker: {
       add: "Added marker",
-      add_shots: "Added shot markers",
+      add_shots: "Added markers",
       update: "Updated marker",
       remove: "Removed marker",
       attach: "Anchored marker to clip",

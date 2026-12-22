@@ -1,4 +1,4 @@
-import type { LinkSummary, TrackSummary } from "../ipc";
+import type { LinkSummary, MarkerSummary, TrackSummary } from "../ipc";
 import { adjacentFrameBoundaryUs, snapFrameRound } from "../frames";
 
 const US_PER_SEC = 1_000_000;
@@ -32,6 +32,8 @@ interface TimelineSnapOptions {
   /// (`state/playheadProjection.ts`). Handing the root's raw playhead in would
   /// offer a target one Group-offset away from where the line is drawn.
   currentTimeUs: number;
+  /// Marks offered as targets, both ends of a region (`snapMarkers.ts`).
+  markers?: readonly MarkerSummary[];
   fpsNum: number;
   fpsDen: number;
   pxPerSec: number;
@@ -79,6 +81,12 @@ function timelineBoundaries(
       if (ignored.has(layer.id)) continue;
       boundaries.push(snapFrameRound(layer.t_start_us, opts.fpsNum, opts.fpsDen));
       boundaries.push(snapFrameRound(layer.t_end_us, opts.fpsNum, opts.fpsDen));
+    }
+  }
+  for (const marker of opts.markers ?? []) {
+    boundaries.push(snapFrameRound(marker.t_us, opts.fpsNum, opts.fpsDen));
+    if (marker.end_t_us !== null) {
+      boundaries.push(snapFrameRound(marker.end_t_us, opts.fpsNum, opts.fpsDen));
     }
   }
   boundaries.push(snapFrameRound(opts.currentTimeUs, opts.fpsNum, opts.fpsDen));
@@ -129,6 +137,11 @@ export function resolveTimelineDragSnap<Placement extends MoveSnapPlacement>(
 
   const ignored = ignoredLayerIds(state.layerId, state.escapeLink, opts.links, opts.linkByLayerId);
   for (const subject of state.subjects ?? []) ignored.add(subject.layerId);
+  // A moved clip carries its anchored marks along, so they are no fixed target;
+  // a trim or a cut leaves them standing, and is often aimed at one.
+  const markers = state.kind === "move"
+    ? opts.markers?.filter((m) => m.anchor_layer === null || !ignored.has(m.anchor_layer))
+    : opts.markers;
 
   // A time-preserving move (track-only, or no new frame at all) has one
   // possible placement. Test that landing's edges on the composition grid
@@ -146,7 +159,7 @@ export function resolveTimelineDragSnap<Placement extends MoveSnapPlacement>(
     return { edge, originalUs, desiredUs, frameUs: frameTime(desiredUs) };
   });
   const candidates: { deltaUs: number; boundaryUs: number; distanceUs: number; edge: typeof edges[number] }[] = [];
-  for (const boundaryUs of new Set(timelineBoundaries(opts, ignored))) {
+  for (const boundaryUs of new Set(timelineBoundaries({ ...opts, markers: markers ?? [] }, ignored))) {
     for (const anchor of anchors) {
       const distanceUs = Math.abs(boundaryUs - anchor.desiredUs);
       if (preserveTime ? boundaryUs !== anchor.frameUs : distanceUs > maxDistanceUs) continue;

@@ -1196,6 +1196,26 @@ describe('pauseCores', () => {
   })
 })
 
+describe('runHybrid: mark_beats', () => {
+  it('lands one anchored point marker per beat in ONE history entry, and adds only new beats on a rerun', async () => {
+    // Source window [1s, 7s) placed at 2s, so timeline = source + 1s.
+    const { actor, layerId } = withOffsetAudioLayer({ srcInUs: 1_000_000, srcOutUs: 7_000_000, tStartUs: 2_000_000 })
+    const deps = makeDeps(actor)
+    const beats = [3_000_000, 3_500_000, 4_000_000]
+    deps.compute.detectBeats = vi.fn(async () => ({ bpm: 120, beats_t_us: beats, peaks_source: 'raw' as const }))
+    const lenBefore = actor.historyStatus().len
+    expect(await runHybrid('mark_beats', { layer_id: layerId }, deps)).toEqual({ markers: 3, bpm: 120 })
+    expect(actor.historyStatus().len - lenBefore).toBe(1)
+    expect(root(actor.snapshot()).markers.map((m) => [m.t_us, m.end_t_us, m.anchor])).toEqual(
+      beats.map((t) => [t, null, { layer: layerId, src_us: t - 1_000_000 }]))
+
+    expect(await runHybrid('mark_beats', { layer_id: layerId }, deps)).toEqual({ markers: 0, bpm: 120 })
+    expect(actor.historyStatus().len - lenBefore).toBe(1)
+    beats.push(4_500_000)
+    expect(await runHybrid('mark_beats', { layer_id: layerId }, deps)).toEqual({ markers: 1, bpm: 120 })
+  })
+})
+
 describe('runHybrid: mark_pauses', () => {
   it('lands one REGION marker per detected range, in ONE history entry', async () => {
     const { actor, layerId } = withAudioLayer(6_000_000)

@@ -36,7 +36,7 @@ function catalogue() {
     allHandlers(),
     {
       openGroup: noop, addToGroup: noop, moveToComposition: noop,
-      autoCaptionSelected: noop, detectPausesSelected: noop, describeSelected: noop,
+      autoCaptionSelected: noop, detectPausesSelected: noop, markBeatsSelected: noop, describeSelected: noop,
       reviewShots: noop,
       addColorLayer: noop,
       addTextLayer: noop,

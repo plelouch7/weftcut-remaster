@@ -2747,6 +2747,14 @@ export async function markPauses(args: {
   });
 }
 
+/// Detect the beats of the audio a clip plays and mark each, in ONE commit: a
+/// point marker per beat, anchored to the clip. Beats already marked are
+/// skipped, so `markers` counts the new ones. `bpm` is null when no steady beat
+/// was found.
+export async function markBeats(layerId: string): Promise<{ markers: number; bpm: number | null }> {
+  return invoke<{ markers: number; bpm: number | null }>("mark_beats", { layer_id: layerId });
+}
+
 /// What one removal did: the clip's remaining pieces in timeline order, the
 /// number of pauses cut, and the total time that went with them — the sum of
 /// the CORES, not of the pauses, since each keeps its pad.

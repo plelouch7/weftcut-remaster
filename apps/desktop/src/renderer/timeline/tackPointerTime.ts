@@ -9,6 +9,7 @@ import { snapFrameRound } from "../frames";
 import { modKeyHeld } from "../platform";
 import { playheadClockUs } from "../state/playheadProjection";
 import { resolveTimelineTimeSnap } from "./snapping";
+import { snapMarkers } from "./snapMarkers";
 
 /** What a Panel knows that turns a pointer x into a time on its axis. */
 export interface TackPointerSource {
@@ -41,6 +42,7 @@ export function tackTimeAt(
     links: src.links,
     linkByLayerId: src.linkByLayerId,
     currentTimeUs: playheadClockUs(compositionId),
+    markers: snapMarkers(compositionId),
     fpsNum: src.fpsNum,
     fpsDen: src.fpsDen,
     pxPerSec: src.pxPerSec,
