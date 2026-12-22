@@ -1,7 +1,7 @@
 import type { ContentTiming, ExactTime, TimeMap, TimingFields, TimeRatio } from '../shared/timeMapping';
 import type { Keyframe } from '../shared/keyframe';
 import { TimeMappingError } from '../shared/timeMapping';
-import { addTime, affineTimeMap, approximateTime, compareTime, exactTime, floorTime, mapElapsed, mapElapsedUs, mapLocal, mappedTiming, mapRateAtUs, readExactTime, readTimeMap, shiftMap, subtractTime, ZERO_TIME } from './timeMapping';
+import { addTime, approximateTime, compareTime, exactTime, floorTime, mapElapsed, mapElapsedUs, mapLocal, mappedTiming, mapRateAtUs, readExactTime, readTimeMap, shiftMap, subtractTime, UNIT_RATE, ZERO_TIME } from './timeMapping';
 
 export interface TimedParams extends TimingFields {
   kind?: string;
@@ -10,7 +10,7 @@ export interface TimedParams extends TimingFields {
 }
 export interface TimedLayer { params: TimedParams; t_start_us: number; t_end_us: number }
 
-const IDENTITY = affineTimeMap();
+const IDENTITY: TimeMap = { kind: 'Affine', rate: UNIT_RATE };
 export function layerMap(params: TimingFields | { kind: string }): TimeMap {
   return "time_map" in params && params.time_map ? readTimeMap(params.time_map) : IDENTITY;
 }

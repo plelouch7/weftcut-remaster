@@ -4,10 +4,10 @@ import fixture from '../../fixtures/time-remapping/exact.json';
 import { TimeMappingError, type ExactTime } from '../shared/timeMapping';
 import { calculateExact, timeUsAtFrame } from './eval';
 import {
-  ZERO_TIME, UNIT_RATE, addTime, affineTimeMap, compareTime, composeTiming,
-  contentTiming, divideTime, exactTime, mapContentTime, multiplyTime,
+  ZERO_TIME, UNIT_RATE, addTime, affineTimeMap, approximateTime, checkSpeedPoints, compareTime, composeTiming, curveDurationUs, curveMap,
+  contentTiming, divideTime, exactTime, mapContentTime, mapElapsed, mapLocal, mapRateAtUs, multiplyTime,
   projectContentRange, readContentTiming, readExactTime, readTimeMap,
-  retimeAnimationTime, retimeTiming, sliceTiming, subtractTime, timingDuration,
+  retimeAnimationTime, retimeTiming, shiftMap, sliceTiming, subtractTime, timingDuration,
 } from './timeMapping';
 
 const x = (pair: number[]): ExactTime => exactTime(pair[0]!, pair[1]!);
@@ -115,5 +115,40 @@ describe('content time is independent of timeline placement and display grids', 
         expect(multiplyTime(rate, divideTime(UNIT_RATE, rate))).toEqual(UNIT_RATE);
       },
     ));
+  });
+});
+
+describe('variable speed', () => {
+  const span = 4_000_000;
+  const points = [{ at: 0, speed: 1 }, { at: 0.5, speed: 4 }, { at: 1, speed: 0.5 }];
+  const duration = Math.round(curveDurationUs(points, span));
+  const map = curveMap(points, span, duration);
+
+  it('plays exactly the selected content, at the speeds asked for', () => {
+    expect(mapElapsed(map, exactTime(duration))).toEqual(exactTime(span));
+    for (const { at, speed } of points) {
+      const local = Math.min(duration - 1, approximateTime(mapLocal(map, exactTime(at * span))));
+      expect(mapRateAtUs(map, local)).toBeCloseTo(speed, 2);
+    }
+  });
+
+  it('finds the instant any content plays, before and after a cut', () => {
+    const cut = 700_000;
+    const right = shiftMap(map, cut);
+    const played = approximateTime(mapElapsed(map, exactTime(cut)));
+    fc.assert(fc.property(fc.integer({ min: 0, max: duration - cut }), (t) => {
+      const whole = approximateTime(mapElapsed(map, exactTime(cut + t)));
+      expect(Math.abs(played + approximateTime(mapElapsed(right, exactTime(t))) - whole)).toBeLessThanOrEqual(2);
+      // One µs of time is at most 4 µs of content here.
+      const back = approximateTime(mapLocal(map, exactTime(whole)));
+      expect(Math.abs(back - cut - t)).toBeLessThanOrEqual(2);
+    }));
+  });
+
+  it('refuses points that do not run from 0 to 1 at a usable speed', () => {
+    for (const bad of [[{ at: 0, speed: 1 }], [{ at: 0, speed: 1 }, { at: 0.9, speed: 1 }], [{ at: 0, speed: 0 }, { at: 1, speed: 1 }],
+      [{ at: 0, speed: 1 }, { at: 0, speed: 2 }, { at: 1, speed: 1 }], [{ at: 0, speed: NaN }, { at: 1, speed: 1 }]]) {
+      expect(() => checkSpeedPoints(bad)).toThrow(TimeMappingError);
+    }
   });
 });

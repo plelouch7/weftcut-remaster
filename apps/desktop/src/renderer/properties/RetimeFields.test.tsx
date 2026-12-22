@@ -10,12 +10,13 @@ import { setLinkOverride } from '../state/linkOverrideStore';
 import { summaryFixture } from '../testing/summaryFixture';
 import type { LayerSummary, TrackSummary } from '../ipc';
 
-const { retimeLayers, setPreservePitch } = vi.hoisted(() => ({
+const { retimeLayers, reverseLayers, setPreservePitch } = vi.hoisted(() => ({
   retimeLayers: vi.fn(async (..._args: unknown[]) => ({})),
+  reverseLayers: vi.fn(async (..._args: unknown[]) => ({ media_id: 'r' })),
   setPreservePitch: vi.fn(async (..._args: unknown[]) => {}),
 }));
 vi.mock('../ipc', async (original) => ({
-  ...await original<typeof import('../ipc')>(), retimeLayers, setPreservePitch,
+  ...await original<typeof import('../ipc')>(), retimeLayers, reverseLayers, setPreservePitch, logEmit: vi.fn(async () => {}),
 }));
 
 function clip(id: string, kind = 'Audio', preserve_pitch = true, start = 0): LayerSummary {
@@ -118,4 +119,28 @@ it('retains detailed actor refusals when the local preview was accepted', async 
     expect(message).toContain('00:00:01:00'); expect(message).toContain('≈2×');
   });
   expect(screen.getByRole('button', { name: 'Speed' }).textContent).toContain('1.00');
+});
+
+it('commits a variable speed on the aligned pair, and a constant one when the three agree', async () => {
+  mount([clip('video', 'VideoClip'), clip('voice')], false, ['video', 'voice']);
+  const end = screen.getByRole('textbox', { name: 'Speed at the end' });
+  await userEvent.clear(end); await userEvent.type(end, '3{Enter}');
+  await waitFor(() => expect(retimeLayers).toHaveBeenCalledExactlyOnceWith(['video', 'voice'],
+    { kind: 'Curve', points: [{ at: 0, speed: 1 }, { at: 0.5, speed: 1 }, { at: 1, speed: 3 }] }));
+  await userEvent.clear(end); await userEvent.type(end, '99{Enter}');
+  expect(screen.getByRole('alert').textContent).toContain('0.05');
+  expect(retimeLayers).toHaveBeenCalledTimes(1);
+});
+
+it('reverses the aligned clips that play the same media', async () => {
+  const on = (id: string, kind: string, media_id: string) => { const l = clip(id, kind); Object.assign(l.params, { media_id }); return l; };
+  mount([on('video', 'VideoClip', 'm'), on('voice', 'Audio', 'm'), on('music', 'Audio', 'other')], false, ['video', 'voice', 'music']);
+  await userEvent.click(screen.getByRole('button', { name: 'Reverse' }));
+  await waitFor(() => expect(reverseLayers).toHaveBeenCalledExactlyOnceWith(['video', 'voice']));
+});
+
+it('offers neither on a Group', () => {
+  mount([clip('group', 'CompositionRef')]);
+  expect(screen.queryByRole('button', { name: 'Reverse' })).toBeNull();
+  expect(screen.queryByRole('textbox', { name: 'Speed at the end' })).toBeNull();
 });
