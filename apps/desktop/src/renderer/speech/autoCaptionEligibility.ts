@@ -1,4 +1,4 @@
-import { layerRate, sourceIn } from '../layerTiming';
+import { layerMap, sourceIn } from '../layerTiming';
 // Whether the selection is a clip with analyzable audio, and why not when it is
 // not — plus transcription's own verdict over the WHOLE selection on top of it.
 //
@@ -192,7 +192,7 @@ export function transcribeSubjects(
   // rather than a repeat of its twin.
   const bySpan = new Map<string, AudioBearingLayer>();
   for (const layer of spoken) {
-    const speed = JSON.stringify([layerRate(layer.params), sourceIn(layer.params)]);
+    const speed = JSON.stringify([layerMap(layer.params), sourceIn(layer.params)]);
     const key = `${layer.params.media_id} ${layer.params.src_in_us} ${layer.t_start_us} ${speed}`;
     const held = bySpan.get(key);
     if (!held || layer.t_end_us > held.t_end_us) bySpan.set(key, layer);

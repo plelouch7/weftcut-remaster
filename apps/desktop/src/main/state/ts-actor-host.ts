@@ -29,6 +29,7 @@ import { REVIEW_CHANGED_EVENT, type ReviewActivityArgs, type ReviewActivityView,
 import { markStructure } from './playbackComparison'
 import { runHybrid, type ComputeNapi, type HybridDeps } from './hybrids'
 import { recoverInterruptedImports } from './importRecovery'
+import { reverseLayers } from './reverse'
 import { captureImportSession, createMediaImporter, untilAborted, type MediaImporter } from './mediaImport'
 import type { ImportCopies } from './importCopies'
 import { createPoolFiles, type PoolFiles, type PoolFilesFs } from './poolFiles'
@@ -1349,6 +1350,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
         deps.exportJobs?.assertWritable()
         // The renderer's import answers the media id alone.
         if (route.tool === 'import_media') return (await mediaImporter.ensureImported(args.path as string)).mediaId
+        if (route.tool === 'reverse_layers') return reverseLayers(args.layerIds as string[], hybridDeps, mediaImporter)
         return runHybrid(route.tool, args, hybridDeps)
       }
       case 'motif':

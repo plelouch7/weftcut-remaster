@@ -20,6 +20,7 @@
 // instructions, and a single "can't group that" would send the user looking.
 
 import type { AnimTrack, LayerSummary, TrackSummary, CompositionSummary } from "../ipc";
+import { layerRateNumber } from "../layerTiming";
 import { useCompositionAnchorStore } from "../state/compositionAnchorStore";
 import {
   compositionOrRoot,
@@ -86,7 +87,7 @@ export function groupNotPlainReason(
 ): GroupNotPlainReason | null {
   const p = layer.params;
   if (p.kind !== "CompositionRef") return null;
-  if (p.time_map && p.time_map.rate.num !== p.time_map.rate.den) return "time_map";
+  if (layerRateNumber(p) !== 1) return "time_map";
   if (!source || p.position?.mode === "Path") return "transform";
   const identity: Array<[AnimTrack<number>, number]> = [
     [p.x, source.width / 2],
@@ -202,7 +203,7 @@ export function addToGroupState(
   for (const { layer } of found) {
     const p = layer.params;
     if (p.kind !== "CompositionRef") continue;
-    if (p.time_map && p.time_map.rate.num !== p.time_map.rate.den) return "retimed";
+    if (layerRateNumber(p) !== 1) return "retimed";
     groupCount += 1;
     destination = { id: layer.id, originUs: layer.t_start_us - p.src_in_us };
   }

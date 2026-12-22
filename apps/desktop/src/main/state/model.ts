@@ -1,4 +1,5 @@
 // apps/desktop/src/main/state/model.ts
+import type { TransitionDirection, TransitionKind } from '../../shared/transitionKinds'
 import type { BlendMode } from '../../shared/blendMode'
 import type { IdGen } from './ids'
 import type { DecodeRoute } from '../../shared/decode-route'
@@ -186,11 +187,7 @@ export interface Marker {
   anchor: MarkerAnchor | null
 }
 /** Motion direction, not reveal side — semantics in native/src/state/transition.rs (the serde twin). */
-export type TransitionDirection = 'left' | 'right' | 'up' | 'down'
-export type TransitionKind =
-  | { kind: 'Crossfade' }
-  | { kind: 'Wipe'; direction: TransitionDirection }
-  | { kind: 'Slide'; direction: TransitionDirection }
+export type { TransitionDirection, TransitionKind }
 export interface Transition {
   id: Uuid; from_layer: Uuid; to_layer: Uuid; duration_us: TimeUs; kind: TransitionKind
   /** How many µs of the outgoing layer's tail this transition borrowed to open
@@ -262,6 +259,9 @@ export interface MediaItem {
    *  `MediaItem.decode_route`; see ../../shared/decode-route. */
   decode_route: DecodeRoute
   conform_path: string | null; waveform_path: string | null; thumbnails_dir: string | null
+  /** Set on a file written by a reversal: it plays source time `s` of `media`
+   *  at `origin_us - s` (ADR 0201). Absent on everything else. */
+  reversed_from?: { media: Uuid; origin_us: TimeUs }
 }
 export interface ProjectMetadata { name: string; created_at: string; modified_at: string; description: string | null }
 /** The Shots Panel's review parameters: the score a candidate must exceed to

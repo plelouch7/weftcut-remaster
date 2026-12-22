@@ -1,3 +1,4 @@
+import { DIRECTIONAL_TRANSITION_KINDS, TRANSITION_KINDS } from "../../../shared/transitionKinds";
 import { describe, expect, it } from "vitest";
 import {
   directionVector,
@@ -9,9 +10,8 @@ import {
 } from "./transitionSources";
 
 describe("transition shader sources", () => {
-  it("all three kinds have shaders", () => {
-    expect(Object.keys(TRANSITION_SOURCES).sort()).toEqual(["Crossfade", "Slide", "Wipe"]);
-    for (const kind of ["Crossfade", "Wipe", "Slide"]) {
+  it("every kind has a shader", () => {
+    for (const kind of TRANSITION_KINDS) {
       expect(shaderSourceFor(kind)).toEqual({
         source: TRANSITION_SOURCES[kind],
         isFallback: false,
@@ -49,7 +49,7 @@ describe("transition shader sources", () => {
   });
 
   it("unknown kinds fall back to Crossfade and say so", () => {
-    expect(shaderSourceFor("Iris")).toEqual({
+    expect(shaderSourceFor("NotAKind")).toEqual({
       source: TRANSITION_SOURCES.Crossfade,
       isFallback: true,
     });
@@ -87,7 +87,7 @@ describe("directionVector", () => {
     // thing travels. Wipe reads it as the boundary's sweep axis; Slide as
     // the sampling offset that walks B in along its motion. UV space is
     // y-down like screen space, so the vector feeds both shaders unmapped.
-    for (const kind of ["Wipe", "Slide"] as const) {
+    for (const kind of DIRECTIONAL_TRANSITION_KINDS) {
       expect(directionVector({ kind, direction: "left" }), kind).toEqual([-1, 0]);
       expect(directionVector({ kind, direction: "right" }), kind).toEqual([1, 0]);
       expect(directionVector({ kind, direction: "up" }), kind).toEqual([0, -1]);

@@ -24,7 +24,7 @@ import type { WebGLRenderer } from "pixi.js";
 
 import { approxFrameDurUs } from "../../frames";
 import type { MediaSummary, ProjectSummary } from "../../ipc";
-import { selectActiveVideoLayers } from "../activeVideoLayers";
+import { decodeSourceAt, selectActiveVideoLayers } from "../activeVideoLayers";
 import { gopFrames } from "../exportSettings";
 import { Compositor } from "../Compositor";
 import { ExportDecoderPool, exportHandleKey } from "../decoder/ExportDecoderPool";
@@ -540,7 +540,7 @@ async function runExport(req: Extract<ExportRequest, { type: "start" }>) {
             activeNow.map((c) => {
               const handle = exportPool.handles.get(c.key);
               if (!handle) return Promise.resolve();
-              return handle.ring.waitForPts(clipSrcPtsAt(c, tUs));
+              return handle.ring.waitForPts(c.srcPtsAt(tUs));
             }),
           );
         }
@@ -640,7 +640,7 @@ async function runExport(req: Extract<ExportRequest, { type: "start" }>) {
         for (const c of activeNow) {
           const cutoff =
             nextTUs !== null && c.tStartUs <= nextTUs && nextTUs < c.tEndUs
-              ? clipSrcPtsAt(c, nextTUs)
+              ? c.srcPtsAt(nextTUs)
               : c.srcBUs + 1;
           const prev = cutoffByKey.get(c.key);
           cutoffByKey.set(c.key, prev === undefined ? cutoff : Math.min(prev, cutoff));
@@ -817,12 +817,9 @@ interface StagedClip {
   /// to know whether to await a source frame for this clip.
   tStartUs: number;
   tEndUs: number;
-  /// Source-in offset — source-local PTS for a timeline time t is
-  /// `srcInUs + (t - tStartUs)`. Same shape activeVideoClips uses
-  /// to compute srcAUs/srcBUs; we keep the raw inputs so the
-  /// encode loop can compute the per-frame srcPts itself.
-  srcInUs: number;
-  rate?: number;
+  /// Source time at an output time, so the encode loop can compute the
+  /// per-frame srcPts itself. Meaningless outside [tStartUs, tEndUs).
+  srcPtsAt: (tUs: number) => number;
 }
 
 /// One decode pipeline's per-chunk work: the clips that share an
@@ -858,14 +855,6 @@ function groupStagedClips(clips: StagedClip[]): Map<string, StagedGroup> {
   return groups;
 }
 
-/// Compute the source-local PTS that an output time `tUs` maps to
-/// inside the clip's source media. Caller must ensure the clip is
-/// active at tUs (tStartUs <= tUs < tEndUs) — outside that range
-/// the value is meaningless.
-function clipSrcPtsAt(c: StagedClip, tUs: number): number {
-  return c.srcInUs + (tUs - c.tStartUs) * (c.rate ?? 1);
-}
-
 /// Collect every VideoClip live in [chunkStartUs, chunkEndUs] and translate
 /// the overlap into source-local PTS bounds. Selection is delegated to
 /// `selectActiveVideoLayers` (shared with the export-readiness gate); only the
@@ -881,13 +870,12 @@ function activeVideoClips(
     return {
       layerId: l.layerId,
       mediaId: l.mediaId,
-      key: exportHandleKey(l.mediaId, l.srcInUs, l.tStartUs, l.rate),
-      srcAUs: l.srcInUs + (overlapStartUs - l.tStartUs) * (l.rate ?? 1),
-      srcBUs: l.srcInUs + (overlapEndUs - l.tStartUs) * (l.rate ?? 1),
+      key: exportHandleKey(l),
+      srcAUs: decodeSourceAt(l, overlapStartUs),
+      srcBUs: decodeSourceAt(l, overlapEndUs),
       tStartUs: l.tStartUs,
       tEndUs: l.tEndUs,
-      srcInUs: l.srcInUs,
-      rate: l.rate ?? 1,
+      srcPtsAt: (tUs) => decodeSourceAt(l, tUs),
     };
   });
 }

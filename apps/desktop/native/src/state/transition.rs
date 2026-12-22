@@ -58,6 +58,17 @@ pub enum TransitionKind {
     Wipe { direction: TransitionDirection },
     /// `to_layer` glides in over `from_layer`, moving in `direction`.
     Slide { direction: TransitionDirection },
+    /// Both layers travel in `direction`, `to_layer` right behind `from_layer`.
+    Push { direction: TransitionDirection },
+    /// Through flat black, or white, at the middle of the window.
+    DipToBlack,
+    DipToWhite,
+    /// A dissolve that defocuses to the middle of the window and back.
+    Blur,
+    /// `from_layer` grows out of the frame and dissolves into `to_layer`.
+    Zoom,
+    /// `to_layer` shows inside a circle growing from the centre.
+    Circle,
 }
 
 #[cfg(test)]
@@ -103,6 +114,14 @@ mod tests {
             TransitionKind::Slide {
                 direction: TransitionDirection::Down,
             },
+            TransitionKind::Push {
+                direction: TransitionDirection::Left,
+            },
+            TransitionKind::DipToBlack,
+            TransitionKind::DipToWhite,
+            TransitionKind::Blur,
+            TransitionKind::Zoom,
+            TransitionKind::Circle,
         ] {
             let tr = Transition {
                 id: crate::state::ids::new_id(),

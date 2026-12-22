@@ -1,4 +1,4 @@
-import { layerRateNumber } from '../layerTiming';
+import { isRetimed } from '../layerTiming';
 // The Pauses section of the Attribute Panel: measure one clip's pauses against
 // a live threshold, hear what a removal would sound like, then mark them or cut
 // them.
@@ -420,7 +420,7 @@ function PausesBody({ layer, subject, projectId, recipe }: {
     }
     const url = subjectConformUrl(subject);
     if (url === null) return;
-    const retimed = layerRateNumber(subject.params) !== 1 || ('source_phase' in subject.params && subject.params.source_phase !== undefined);
+    const retimed = isRetimed(subject.params);
     const plan = planAudition(
       pauses,
       padUs,

@@ -169,6 +169,7 @@ const enUS = {
       "LayerMissing": "A selected clip no longer exists.",
       "Locked": "Unlock the selected clip and its track.",
       "UnsupportedContent": "Select video, audio, animated images, Motifs or Groups.",
+      "ConstantOnly": "Only video and audio clips can vary their speed.",
       "NestedTargets": "Select either the Group or its children.",
       "InvalidSnapshot": "The clip timing is invalid.",
       "InvalidTarget": "Enter a positive rate or duration.",
@@ -182,6 +183,15 @@ const enUS = {
     "duration": "Target duration",
     "reset": "Reset to 1×",
     "pitch": "Preserve pitch",
+    "curve": "Variable speed",
+    "curve_hint": "Speed at the start, middle and end of the clip, changing smoothly between them.",
+    "curve_start": "Speed at the start",
+    "curve_middle": "Speed in the middle",
+    "curve_end": "Speed at the end",
+    "curve_range": "Enter a speed between {{min}}× and {{max}}×.",
+    "reverse": "Reverse",
+    "reversing": "Reversing…",
+    "reverse_hint": "Play the clip backwards. A reversed copy of what it plays is written to the project folder; reversing again returns to the original.",
     "hint": "Change duration by adjusting speed, keeping the content range."
   },
   crop: { title: "Crop", edit: "Crop in preview", done: "Finish cropping (Enter / Esc)", reset: "Reset crop", unavailable: "Select an unlocked, visible video clip in the preview composition to crop" },
@@ -1094,6 +1104,8 @@ const enUS = {
     // (`timeline/LayerContextMenu.tsx` carries the whole reason). Ellipsis
     // because that section comes first.
     detect_pauses_selected: "Detect pauses in selected clip…",
+    duck_music: "Duck music under speech",
+    duck_music_hint: "Lowers Music clips while Dialogue or Voiceover clips speak. Set the clips’ audio roles first.",
     // "Content" as the head noun: what the model reads is what is IN the
     // footage, and the row's answer lands as prose on the shot rows rather than
     // as anything about the clip as an object. "Clip" still names the unit the
@@ -1428,11 +1440,18 @@ const enUS = {
     add_transition_submenu: "Add transition",
     add_transition_entry_wipe: "Wipe · {{direction}}",
     add_transition_entry_slide: "Slide · {{direction}}",
+    add_transition_entry_push: "Push · {{direction}}",
     // The whole action in one phrase, for a surface with no parent row to
     // say "add" (the Transitions panel's cards).
     add_transition_crossfade: "Add crossfade",
     add_transition_wipe: "Add wipe · {{direction}}",
     add_transition_slide: "Add slide · {{direction}}",
+    add_transition_push: "Add push · {{direction}}",
+    add_transition_diptoblack: "Add dip to black",
+    add_transition_diptowhite: "Add dip to white",
+    add_transition_blur: "Add blur transition",
+    add_transition_zoom: "Add zoom transition",
+    add_transition_circle: "Add circle transition",
     transition_chip_title: "{{kind}} transition · {{start}} → {{end}}",
     // Chip context-menu submenu triggers; kind/direction values reuse
     // `transitions.*`, delete reuses `property_panel.transition_delete`.
@@ -1466,6 +1485,13 @@ const enUS = {
     kind_crossfade: "Crossfade",
     kind_wipe: "Wipe",
     kind_slide: "Slide",
+    kind_push: "Push",
+    kind_diptoblack: "Dip to black",
+    kind_diptowhite: "Dip to white",
+    kind_blur: "Blur",
+    kind_zoom: "Zoom",
+    kind_circle: "Circle",
+    group_plain: "Basic",
     // Direction = MOTION direction (industry convention): "Wipe left" sweeps
     // the reveal boundary right-to-left; "Slide left" enters from the right.
     direction_left: "Left",
@@ -2838,6 +2864,35 @@ const enUS = {
         profile_out_us: "Sample region end",
       },
     },
+    audio_eq: {
+      name: "Equalizer",
+      desc: "Adjust lows, mids and highs",
+      params: {
+        low: "Lows",
+        mid: "Mids",
+        mid_freq: "Mid frequency",
+        high: "Highs",
+      },
+    },
+    audio_compressor: {
+      name: "Compressor",
+      desc: "Even out loud and quiet passages",
+      params: {
+        threshold: "Threshold",
+        ratio: "Ratio",
+        attack: "Attack",
+        release: "Release",
+        makeup: "Makeup gain",
+      },
+    },
+    audio_normalize: {
+      name: "Normalize loudness",
+      desc: "Bring the clip to a target loudness",
+      params: {
+        target: "Target loudness",
+        peak: "Peak limit",
+      },
+    },
     blur: {
       name: "Blur",
       desc: "Gaussian softening",
@@ -3525,6 +3580,12 @@ const enUS = {
     export_cancelled: "Export cancelled",
     cleared: "Log cleared",
     scale_layer_unavailable: "Cannot resize this clip — preview dimensions are unavailable or the clip has zero size",
+    duck_no_speech: "No Dialogue or Voiceover clip plays in this composition",
+    duck_nothing: "No speech plays over the music",
+    duck_done_one: "Ducked {{count}} music clip under speech",
+    duck_done_other: "Ducked {{count}} music clips under speech",
+    duck_kept_keys_one: "Left {{count}} music clip as it was: it has its own gain keyframes",
+    duck_kept_keys_other: "Left {{count}} music clips as they were: they have their own gain keyframes",
     center_layer_unstaged:
       "Cannot center a clip the preview has not staged yet — its size is unknown",
     cross_composition_copy:
@@ -3604,6 +3665,8 @@ const enUS = {
     recording_failed_file: "Recording failed: the file could not be written",
     recording_failed_kept: "Recording could not be saved into the project. What was recorded is kept at {{kept}}",
     recording_failed_import: "Recording saved at {{kept}}, but it could not be added to the media pool",
+    reverse_started: "Reversing “{{clip}}”",
+    reverse_done: "Reversed “{{clip}}”",
     mark_pauses_started: "Marking pauses in “{{clip}}”",
     // The COUNT is the whole point of the row: the marks land in the ruler's
     // lower half, which the user may not have been looking at.
@@ -3673,6 +3736,7 @@ const enUS = {
       keyframe_params_multi: "Keyframed params across clips",
       scale_link: "Linked scale",
       scale_unlink: "Unlinked scale",
+      reverse: "Reversed clip",
       separate_audio: "Separated audio",
       add_av_pair: "Added A/V pair",
     },

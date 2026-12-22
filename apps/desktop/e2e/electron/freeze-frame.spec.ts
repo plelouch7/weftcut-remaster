@@ -9,10 +9,11 @@ import path from "node:path";
 import { driveExport, importAndPlaceMedia, launchApp, newProject, summary, tmpDir, waitForHook } from "./helpers/driver";
 
 const SIZE = { width: 320, height: 180 };
-const FRAMES = 60;
-const FREEZE_AT = 20;
-/// Every source frame is a flat grey of its own, this far from its neighbours.
-const STEP = 3;
+const FRAMES = 36;
+const FREEZE_AT = 14;
+/// Every source frame is a flat grey of its own, this far from its neighbours:
+/// further than lossy encoding shifts a flat field.
+const STEP = 6;
 
 /// Centre grey of every frame ffmpeg decodes from `input`.
 function greys(input: string[], stdin?: Buffer): number[] {
@@ -58,23 +59,28 @@ for (const { name, num, den } of [{ name: "30", num: 30, den: 1 }, { name: "29.9
       expect(resumed!.t_start_us).toBe(hold!.t_end_us);
       const sourceFrame = (n: number) => (n < FREEZE_AT ? n : n < FREEZE_AT + holdFrames ? FREEZE_AT : n - holdFrames);
 
-      const previewed = async (us?: number) => {
-        const png = await page.evaluate(async (t) => {
-          const hook = (window as any).__weftcutTest;
-          if (t !== undefined) hook.weftcutSeekUs(t);
-          return (await hook.capturePreviewFramePng()) as string;
-        }, us);
-        return greys(["-f", "png_pipe", "-i", "pipe:0"], Buffer.from(png, "base64"))[0]!;
+      const nearest = (g: number) => src.reduce((best, v, i) => (Math.abs(v - g) < Math.abs(src[best]! - g) ? i : best), 0);
+      const shown = async () => {
+        const png = await page.evaluate(() => (window as any).__weftcutTest.capturePreviewFramePng() as Promise<string>);
+        return nearest(greys(["-f", "png_pipe", "-i", "pipe:0"], Buffer.from(png, "base64"))[0]!);
       };
-      for (const n of [FREEZE_AT - 1, FREEZE_AT, FREEZE_AT + 1, FREEZE_AT + holdFrames - 1, FREEZE_AT + holdFrames, FREEZE_AT + holdFrames + 9])
-        await expect.poll(async () => Math.abs((await previewed(frameUs(n))) - src[sourceFrame(n)]!), { message: `preview frame ${n}` }).toBeLessThan(STEP / 2);
+      const seek = (n: number) => page.evaluate((t) => (window as any).__weftcutTest.weftcutSeekUs(t), frameUs(n));
+      const resume = FREEZE_AT + holdFrames;
+      for (const n of [FREEZE_AT - 1, FREEZE_AT, FREEZE_AT + 1, resume - 1, resume, resume + 9]) {
+        await seek(n);
+        await expect.poll(shown, { message: `preview frame ${n}`, timeout: 20_000 }).toBe(sourceFrame(n));
+      }
+      // Playback leaves the hold and runs on.
+      await seek(resume - 10);
+      await expect.poll(shown, { timeout: 20_000 }).toBe(FREEZE_AT);
+      await page.keyboard.press("Space");
+      await expect.poll(shown, { message: "playing past the hold", timeout: 20_000 }).toBeGreaterThan(FREEZE_AT + 5);
 
       const file = path.join(tmpDir("weftcut-freeze-out-"), "freeze.mp4");
       const { done } = await driveExport(page, { outputAbsPath: file }, { hook: "exportTimeline", timeout: 120_000 });
       if (!done.ok) throw new Error("export failed: " + done.error);
       const out = greys(["-i", file]);
       expect(out).toHaveLength(FRAMES + holdFrames);
-      const nearest = (g: number) => src.reduce((best, s, i) => (Math.abs(s - g) < Math.abs(src[best]! - g) ? i : best), 0);
       expect(out.map(nearest)).toEqual(out.map((_, n) => sourceFrame(n)));
 
       // The linked sound stops for the hold and comes back with the picture.
@@ -83,10 +89,10 @@ for (const { name, num, den } of [{ name: "30", num: 30, den: 1 }, { name: "29.9
         const s = new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.length));
         return Math.sqrt(s.reduce((a, v) => a + v * v, 0) / s.length);
       };
-      const loud = level(0.1, 0.4);
+      const loud = level(0.05, 0.3);
       expect(loud).toBeGreaterThan(0.01);
       expect(level(hold!.t_start_us / 1e6 + 0.5, 2)).toBeLessThan(loud / 100);
-      expect(level(hold!.t_end_us / 1e6 + 0.2, 0.5)).toBeGreaterThan(loud / 2);
+      expect(level(hold!.t_end_us / 1e6 + 0.1, 0.4)).toBeGreaterThan(loud / 2);
     } finally {
       await app.close();
     }

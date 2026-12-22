@@ -131,6 +131,7 @@ export const EDIT_MENU: MenuSection = {
     // of local model time.
     "autoCaptionSelected",
     "detectPausesSelected",
+    { id: "duckMusic", hintKey: "actions.duck_music_hint" },
     "describeSelected",
     "openVoiceoverDialog",
   ],

@@ -29,7 +29,6 @@ pub struct Stem {
 
 pub fn needed(project: &Project) -> bool {
     let any_solo = super::mix::any_role_solo(project.audio_roles.values());
-    let is_retimed = |t: &TimingFields| t.rate() != 1.0 || t.source_phase.is_some();
     project.compositions.values().any(|c| {
         super::mix::audio_tracks(c).any(|t| {
             t.layers
@@ -39,16 +38,16 @@ pub fn needed(project: &Project) -> bool {
                     LayerParams::Audio(p) => {
                         !p.mute
                             && super::mix::role_audible(&project.role_mix(p.role), any_solo)
-                            && is_retimed(&p.timing)
+                            && p.timing.is_retimed()
                     }
-                    LayerParams::CompositionRef(p) => is_retimed(&p.timing),
+                    LayerParams::CompositionRef(p) => p.timing.is_retimed(),
                     _ => false,
                 })
         })
     })
 }
 
-fn digest<T: serde::Serialize>(value: &T) -> Result<String> {
+pub(super) fn digest<T: serde::Serialize>(value: &T) -> Result<String> {
     Ok(blake3::hash(&serde_json::to_vec(value)?)
         .to_hex()
         .to_string())
@@ -93,6 +92,9 @@ async fn stretch(
     cancel: &Cancellation,
 ) -> Result<PathBuf> {
     check_cancelled(cancel)?;
+    if timing.curve().is_some() {
+        return super::varispeed::render(source, timing, src_in, duration, dir, cancel).await;
+    }
     stretch_window(
         source,
         timing,
@@ -154,6 +156,27 @@ async fn stretch_window(
 }
 
 fn write_mix(plan: MixPlan, dest: &Path, cancel: &Cancellation) -> Result<()> {
+    let mut readers = plan
+        .layers
+        .iter()
+        .map(|l| ConformReader::open(&l.conform_path))
+        .collect::<Result<Vec<_>>>()?;
+    write_blocks(dest, 2, plan.window_end_frame, cancel, |at, n| {
+        let mut samples = vec![0.0; n * 2];
+        mix_block(&plan, &mut readers, at, n, &mut samples)?;
+        Ok(samples)
+    })
+}
+
+/// Write a `.vconf` of `frames` frames from interleaved blocks, `block(at, n)`
+/// being asked for them in order. Cancelled or failed, it leaves no file.
+pub(super) fn write_blocks(
+    dest: &Path,
+    channels: u32,
+    frames: i64,
+    cancel: &Cancellation,
+    mut block: impl FnMut(i64, usize) -> Result<Vec<f32>>,
+) -> Result<()> {
     use crate::jobs::conform::{CONFORM_FORMAT_VERSION, CONFORM_SAMPLE_RATE, MAGIC};
     let tmp = crate::cache::claim_temp(dest)?;
     let result = (|| -> Result<()> {
@@ -161,20 +184,13 @@ fn write_mix(plan: MixPlan, dest: &Path, cancel: &Cancellation) -> Result<()> {
         f.write_all(MAGIC)?;
         f.write_all(&CONFORM_FORMAT_VERSION.to_le_bytes())?;
         f.write_all(&CONFORM_SAMPLE_RATE.to_le_bytes())?;
-        f.write_all(&2u32.to_le_bytes())?;
-        f.write_all(&(plan.window_end_frame as u64).to_le_bytes())?;
-        let mut readers = plan
-            .layers
-            .iter()
-            .map(|l| ConformReader::open(&l.conform_path))
-            .collect::<Result<Vec<_>>>()?;
+        f.write_all(&channels.to_le_bytes())?;
+        f.write_all(&(frames as u64).to_le_bytes())?;
         let mut at = 0;
-        while at < plan.window_end_frame {
+        while at < frames {
             check_cancelled(cancel)?;
-            let n = MIX_BLOCK_FRAMES.min((plan.window_end_frame - at) as usize);
-            let mut samples = vec![0.0; n * 2];
-            mix_block(&plan, &mut readers, at, n, &mut samples)?;
-            for s in samples {
+            let n = MIX_BLOCK_FRAMES.min((frames - at) as usize);
+            for s in block(at, n)? {
                 f.write_all(&s.to_le_bytes())?;
             }
             at += n as i64;

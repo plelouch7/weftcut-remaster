@@ -14,18 +14,21 @@ import {
 import { logMutationFailure } from "../errors/tryMutate";
 import { clearTransitionSelection } from "../state/selectionStore";
 import {
-  TRANSITION_DIRECTIONS,
-  TRANSITION_KIND_NAMES,
   buildTransitionKindArgs,
   transitionDirectionOf,
-  type TransitionKindName,
 } from "../timeline/transitions";
+import {
+  TRANSITION_DIRECTIONS,
+  TRANSITION_KINDS,
+  takesDirection,
+  type TransitionKindName,
+} from "../../shared/transitionKinds";
 
 /// Inspector body for a selected transition chip: kind picker, direction
-/// picker (Wipe/Slide only), frame-snapped duration input (timecode — the
+/// picker (directional kinds only), frame-snapped duration input (timecode — the
 /// panel's duration-input precedent), delete button. Every edit routes
 /// through `update_transition` — one commit, one undo step. Kind changes to
-/// Wipe/Slide always send a direction with the kind (backend rejects kind
+/// a directional one always send a direction with the kind (backend rejects kind
 /// alone); the picker's preselected default is 'left'.
 export function TransitionFields({
   transition,
@@ -63,7 +66,7 @@ export function TransitionFields({
 
   const commitKind = async (nextKind: TransitionKindName): Promise<void> => {
     if (nextKind === kind) return;
-    // Kind→direction pairing: Wipe/Slide must carry a direction in the same
+    // Kind→direction pairing: a directional kind must carry one in the same
     // patch; keep the current one where it exists, else the 'left' default.
     const kindArgs = buildTransitionKindArgs(nextKind, direction);
     try {
@@ -77,7 +80,7 @@ export function TransitionFields({
   const commitDirection = async (
     nextDirection: TransitionDirection,
   ): Promise<void> => {
-    if (nextDirection === direction || kind === "Crossfade") return;
+    if (nextDirection === direction || !takesDirection(kind)) return;
     try {
       await updateTransition({
         transitionId: transition.id,
@@ -133,7 +136,7 @@ export function TransitionFields({
           value={kind}
           ariaLabel={t("property_panel.kind", { defaultValue: "Kind" })}
           onValueChange={(v) => void commitKind(v as TransitionKindName)}
-          options={TRANSITION_KIND_NAMES.map((name) => ({
+          options={TRANSITION_KINDS.map((name) => ({
             value: name,
             label: t(`transitions.kind_${name.toLowerCase()}`, {
               defaultValue: name,
@@ -141,7 +144,7 @@ export function TransitionFields({
           }))}
         />
       </TransitionField>
-      {kind !== "Crossfade" && (
+      {takesDirection(kind) && (
         <TransitionField
           label={t("property_panel.direction", { defaultValue: "Direction" })}
         >

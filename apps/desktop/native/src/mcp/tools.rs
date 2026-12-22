@@ -48,6 +48,10 @@ pub(super) struct LayerMapping {
     pub t_start_us: i64,
     pub src_in_us: i64,
     pub rate: crate::state::timing::Fraction,
+    /// The speed curve of a variable-speed layer; `rate` is then its average
+    /// and places nothing but the window's two ends.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_map: Option<crate::state::timing::TimeMap>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_phase: Option<crate::state::timing::Phase>,
 }
@@ -64,6 +68,7 @@ impl LayerMapping {
             t_start_us: layer.t_start_us,
             src_in_us,
             rate: exact_rate(timing),
+            time_map: timing.curve().cloned(),
             source_phase: timing.source_phase.clone(),
         }
     }
@@ -75,11 +80,7 @@ impl LayerMapping {
 pub(super) fn exact_rate(
     timing: &crate::state::timing::TimingFields,
 ) -> crate::state::timing::Fraction {
-    use crate::state::timing::{Fraction, TimeMap};
-    match timing.time_map {
-        Some(TimeMap::Affine { rate }) => rate,
-        None => Fraction { num: 1, den: 1 },
-    }
+    timing.exact_rate()
 }
 
 /// One shot as the MCP surface answers it: source-absolute, named so.
@@ -373,7 +374,12 @@ pub(super) async fn detect_pauses(
     let mut pauses = detect_pauses_in_peaks(
         &peaks_file.peaks,
         threshold_amp,
-        ((min_pause_us as f64) * timing.rate()).round().max(1.0) as i64,
+        // Through a speed curve a pause's length is known only once mapped.
+        if timing.curve().is_some() {
+            1
+        } else {
+            ((min_pause_us as f64) * timing.rate()).round().max(1.0) as i64
+        },
         ((PAUSE_BRIDGE_US as f64) * timing.rate()).round().max(0.0) as i64,
         src_in_us,
         src_out_us,
@@ -385,13 +391,23 @@ pub(super) async fn detect_pauses(
         let origin = timing.content_time(src_in_us, 0.0);
         let map = |t: i64| {
             layer.t_start_us
-                + (((t - layer.t_start_us + src_in_us) as f64 - origin) / timing.rate()).round()
-                    as i64
+                + timing
+                    .local_between(
+                        src_in_us,
+                        origin,
+                        (t - layer.t_start_us + src_in_us) as f64,
+                    )
+                    .round() as i64
         };
         pause.t_start_us = map(pause.t_start_us).max(layer.t_start_us);
         pause.t_end_us = map(pause.t_end_us).min(layer.t_end_us);
     }
-    pauses.retain(|p| p.t_start_us < p.t_end_us);
+    let shortest = if timing.curve().is_some() {
+        min_pause_us.max(1)
+    } else {
+        1
+    };
+    pauses.retain(|p| p.t_end_us - p.t_start_us >= shortest);
     let noise_floor_db = db_from_amp(noise_floor_p10(
         &peaks_file.peaks,
         src_in_us,
@@ -2122,9 +2138,20 @@ pub(super) struct ResolvedClipAudio {
     /// defaulted `t_end_us`, so the caller reports the window it actually got
     /// rather than the one it asked for.
     pub timeline_end_us: i64,
-    pub playback_rate: f64,
-    /// `playback_rate` as the exact rational the layer stores.
-    pub rate: crate::state::timing::Fraction,
+    /// The layer's window start and timing, which place source times.
+    pub src_in_us: i64,
+    pub timing: crate::state::timing::TimingFields,
+}
+
+#[cfg(feature = "speech")]
+impl ResolvedClipAudio {
+    /// Timeline µs after `timeline_start_us` of a time in the extracted window.
+    fn timeline_offset(&self, window_us: i64) -> i64 {
+        let from = self.source_in_us as f64;
+        self.timing
+            .local_between(self.src_in_us, from, from + window_us as f64)
+            .round() as i64
+    }
 }
 
 /// Find a layer with audio attached (VideoClip or Audio), validate the
@@ -2217,7 +2244,10 @@ pub(super) fn resolve_clip_audio_source(
     // sample and the timeline start moves with it, keeping every offset the
     // caller maps back (`t_start_us + w / rate`) on the sound it names.
     let source_in = requested_in.max(0);
-    let t_start = t_start + ((source_in - requested_in) as f64 / timing.rate()).round() as i64;
+    let t_start = t_start
+        + timing
+            .local_between(src_in_us, requested_in as f64, source_in as f64)
+            .round() as i64;
     // Timeline endpoints are snapped to the frame grid while the source range
     // keeps the original endpoint, and an Audio window may reach past its
     // media's end. Read only the media inside the window, preserving source
@@ -2241,8 +2271,8 @@ pub(super) fn resolve_clip_audio_source(
         source_out_us: source_out,
         timeline_start_us: t_start,
         timeline_end_us: t_end,
-        playback_rate: timing.rate(),
-        rate: exact_rate(timing),
+        src_in_us,
+        timing: timing.clone(),
     })
 }
 
@@ -2498,11 +2528,11 @@ async fn transcribe_clip_job(
     }
     .map_err(map_speech_error)?;
     for segment in &mut transcript.segments {
-        segment.t_start_us = (segment.t_start_us as f64 / resolved.playback_rate).round() as i64;
-        segment.t_end_us = (segment.t_end_us as f64 / resolved.playback_rate).round() as i64;
+        segment.t_start_us = resolved.timeline_offset(segment.t_start_us);
+        segment.t_end_us = resolved.timeline_offset(segment.t_end_us);
         for word in &mut segment.words {
-            word.t_start_us = (word.t_start_us as f64 / resolved.playback_rate).round() as i64;
-            word.t_end_us = (word.t_end_us as f64 / resolved.playback_rate).round() as i64;
+            word.t_start_us = resolved.timeline_offset(word.t_start_us);
+            word.t_end_us = resolved.timeline_offset(word.t_end_us);
         }
     }
     transcript.shift(resolved.timeline_start_us);

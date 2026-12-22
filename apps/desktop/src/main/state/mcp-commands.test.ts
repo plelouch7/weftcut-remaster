@@ -6,6 +6,7 @@
 // name the RULE, not just the violation, or the agent retries the same call.
 import { describe, it, expect } from 'vitest'
 import { mapCommandError, MCP_TOOL_DEFS } from './mcp-commands'
+import { AUDIO_EFFECTS } from '../../shared/audioEffects/catalog'
 
 describe('mapCommandError — audio effects', () => {
   it('EffectKindNotApplicable names the kind, the layer kind and the namespace rule', () => {
@@ -28,6 +29,10 @@ describe('mapCommandError — audio effects', () => {
 
 describe('add_effect description', () => {
   const description = MCP_TOOL_DEFS.find((d) => d.name === 'add_effect')?.description ?? ''
+
+  it('names every audio kind', () => {
+    for (const kind of Object.keys(AUDIO_EFFECTS)) expect(description).toContain(kind)
+  })
 
   // The description is the only place an agent learns the audio kind exists,
   // what its params mean, and which two rules it will otherwise trip over.

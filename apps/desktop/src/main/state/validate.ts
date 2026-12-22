@@ -1,5 +1,5 @@
 import { enterClock, ROOT_CLOCK, type CompositionClock } from '../../renderer/render/compositionClock'
-import { layerRate, padsWithSilence, sourceIn, sourceOut, validateTimeFraction, keyTimeExact } from '../../renderer/layerTiming'
+import { isVariableSpeed, padsWithSilence, sourceIn, sourceOut, validateTimeFraction, keyTimeExact } from '../../renderer/layerTiming'
 import { approximateTime, exactTime, compareTime, ZERO_TIME } from '../../renderer/timeMapping'
 import { forEachAnimatedF64, forEachAnimatedRgba } from './mutations/animated'
 import { TimeMappingError } from '../../shared/timeMapping'
@@ -413,7 +413,8 @@ function validateLayerParams(p: Project, layer: Layer): void {
   const pa = layer.params
   try {
     if (pa.kind !== 'Color' && pa.kind !== 'Text') {
-      layerRate(pa);
+      if (isVariableSpeed(pa) && pa.kind !== 'VideoClip' && pa.kind !== 'Audio')
+        throw new CommandFailure({ error: 'InvalidArgument', field: 'time_map', detail: 'Only video and audio clips play at a variable speed' })
       if (pa.source_phase) { validateTimeFraction(pa.source_phase.in); validateTimeFraction(pa.source_phase.out); }
       if (pa.fade_phase) { validateTimeFraction(pa.fade_phase.in); validateTimeFraction(pa.fade_phase.out); }
       if (pa.preserve_pitch !== undefined && typeof pa.preserve_pitch !== 'boolean') throw new TimeMappingError('InvalidNumber');

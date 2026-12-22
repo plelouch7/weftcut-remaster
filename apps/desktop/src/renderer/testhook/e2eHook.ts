@@ -32,7 +32,7 @@ import {
   type MediaSummary,
   type ProjectSummary,
 } from "../ipc";
-import { layerRateNumber, sourceIn, sourceOut } from "../layerTiming";
+import { averageRate, sourceIn, sourceOut } from "../layerTiming";
 import { approximateTime } from "../timeMapping";
 import { layerFxState, readyPeaksKey } from "../state/audioFxStore";
 import { captureMotifFrame } from "../render/motifs/host";
@@ -1389,7 +1389,7 @@ export function installExportHook(
     const loUs = Math.max(0, Math.min(...sourceUs) - 100_000);
     const hiUs = Math.max(loUs + 1, ...sourceUs) + 100_000;
     const win = await settledWaveformWindow(
-      source, loUs, hiUs, pxPerSec / layerRateNumber(layer.params), timeoutMs,
+      source, loUs, hiUs, pxPerSec / averageRate(layer), timeoutMs,
     );
     const rms = waveformRmsAt(win, sourceUs, windowMs).map((v, i) => (sourceUs[i]! < 0 ? 0 : v));
     return { peaksPerSecond: win.peaksPerSecond, rms, sourceUs };

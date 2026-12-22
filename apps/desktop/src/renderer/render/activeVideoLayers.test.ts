@@ -126,7 +126,7 @@ describe("selectActiveVideoLayers", () => {
     );
     const selected = selectActiveVideoLayers(s, 0, 9_999_999);
     expect(selected.map((l) => l.layerId)).toEqual(["A/inner", "B/inner"]);
-    const keys = selected.map((l) => exportHandleKey(l.mediaId, l.srcInUs, l.tStartUs));
+    const keys = selected.map((l) => exportHandleKey(l));
     expect(new Set(keys).size).toBe(2);
   });
 
@@ -176,5 +176,5 @@ it('composes nested rates, clips the source window and keys decoders by effectiv
   });
   const placed = selectActiveVideoLayers(s, 1_000_000, 2_999_999)[0]!;
   expect(placed).toEqual({ layerId: 'outer/inner/video', mediaId: 'm', tStartUs: 1_000_000, tEndUs: 3_000_000, srcInUs: 2_000_000, rate: 3 });
-  expect(exportHandleKey('m', placed.srcInUs, placed.tStartUs, placed.rate)).not.toBe(exportHandleKey('m', placed.srcInUs, placed.tStartUs, 1));
+  expect(exportHandleKey(placed)).not.toBe(exportHandleKey({ ...placed, rate: 1 }));
 });

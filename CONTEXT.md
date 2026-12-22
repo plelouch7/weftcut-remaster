@@ -148,7 +148,7 @@ _Avoid_: managed media, consolidate
 ## Transitions
 
 **Transition direction**:
-The **motion** direction of a Wipe or Slide, never the reveal side: *Wipe
+The **motion** direction of a Wipe, Slide or Push, never the reveal side: *Wipe
 left* sweeps right-to-left; *Slide left* enters from the right. This is the
 wire meaning. See ADR 0035.
 _Avoid_: reveal side, wipe from, source edge
@@ -755,8 +755,9 @@ _Avoid_: beat detection, melody detection
 
 **Audio effect**:
 An `Effect` on an Audio layer with an `audio.*` kind, baked once offline into
-a conform sibling, never evaluated per frame. Denoise is the one kind. UI
-word: Effects / 效果, Denoise / 降噪. See ADR 0063.
+a conform sibling, never evaluated per frame. UI words: Effects / 效果, Denoise /
+降噪, Equalizer / 均衡器, Compressor / 压缩器, Normalize loudness / 响度标准化.
+See ADR 0063.
 _Avoid_: audio filter (the ffmpeg graph), insert, plugin, realtime effect
 
 **Effective chain**:

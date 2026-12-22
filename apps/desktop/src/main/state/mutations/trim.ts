@@ -1,6 +1,6 @@
 import { shiftKeyframes } from './animated'
-import { contentAt, sourceIn, sourceOut, writeSourceWindow, layerRateNumber, layerRate } from '../../../renderer/layerTiming'
-import { exactTime, approximateTime, addTime, multiplyTime } from '../../../renderer/timeMapping'
+import { averageRate, headRoomUs, moveSourceEdge, sourceIn, sourceOut, tailRoomUs } from '../../../renderer/layerTiming'
+import { approximateTime } from '../../../renderer/timeMapping'
 // apps/desktop/src/main/state/mutations/trim.ts
 import type { Layer, Project, Uuid } from '../model'
 import { frameGrid, snapDownOnGrid, snapOnGrid, snapUpOnGrid, type Grid } from '../snap'
@@ -44,7 +44,7 @@ export function trimDeltaBounds(
 ): { min: number; max: number } {
   const dur = layer.t_end_us - layer.t_start_us
   const pa = layer.params
-  const rate = layerRateNumber(pa)
+  const rate = averageRate(layer)
   if (edge === 'In') {
     const timelineMin = -layer.t_start_us
     const timelineMax = dur - 1
@@ -53,7 +53,7 @@ export function trimDeltaBounds(
       const sIn = approximateTime(sourceIn(pa)), sOut = approximateTime(sourceOut(layer))
       // Floored at zero for the same reason as the Out cap below: an in point
       // already before the media (a padded Audio window) may not reach further.
-      srcMin = -Math.max(0, sIn) / rate
+      srcMin = -headRoomUs(pa)
       srcMax = (sOut - sIn) / rate - 1
     }
     return { min: Math.max(timelineMin, srcMin), max: Math.min(timelineMax, srcMax) }
@@ -63,7 +63,7 @@ export function trimDeltaBounds(
     if (hasSourceWindow(pa)) {
       const sIn = approximateTime(sourceIn(pa)), sOut = approximateTime(sourceOut(layer))
       srcMin = -((sOut - sIn) / rate - 1)
-      if (sourceDurationUs != null) srcMax = Math.max(0, (sourceDurationUs - sOut) / rate)
+      if (sourceDurationUs != null) srcMax = tailRoomUs(layer, sourceDurationUs)
     }
     return { min: Math.max(timelineMin, srcMin), max: srcMax }
   }
@@ -157,8 +157,7 @@ export function applyTrimLayer(p: Project, id: Uuid, edge: LayerEdge, newTUs: nu
     // delta, so content stays glued to the edge.
     const delta = snapOnGrid(curEdgeT + clamped, frameGrid(fps)) - curEdgeT
     if (hasSourceWindow(params) || params.kind === 'Motif' || params.kind === 'ImageOverlay') {
-      writeSourceWindow(params, edge === 'In' ? contentAt(params, exactTime(delta)) : sourceIn(params),
-        edge === 'Out' ? addTime(sourceOut(m), multiplyTime(exactTime(delta), layerRate(params))) : sourceOut(m));
+      moveSourceEdge(m, edge, delta)
     }
     if (edge === 'In') {
       m.t_start_us += delta

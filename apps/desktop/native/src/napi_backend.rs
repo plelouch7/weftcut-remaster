@@ -524,6 +524,35 @@ impl Backend {
         serde_json::to_string(&report).map_err(|e| Error::from_reason(e.to_string()))
     }
 
+    /// Write `[src_in_us, src_out_us)` of `media` backwards into the open
+    /// project (`jobs::reverse`). Returns JSON `{ path, origin_us }`. NO actor
+    /// write: the TS host imports the file and points the clips at it.
+    #[napi]
+    #[cfg(feature = "jobs")]
+    pub async fn reverse_media(
+        &self,
+        media_json: String,
+        src_in_us: i64,
+        src_out_us: i64,
+    ) -> napi::Result<String> {
+        let media: crate::state::MediaItem = serde_json::from_str(&media_json)
+            .map_err(|e| Error::from_reason(format!("parse media: {e}")))?;
+        let workspace = self
+            .workspace
+            .current()
+            .ok_or_else(|| Error::from_reason("no project is open"))?;
+        let reversed = crate::jobs::reverse::run(
+            &self.cache.snapshot(),
+            &workspace,
+            &media,
+            src_in_us,
+            src_out_us,
+        )
+        .await
+        .map_err(|e| Error::from_reason(format!("{e:#}")))?;
+        serde_json::to_string(&reversed).map_err(|e| Error::from_reason(e.to_string()))
+    }
+
     /// Whether `media`'s floor scan is already on disk
     /// (`jobs::shot::is_report_cached`). A probe, never a scan — the Panel calls
     /// it on every selection change to decide between rendering rows and offering

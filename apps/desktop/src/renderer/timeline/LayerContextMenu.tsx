@@ -1,9 +1,15 @@
 import { AppMenuPositioner } from "../components/PopupPositioner";
-import { useSyncExternalStore } from "react";
+import { Fragment, useSyncExternalStore } from "react";
 import { CROP_MENU_COMMAND_IDS } from '../commands/cropCommands';
 import { useTranslation } from "react-i18next";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { LinkSummary, TrackSummary, TransitionDirection } from "../ipc";
+import {
+  DIRECTIONAL_TRANSITION_KINDS,
+  PLAIN_TRANSITION_KINDS,
+  TRANSITION_DIRECTIONS,
+  type TransitionKindName,
+} from "../../shared/transitionKinds";
 import { moveSelectionToComposition } from "../commands/groupCommands";
 import {
   commandRegistryVersion,
@@ -63,9 +69,7 @@ import {
   type MoveToCompositionState,
 } from "./moveToCompositionEligibility";
 import {
-  TRANSITION_DIRECTIONS,
   type TransitionCut,
-  type TransitionKindName,
 } from "./transitions";
 
 /// The clip menu's registry-driven rows, in order, with `"---"` for the
@@ -133,14 +137,14 @@ export const GROUP_MENU_COMMAND_IDS = [
 /// only ever refuse. The gate is the two kinds that carry a media reference with
 /// an audio stream, which is exactly what `resolve_clip_audio_source` accepts.
 ///
-/// Two rows, in the order they are reached: transcribe a clip, then measure its
-/// pauses. The first runs on the click — the clip is the selection and the
+/// In the order they are reached: transcribe a clip, measure its pauses, then
+/// duck the music under speech (`commands/duckMusic.ts`). The first runs on the click — the clip is the selection and the
 /// language is the engine's to detect — and the second opens the Attribute
 /// Panel's Pauses section, because a threshold is a parameter someone has to
 /// choose against a waveform they can see.
 ///
 /// The pause row joins as *detect*, not as *cut pauses*, and the distinction is
-/// the reason the tier still holds two entries rather than three: MEASURING is
+/// the reason the tier holds no separate cutting row: MEASURING is
 /// the half every pause recipe shares — mark them, tighten them, remove them —
 /// so the row that opens the surface is the measurement, and what becomes of
 /// the pauses is a decision made inside it rather than by which row was
@@ -148,6 +152,7 @@ export const GROUP_MENU_COMMAND_IDS = [
 export const ANALYSIS_MENU_COMMAND_IDS = [
   "autoCaptionSelected",
   "detectPausesSelected",
+  "duckMusic",
 ] as const;
 
 /// The rows only a `VideoClip` gets. Registry-driven like the tiers above and
@@ -667,6 +672,7 @@ export function LayerContextMenu({
                     {...(id === "detectPausesSelected" && detectPausesHint
                       ? { hint: detectPausesHint }
                       : {})}
+                    {...(id === "duckMusic" ? { hint: t("actions.duck_music_hint") } : {})}
                   />
                 ))}
               </>
@@ -702,29 +708,26 @@ export function LayerContextMenu({
               <>
                 <MenuSeparator />
                 <SubMenu label={t("timeline.add_transition_submenu")}>
-                  <MenuItem
-                    label={t("transitions.kind_crossfade")}
-                    onSelect={() => onAddTransition(transitionCut, "Crossfade")}
-                  />
-                  <MenuSeparator />
-                  {TRANSITION_DIRECTIONS.map((d) => (
+                  {PLAIN_TRANSITION_KINDS.map((kind) => (
                     <MenuItem
-                      key={`wipe-${d}`}
-                      label={t("timeline.add_transition_entry_wipe", {
-                        direction: directionLabel(d),
-                      })}
-                      onSelect={() => onAddTransition(transitionCut, "Wipe", d)}
+                      key={kind}
+                      label={t(`transitions.kind_${kind.toLowerCase()}`)}
+                      onSelect={() => onAddTransition(transitionCut, kind)}
                     />
                   ))}
-                  <MenuSeparator />
-                  {TRANSITION_DIRECTIONS.map((d) => (
-                    <MenuItem
-                      key={`slide-${d}`}
-                      label={t("timeline.add_transition_entry_slide", {
-                        direction: directionLabel(d),
-                      })}
-                      onSelect={() => onAddTransition(transitionCut, "Slide", d)}
-                    />
+                  {DIRECTIONAL_TRANSITION_KINDS.map((kind) => (
+                    <Fragment key={kind}>
+                      <MenuSeparator />
+                      {TRANSITION_DIRECTIONS.map((d) => (
+                        <MenuItem
+                          key={d}
+                          label={t(`timeline.add_transition_entry_${kind.toLowerCase()}`, {
+                            direction: directionLabel(d),
+                          })}
+                          onSelect={() => onAddTransition(transitionCut, kind, d)}
+                        />
+                      ))}
+                    </Fragment>
                   ))}
                 </SubMenu>
               </>

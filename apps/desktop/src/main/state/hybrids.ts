@@ -31,6 +31,9 @@ export interface ComputeNapi {
    *  Run AFTER the stat-only probe + insert, BEFORE
    *  derivative enqueue, so jobs bake the real cache key. (Backend.hashMediaSource) */
   hashMediaSource(path: string, importId?: string): Promise<string>
+  /** Write a stretch of a serialized MediaItem backwards into the project
+   *  folder → {path, origin_us} JSON. Optional like the shot calls below. */
+  reverseMedia?(mediaJson: string, srcInUs: number, srcOutUs: number): Promise<string>
   /** Parse a subtitle body → {cues, simplified, label} JSON. (apply_subtitles) */
   parseSubtitles(body: string, format: string | null): Promise<string>
   /** synthesize_speech: TTS + cache + probe → {media_item, …} JSON. */

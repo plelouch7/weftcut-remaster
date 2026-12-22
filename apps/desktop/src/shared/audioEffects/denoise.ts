@@ -9,7 +9,7 @@ import type {
 } from "./catalog";
 import { CONFORM_SAMPLE_RATE } from "./conform";
 import type { BakeCtx, MeasurementRequest, StageLabels } from "./graph";
-import { readMeasurement, samplesFromUs, secsFromSamples } from "./graph";
+import { readMeasurement, reqParam, samplesFromUs, secsFromSamples } from "./graph";
 
 /// Shortest span `afftdn` can learn a spectrum from — roughly a dozen FFT
 /// windows. Below it the profile describes the window function more than the
@@ -29,15 +29,6 @@ const PROFILE_OUT_KEY = "profile_out_us";
 /// and keeps the inspector's number field from offering nonsense; the real
 /// bound is `isComplete`'s check against the media's own duration.
 const MAX_REGION_BOUND_US = 24 * 60 * 60 * 1_000_000;
-
-/// One param a stage cannot proceed without. `buildStage` runs only on an
-/// entry `effectiveChain` returned, so an absent key here is a catalog bug —
-/// loud, never defaulted.
-function req(params: StaticParams, key: string): number {
-  const v = params[key];
-  if (v === undefined) throw new Error(`audio.denoise: param '${key}' is unset`);
-  return v;
-}
 
 /// The sample region, or null when either bound is unwritten.
 function region(params: StaticParams): { inUs: number; outUs: number } | null {
@@ -97,12 +88,12 @@ export const DENOISE: AudioEffectDescriptor = {
   /// construction for ANY region bounds — see `samplesFromUs`. Output stays
   /// sample-for-sample as long as the input, which the bake primitive asserts.
   buildStage(params: StaticParams, labels: StageLabels, ctx: BakeCtx): string {
-    const inUs = req(params, PROFILE_IN_KEY);
-    const outUs = req(params, PROFILE_OUT_KEY);
-    const nr = req(params, "strength").toFixed(3);
+    const inUs = reqParam(params, PROFILE_IN_KEY);
+    const outUs = reqParam(params, PROFILE_OUT_KEY);
+    const nr = reqParam(params, "strength").toFixed(3);
     const nf = noiseFloorDb(
       readMeasurement(ctx, { kind: "rms", inUs, outUs }),
-      req(params, "margin"),
+      reqParam(params, "margin"),
     );
     const inN = samplesFromUs(inUs, CONFORM_SAMPLE_RATE);
     const outN = samplesFromUs(outUs, CONFORM_SAMPLE_RATE);
