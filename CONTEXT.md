@@ -54,9 +54,14 @@ _Avoid_: absolute time (absolute on which clock?)
 
 **Time remapping**:
 The relationship between a clip's local time and its content's own time: a
-constant rate over the selected content range. A clip's own animation keeps its
-own local time.
+constant rate over the selected content range or, for Video and Audio, a
+**speed curve**. A clip's own animation keeps its own local time.
 _Avoid_: speed effect, transform animation
+
+**Reversed media**:
+A file written from a stretch of another media item, last frame first. A clip
+plays backwards by playing one; the clip itself has no direction.
+_Avoid_: negative speed, reversed clip mode
 
 **Retime**:
 An edit that changes the timeline duration of a selected content range,

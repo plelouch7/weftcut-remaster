@@ -108,3 +108,46 @@ test('nested video rates produce the same exported frames as the equivalent flat
     expect(report.pass, JSON.stringify(report)).toBe(true);
   } finally { await app.close(); }
 });
+
+test('a curve and a reversal export the pictures their source plays', async () => {
+  test.setTimeout(240_000);
+  const video = path.join(path.dirname(media), 'test_1080p_30fps_6s.mp4');
+  const folder = tmpDir('weftcut-reverse-');
+  const { app, page } = await launchApp();
+  try {
+    await newProject(page, { parentFolder: folder, name: 'reverse', canvas: { width: 320, height: 180, fpsNum: 30, fpsDen: 1 } });
+    const { layerId } = await importAndPlaceMedia(page, { mediaAbsPath: video });
+    const layer = async () => (await summary(page)).tracks.flatMap(t => t.layers).find(l => l.id === layerId)!;
+    const run = async (name: string) => {
+      const outputAbsPath = path.join(folder, name);
+      const result = await driveExport(page, { outputAbsPath, settings: { includeVideo: true, includeAudio: false } }, { hook: 'exportTimeline' });
+      expect(result.done.ok, JSON.stringify(result)).toBe(true);
+      return outputAbsPath;
+    };
+    const { analyze } = await import('../lib/analyze.mjs');
+    const matches = (output: string, source: string, samples: number[], ssimMin: number) => {
+      const report = analyze({ output, source, samples, ssimMin });
+      expect(report.pass, JSON.stringify(report)).toBe(true);
+    };
+
+    const before = await layer();
+    await page.evaluate(id => (window as any).__weftcutTest.revealLayer({ layerId: id }), layerId); await page.getByRole('button', { name: 'Reverse', exact: true }).scrollIntoViewIfNeeded(); await page.screenshot({ path: 'C:/Users/plelouch/AppData/Local/Temp/keep/ui.png' });
+    const forward = await run('forward.mp4');
+    await invokeCmd(page, 'reverse_layers', { layerIds: [layerId] });
+    const after = await layer();
+    expect((after.params as { media_id: string }).media_id).not.toBe((before.params as { media_id: string }).media_id);
+    expect([after.t_start_us, after.t_end_us]).toEqual([before.t_start_us, before.t_end_us]);
+    const mirrored = path.join(folder, 'mirrored.mp4');
+    execFileSync(ffprobe.replace('ffprobe', 'ffmpeg'), ['-v', 'error', '-i', forward, '-vf', 'reverse', '-c:v', 'libx264', '-crf', '8', mirrored]);
+    const { cpSync } = await import('node:fs'); await run('backward.mp4'); cpSync(folder, 'C:/Users/plelouch/AppData/Local/Temp/keep', { recursive: true });
+    matches(await run('backward.mp4'), mirrored, [0, 1, 45, 90, 177], 0.97);
+    await invokeCmd(page, 'reverse_layers', { layerIds: [layerId] });
+    expect((await layer()).params).toEqual(before.params);
+
+    // A curve that never changes speed is that rate, read through the curve.
+    await invokeCmd(page, 'retime_layers', { layerIds: [layerId], target: { kind: 'Rate', value: { num: 2, den: 1 } } });
+    const flat = await run('flat.mp4');
+    await invokeCmd(page, 'retime_layers', { layerIds: [layerId], target: { kind: 'Curve', points: [{ at: 0, speed: 2 }, { at: 1, speed: 2 }] } });
+    matches(await run('curve.mp4'), flat, [0, 15, 45, 87], 0.99);
+  } finally { await app.close(); }
+});

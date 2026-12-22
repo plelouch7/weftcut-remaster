@@ -372,7 +372,9 @@ at the authored rate, applies clip gain/pan/fades, mixes by role, then passes
 child role stems through the parent Group's rate/pitch policy. Every stage has a
 fixed sample count (tails padded with silence). Pitch-preserving stages chain
 `atempo` within [0.5, 2]; pitch-following stages use `asetrate` + `aresample`
-with an `atempo` remainder. Track and role gates select the stem inputs. Role gain stays outside the stems
+with an `atempo` remainder. A clip whose speed varies is stretched in Rust
+instead (`audio/varispeed.rs`: overlap-add when pitch is kept, windowed-sinc
+resampling when it is not). Track and role gates select the stem inputs. Role gain stays outside the stems
 (`retime::stem_plan`, `PreviewAudioEngine.refresh`). Preview fetches stems via
 `prepare_retimed_audio`; a failed preparation is an error, never playback at the
 old rate.

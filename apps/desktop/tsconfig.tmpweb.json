@@ -1,2 +1,0 @@
-{ "extends": "./tsconfig.web.json", "compilerOptions": { "tsBuildInfoFile": "node_modules/.cache/tsc/tmpweb/x.tsbuildinfo", "declarationDir": "node_modules/.cache/tsc/tmpweb" },
-  "exclude": ["src/renderer/commands/zzduck.test.ts"], "references": [{ "path": "./tsconfig.shared.json" }] }

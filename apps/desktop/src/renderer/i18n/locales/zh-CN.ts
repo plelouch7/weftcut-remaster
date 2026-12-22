@@ -191,6 +191,7 @@ const zhCN: Resources = {
     "curve_middle": "中间速度",
     "curve_end": "结尾速度",
     "curve_range": "请输入 {{min}}× 到 {{max}}× 之间的速度。",
+    "direction": "播放方向",
     "reverse": "倒放",
     "reversing": "正在倒放…",
     "reverse_hint": "倒着播放片段。所播内容的倒放副本会写入项目文件夹；再次倒放即恢复原素材。",

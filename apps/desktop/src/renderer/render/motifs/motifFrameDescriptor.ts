@@ -1,5 +1,6 @@
 import type { TimingFields } from '../../../shared/timeMapping';
 import { contentAtUs, layerRate } from '../../layerTiming';
+import { UNIT_RATE } from '../../timeMapping';
 import type { MotifView } from "../../ipc";
 import { canonicalizePropsLenient, resolveMotifContentDurationUs, type Motif } from "./catalog";
 import { overlayMotifProps } from "./previewOverlay";
@@ -95,9 +96,9 @@ export function motifFrameDescriptor(
   // in-animation, then a clamped/held tail).
   const windowed = motif.manifest.content_duration_s == null && cap != null;
   const srcInUs = fillsLayer ? 0 : view.content_window ? contentAtUs({ ...view, kind: "Motif" }, 0) : windowed ? view.src_in_us : 0;
-  const rate = layerRate(view);
+  const rate = fillsLayer ? UNIT_RATE : layerRate(view);
   const { frame, contentDurationFrames } = motifContentFrame(
-    !fillsLayer && view.time_map ? tInLayerUs * rate.num / rate.den : tInLayerUs, srcInUs, contentDurationUs, fpsNum, fpsDen,
+    tInLayerUs * rate.num / rate.den, srcInUs, contentDurationUs, fpsNum, fpsDen,
   );
   const [renderW, renderH] = motif.manifest.size;
   // Resolved here, from the props the key is made of, so a frame keyed with

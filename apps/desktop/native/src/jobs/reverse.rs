@@ -134,6 +134,7 @@ pub async fn run(
     )
     .await
     .map_err(anyhow::Error::msg)?;
+    std::fs::create_dir_all(folder.to_native(workspace))?;
     let tmp = claim_temp(&dest)?;
     let sound = dest.with_extension("pcm.tmp");
     let written = async {
@@ -319,11 +320,11 @@ async fn decode(media: &MediaItem, start: i64, count: i64, num: i64, den: i64) -
         "setpts=PTS-{lead:.9}/TB,fps={num}/{den}:start_time=0,trim=end_frame={count},{}",
         proxy::video_filter(media, u32::MAX)
     );
-    let deep = media
-        .metadata
-        .video
-        .as_ref()
-        .is_some_and(|v| ["10", "12", "14", "16"].iter().any(|d| v.pix_fmt.contains(d)));
+    let deep = media.metadata.video.as_ref().is_some_and(|v| {
+        ["10", "12", "14", "16"]
+            .iter()
+            .any(|d| v.pix_fmt.contains(d))
+    });
     let mut cmd = crate::ffmpeg::command(Bound::watchdog());
     cmd.args(["-hide_banner", "-nostats", "-loglevel", "error", "-ss"])
         .arg(format!("{seek:.9}"))
@@ -359,11 +360,14 @@ mod tests {
     use std::process::Command;
 
     async fn imported(cache: &CacheLayout, path: &Path) -> MediaItem {
+        // Its own hash: the conform cache is keyed by it.
+        let hash = blake3::hash(&std::fs::read(path).unwrap()).to_hex();
+        let hash = hash.as_str();
         let mut media: MediaItem = serde_json::from_value(serde_json::json!({
             "id": uuid::Uuid::new_v4(), "label": null, "path_abs": path, "path_rel": null,
             "kind": "Video", "metadata": crate::io::probe::probe_metadata(path),
             "decode_route": crate::state::DecodeRoute::Bypass, "waveform_path": null,
-            "conform_path": null, "thumbnails_dir": null, "file_hash_blake3": "abc",
+            "conform_path": null, "thumbnails_dir": null, "file_hash_blake3": hash,
             "file_size": 1, "file_mtime": 0, "imported_at": chrono::Utc::now(),
         }))
         .unwrap();
@@ -378,7 +382,15 @@ mod tests {
         let out = Command::new(crate::ffmpeg::ffmpeg_path())
             .args(["-v", "error", "-i"])
             .arg(path)
-            .args(["-vf", "scale=8:8", "-pix_fmt", "gray", "-f", "rawvideo", "-"])
+            .args([
+                "-vf",
+                "scale=8:8",
+                "-pix_fmt",
+                "gray",
+                "-f",
+                "rawvideo",
+                "-",
+            ])
             .output()
             .unwrap();
         out.stdout
@@ -399,7 +411,7 @@ mod tests {
         let source = dir.path().join("ramp.mp4");
         let made = Command::new(crate::ffmpeg::ffmpeg_path())
             .args(["-v", "error", "-f", "lavfi", "-i"])
-            .arg("color=black:s=65x50:r=30000/1001,format=yuv420p,geq=lum='16+3*N':cb=128:cr=128")
+            .arg("color=black:s=66x50:r=30000/1001,format=yuv420p,geq=lum='16+3*N':cb=128:cr=128")
             .args(["-f", "lavfi", "-i"])
             .arg("aevalsrc='if(between(n,24000,24047),0.8,0)':s=48000")
             .args(["-frames:v", "60", "-t", "2.002", "-g", "25"])
@@ -426,8 +438,8 @@ mod tests {
         let mut sound = ConformReader::open(reversed.conform_path.as_ref().unwrap()).unwrap();
         let frames = sound.header.frame_count as usize;
         let pcm = sound.read_frames(0, frames).unwrap();
-        let first = pcm.iter().position(|s| s.abs() > 0.4).unwrap() as i64
-            / sound.header.channels as i64;
+        let first =
+            pcm.iter().position(|s| s.abs() > 0.4).unwrap() as i64 / sound.header.channels as i64;
         // The click ends at sample 24 048 of the source.
         let expected = crate::audio::mix::us_to_frame(done.origin_us) - 24_048;
         assert!((first - expected).abs() <= 1, "{first} is not {expected}");

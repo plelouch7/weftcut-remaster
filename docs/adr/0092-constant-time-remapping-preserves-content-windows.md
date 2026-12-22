@@ -24,6 +24,8 @@ playback.
   source window, `time_fraction` on keyframes, `fade_phase` on fades. Images
   and Motifs carry an unwrapped `content_window`; image looping happens only
   at frame sampling.
+- *A Video or Audio clip may carry a curve instead of one rate, and reverse
+  playback is a rendered file (ADR 0201).*
 - **A retime keeps the start and the selected content.** It snaps the new end
   to the clip's own grid, derives the actual rate from the snapped duration,
   and scales the clip's own keys and fades by that ratio (ids, curves and

@@ -392,11 +392,7 @@ pub(super) async fn detect_pauses(
         let map = |t: i64| {
             layer.t_start_us
                 + timing
-                    .local_between(
-                        src_in_us,
-                        origin,
-                        (t - layer.t_start_us + src_in_us) as f64,
-                    )
+                    .local_between(src_in_us, origin, (t - layer.t_start_us + src_in_us) as f64)
                     .round() as i64
         };
         pause.t_start_us = map(pause.t_start_us).max(layer.t_start_us);
