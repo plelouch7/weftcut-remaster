@@ -195,6 +195,7 @@ const frFR: Resources = {
     curve_middle: "Vitesse au milieu",
     curve_end: "Vitesse à la fin",
     curve_range: "Saisissez une vitesse entre {{min}}× et {{max}}×.",
+    direction: "Sens de lecture",
     reverse: "Inverser",
     reversing: "Inversion…",
     reverse_hint: "Lit le clip à l’envers. Une copie inversée de ce qu’il lit est écrite dans le dossier du projet ; inverser de nouveau revient à l’original.",

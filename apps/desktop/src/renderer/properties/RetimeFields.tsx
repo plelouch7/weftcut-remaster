@@ -228,7 +228,7 @@ export function RetimeFields({ layer, disabled, onMutated, fpsNum, fpsDen }: {
         </Button>
       </Field>
     </div>
-    {variable(layer) ? <div className="prop-retime-row">
+    {variable(layer) ? <><div className="prop-retime-row">
       <Field as="div" label={t('retime.curve')} hint={t('retime.curve_hint')}>
         {speeds.map((speed, at) => <div key={at} className="prop-retime-multiplier" title={t(CURVE_LABELS[at]!)}>
           <AppInput value={curveDraft?.at === at ? curveDraft.text : speed.toFixed(2)} mono inputMode="decimal"
@@ -240,12 +240,13 @@ export function RetimeFields({ layer, disabled, onMutated, fpsNum, fpsDen }: {
             onCancel={() => { setCurveDraft(null); setError(null); }} />
           <span className="prop-retime-multiplier-suffix" aria-hidden="true">×</span>
         </div>)}
-        <Button size="xs" variant="ghost" title={t('retime.reverse_hint')} aria-busy={reversing}
-          disabled={disabled || busy} onClick={() => void reverse()}>
-          {t(reversing ? 'retime.reversing' : 'retime.reverse')}
-        </Button>
       </Field>
-    </div> : null}
+    </div>
+    <Field as="div" label={t('retime.direction')} hint={t('retime.reverse_hint')}>
+      <Button size="xs" variant="outline" aria-busy={reversing} disabled={disabled || busy} onClick={() => void reverse()}>
+        {t(reversing ? 'retime.reversing' : 'retime.reverse')}
+      </Button>
+    </Field></> : null}
     {pitchLayers.length > 0 ? <label className="prop-hint prop-retime-checkbox">
       <input type="checkbox" checked={pitchOn === pitchLayers.length} disabled={disabled || busy}
         ref={input => { if (input) input.indeterminate = pitchMixed; }}

@@ -1135,7 +1135,8 @@ and `set_project_settings` (unrecorded; unknown keys and empty patches
 refused; answers `{ settings, changed }`).
 
 Time remapping: `retime_layers` (an absolute rate — source µs per timeline µs,
-so 2/1 is double speed at half the length — or a target duration; keeps starts
+so 2/1 is double speed at half the length — a target duration, or, for Video and
+Audio, a `Curve` of speeds at fractions of the content; keeps starts
 and source windows; `preserve_pitch` sets the policy of the Audio and Group
 clips among the targets, with or without a target). Nothing is expanded: the
 answer's `unretimed_partners` names the link partners left at their old rate.

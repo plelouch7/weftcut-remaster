@@ -21,7 +21,7 @@ History lives in `apps/desktop/src/main/state/history.ts`; per-op routing in
 | layer, track, marker, transition, link and Group edits; `rename_track`; `set_role_gain` | yes |
 | `move_layers_to_new_track` | yes — **one** entry: the new track, every moved layer and every source track it emptied |
 | `update_track_flags` (eye / M / S / lock), `update_role_flags`, `clear_audio_solos` | no — undo never flips a track or role control |
-| `add_media_item`, `set_media_workspace_paths`, `set_media_derivatives`, `set_media_hash` | no |
+| `add_media_item`, `set_media_workspace_paths`, `set_media_derivatives`, `set_media_hash`, `set_media_reversal` | no |
 | `remove_media` with no referencing layers | no — mirror of an import |
 | `remove_media { force: true }` with referencing layers | yes — the cascade is `delete_layers`' delete |
 | `update_project_settings` (incl. `shot_review`, `pause_review`) | no |
@@ -583,6 +583,21 @@ members needs rate 1. Agents: `retime_layers` (rate or duration, and the
 `preserve_pitch` policy; its answer names the link partners left at their old
 rate; [mcp.md](mcp.md)). Code: `renderer/properties/RetimeFields.tsx`,
 `renderer/retimePlan.ts`, `main/state/mutations/retime.ts`.
+
+**Variable speed** (Video and Audio): three fields under the Retime row give the
+speed at the start, the middle and the end of the clip, changing in a straight
+line between them; the length follows. Three equal speeds, *Reset to 1×* or a
+typed multiplier make it constant again, and a typed duration keeps the shape.
+The multiplier then shows the average. **Reverse**, below them, writes what
+the clip plays backwards to `Media/Reversed/` and points the clip and its aligned
+link members on that media at the file, as one undo entry; pressing it again
+returns to the original. The clip keeps its length, speeds, keys and fades in
+timeline order, its anchored markers follow their picture, and it can be trimmed
+outwards by up to 2 s. A clip playing silence past its media, or one whose sound
+is still being prepared, is refused.
+([ADR 0201](adr/0201-speed-varies-along-a-curve-and-a-reversed-clip-plays-a-reversed-file.md);
+`main/state/reverse.ts`, `main/state/mutations/reverse.ts`,
+`native/src/jobs/reverse.rs`.)
 
 ## Split at the playhead
 

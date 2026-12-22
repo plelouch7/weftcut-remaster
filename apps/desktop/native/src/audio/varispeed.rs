@@ -23,14 +23,26 @@ pub(super) async fn render(
 ) -> Result<PathBuf> {
     let origin = timing.content_time(src_in_us, 0.0);
     let pitch = timing.preserve_pitch != Some(false);
-    let key = digest(&("varispeed", 1, source, timing.curve(), origin, duration_us, pitch))?;
+    let key = digest(&(
+        "varispeed",
+        1,
+        source,
+        timing.curve(),
+        origin,
+        duration_us,
+        pitch,
+    ))?;
     let dest = dir.join(format!("retime-{key}.vconf"));
     if crate::cache::cached_ok(&dest) {
         crate::cache::touch_if_stale(&dest);
         return Ok(dest);
     }
-    let (source, timing, target, cancel) =
-        (source.to_path_buf(), timing.clone(), dest.clone(), cancel.clone());
+    let (source, timing, target, cancel) = (
+        source.to_path_buf(),
+        timing.clone(),
+        dest.clone(),
+        cancel.clone(),
+    );
     tokio::task::spawn_blocking(move || -> Result<()> {
         let mut reader = ConformReader::open(&source)?;
         let channels = reader.header.channels;
@@ -63,7 +75,11 @@ fn kernel() -> Vec<f32> {
     (0..=LOBES * STEPS)
         .map(|i| {
             let x = i as f64 / STEPS as f64;
-            let sinc = if i == 0 { 1.0 } else { (PI * x).sin() / (PI * x) };
+            let sinc = if i == 0 {
+                1.0
+            } else {
+                (PI * x).sin() / (PI * x)
+            };
             (sinc * 0.5 * (1.0 + (PI * x / LOBES as f64).cos())) as f32
         })
         .collect()
@@ -93,7 +109,10 @@ fn resample(
         let scale = (positions[i + 1] - positions[i]).max(1.0);
         let center = positions[i] - first as f64;
         let reach = LOBES as f64 * scale;
-        let (lo, hi) = ((center - reach).ceil() as usize, (center + reach).floor() as usize);
+        let (lo, hi) = (
+            (center - reach).ceil() as usize,
+            (center + reach).floor() as usize,
+        );
         let mut sum = 0.0;
         for frame in lo..=hi.min(count - 1) {
             let x = (frame as f64 - center).abs() / scale * STEPS as f64;
@@ -254,7 +273,9 @@ mod tests {
     }
 
     async fn play(source: &Path, timing: &TimingFields, dir: &Path) -> Vec<f32> {
-        let path = render(source, timing, 0, 2_000_000, dir, &None).await.unwrap();
+        let path = render(source, timing, 0, 2_000_000, dir, &None)
+            .await
+            .unwrap();
         let mut reader = ConformReader::open(&path).unwrap();
         assert_eq!(reader.header.frame_count, 96_000);
         reader.read_frames(0, 96_000).unwrap()
@@ -272,8 +293,13 @@ mod tests {
             let pcm = play(&source, &ramp(pitch), dir.path()).await;
             let (slow, quick) = (hertz(&pcm[4_800..43_200]), hertz(&pcm[52_800..91_200]));
             assert!((slow - 440.0).abs() < 5.0, "pitch {pitch}: {slow} Hz at 1x");
-            assert!((quick - fast).abs() < 15.0, "pitch {pitch}: {quick} Hz at 3x");
-            let loudest = pcm[4_800..91_200].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            assert!(
+                (quick - fast).abs() < 15.0,
+                "pitch {pitch}: {quick} Hz at 3x"
+            );
+            let loudest = pcm[4_800..91_200]
+                .iter()
+                .fold(0.0f32, |m, v| m.max(v.abs()));
             assert!((0.18..0.22).contains(&loudest), "level {loudest}");
         }
     }
@@ -292,7 +318,10 @@ mod tests {
             let peak = (0..out.len())
                 .max_by(|&a, &b| out[a].abs().total_cmp(&out[b].abs()))
                 .unwrap() as i64;
-            assert!((peak - 72_000).abs() <= slack, "pitch {pitch}: click at {peak}");
+            assert!(
+                (peak - 72_000).abs() <= slack,
+                "pitch {pitch}: click at {peak}"
+            );
         }
     }
 }

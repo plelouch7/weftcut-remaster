@@ -1020,3 +1020,11 @@ Group's child state is untouched. Composition clocks compose rational origins an
 rates; only the final sample / display boundary is quantized. Non-unit-rate Group
 membership changes and ungrouping are refused. Rationale:
 [ADR 0092](adr/0092-constant-time-remapping-preserves-content-windows.md).
+
+VideoClip and Audio also accept `{ kind: "Curve", offset_us, knots: [{ t_us,
+c_us }, …] }`, a speed that varies: 2 to 256 knots of whole µs from `(0, 0)`,
+both coordinates strictly rising, straight between knots. `offset_us` is where
+the clip starts on the knots' clock; trims and splits change it alone. A pool
+item written by a reversal carries `reversed_from: { media, origin_us }`: it
+plays source time `s` of `media` at `origin_us - s`. Rationale:
+[ADR 0201](adr/0201-speed-varies-along-a-curve-and-a-reversed-clip-plays-a-reversed-file.md).

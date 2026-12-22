@@ -189,6 +189,7 @@ const enUS = {
     "curve_middle": "Speed in the middle",
     "curve_end": "Speed at the end",
     "curve_range": "Enter a speed between {{min}}× and {{max}}×.",
+    "direction": "Direction",
     "reverse": "Reverse",
     "reversing": "Reversing…",
     "reverse_hint": "Play the clip backwards. A reversed copy of what it plays is written to the project folder; reversing again returns to the original.",

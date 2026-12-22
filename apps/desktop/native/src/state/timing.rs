@@ -186,7 +186,10 @@ impl TimingFields {
         let origin = self.content_window.as_ref().map_or(origin_us, |w| w.in_us);
         origin as f64
             + self.source_phase.as_ref().map_or(0.0, |p| p.in_.value())
-            + self.time_map.as_ref().map_or(local_us, |m| m.elapsed(local_us))
+            + self
+                .time_map
+                .as_ref()
+                .map_or(local_us, |m| m.elapsed(local_us))
     }
     pub fn source_end(&self, end_us: i64) -> f64 {
         self.content_window.as_ref().map_or(end_us, |w| w.out_us) as f64

@@ -55,11 +55,17 @@ pub enum TransitionKind {
     /// Linear blend from `from_layer` to `to_layer` over the window.
     Crossfade,
     /// A hard boundary sweeps the frame in `direction`, revealing `to_layer`.
-    Wipe { direction: TransitionDirection },
+    Wipe {
+        direction: TransitionDirection,
+    },
     /// `to_layer` glides in over `from_layer`, moving in `direction`.
-    Slide { direction: TransitionDirection },
+    Slide {
+        direction: TransitionDirection,
+    },
     /// Both layers travel in `direction`, `to_layer` right behind `from_layer`.
-    Push { direction: TransitionDirection },
+    Push {
+        direction: TransitionDirection,
+    },
     /// Through flat black, or white, at the middle of the window.
     DipToBlack,
     DipToWhite,
