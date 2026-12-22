@@ -13,6 +13,8 @@
 // (Uuid/TimeUs/Rational) and renderer/grid.ts (GridDomain, re-exported from
 // here); TypeScript's structural typing makes them interchangeable.
 
+import type { LutProblem } from './effects/cube'
+
 export type Uuid = string
 export type TimeUs = number
 export interface Rational { num: number; den: number }
@@ -249,6 +251,8 @@ export type CommandError =
   // An audio effect is a whole-clip operation, so its params are static only.
   // Raised by both effect-param write entries, `set_keyframe` included.
   | { error: 'AudioEffectParamStatic'; effect: Uuid; param: string }
+  // `apply_lut` read the file and it is no usable LUT; nothing was written.
+  | { error: 'LutRefused'; path: string; reason: LutProblem }
   // ── Composition rate lock (spec R2-D1) ──
   // An fps change re-snaps every layer edge, Motif `src_in_us`, the composition
   // duration and every marker: each edit point moves by up to half a new frame and

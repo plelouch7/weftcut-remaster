@@ -67,9 +67,10 @@ const PROPERTY_DESCRIPTION_CAP = 260
  *  Raised by 1,000 B for `blend_mode`, whose enum of modes sits in all six
  *  visual variants of `update_layer_params`, by 1,000 B for the
  *  `freeze_frame` tool, by 1,000 B for the speed curve of
- *  `retime_layers`: a third target, its points and their bounds, and by 1,000 B
- *  for the `detect_beats` tool. */
-const CATALOG_BYTE_BUDGET = 162_000
+ *  `retime_layers`: a third target, its points and their bounds, by 1,000 B
+ *  for the `detect_beats` tool, and by 1,000 B for `apply_lut`: a LUT is a file,
+ *  which no number param of `add_effect` can name. */
+const CATALOG_BYTE_BUDGET = 163_000
 
 function compact(v: unknown): string { return JSON.stringify(v) }
 

@@ -4,6 +4,7 @@ import { layerDisplayName } from "../lib/layerName";
 import { trackDisplayName } from "../lib/trackName";
 import { getMotif } from "../render/motifs/catalog";
 import { currentOpenComposition, useProjectStore } from "../state/projectStore";
+import { LUT_MAX_SIZE } from "../../shared/effects/cube";
 import type {
   CommandError,
   Rational,
@@ -379,6 +380,14 @@ const COMMAND_COPY: { [C in CommandCode]: Spec<CommandOf<C>> } = {
   EffectIndexOutOfRange: { tier: "generic" },
   EffectKindNotApplicable: { tier: "generic" },
   AudioEffectParamStatic: { tier: "generic" },
+  LutRefused: {
+    tier: "curated",
+    key: "errors.lut_refused",
+    args: (e, ctx) => ({
+      file: e.path.split(/[\\/]/).pop(),
+      reason: ctx.t(`errors.lut_reason.${e.reason}`, { max: LUT_MAX_SIZE }),
+    }),
+  },
   // Raised only by the MCP repoint (`update_layer_params { media_id }`); no UI
   // gesture sends one.
   MediaKindMismatch: { tier: "generic" },

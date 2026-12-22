@@ -31,7 +31,7 @@ const EXPECTED_TOOL_NAMES = new Set<string>([
   'update_link', 'read_project',
   'create_checkpoint', 'restore_checkpoint', 'begin_agent_session', 'end_agent_session', 'export_captions', 'open_project', 'create_project', 'open_side_preview',
   'create_tacks', 'update_tack', 'reply_tack', 'delete_tacks', 'check_composition', 'restyle_to_taste',
-  'apply_subtitles', 'auto_split_by_shot', 'remove_pauses',
+  'apply_subtitles', 'auto_split_by_shot', 'remove_pauses', 'apply_lut',
 ])
 
 describe('MCP tool table projections', () => {

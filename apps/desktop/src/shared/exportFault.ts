@@ -38,6 +38,8 @@ export type ExportFault = { detail?: string } & (
   | { error: 'EncoderFailed'; stream: 'video' | 'audio' | null; encoder: FaultEncoder | null; codec: string | null; bit_depth: number | null;
       width: number | null; height: number | null; stage: 'start' | 'encode' | 'finish' | 'stalled'; frames_sent: number | null }
   | { error: 'MotifUnavailable'; motif_ids: string[]; motifs: UnavailableMotif[] }
+  /** Files of the project's `LUTs/` a drawn clip is graded with. */
+  | { error: 'LutUnavailable'; luts: string[]; layer_ids: string[] }
   /** `t_us` is the root timeline's time of the frame that failed. */
   | { error: 'MotifFrameFailed'; motif_id: string; layer_id: string; t_us: number; cause: MotifErrorCode }
   | { error: 'MediaUnavailable'; media: Array<FaultMedia & { state: 'missing' | 'changed' }>; layer_ids: string[] }
@@ -187,6 +189,15 @@ const RULES: { [K in ExportFaultKind]: KindRule<K> } = {
       count: f.motifs.length,
       motifs: f.motifs.map(m => t('export.failed_motif_item', { motif: m.motif_id, status: t(`motif_picker.status.${m.status}`) })).join(t('export.list_separator')),
     }),
+  },
+  LutUnavailable: {
+    refusal: 'invalid_request', job: 'export_failed',
+    cause: f => `LUT file(s) ${list(f.luts)} could not be read from the project's LUTs folder, and clip(s) ${list(f.layer_ids)} are graded with them; nothing was exported`,
+    next: () => 'call apply_lut with the .cube file on each of those effects, or delete_effect on them; ask the user where the file went; then call start_export with a new request_id',
+    options: f => [{ action: 'call', tool: 'apply_lut', change: ['effect_id', 'path'], layer_ids: f.layer_ids },
+      { action: 'call', tool: 'delete_effect', change: ['effect_id'], layer_ids: f.layer_ids },
+      { action: 'ask_user', about: 'where the LUT file went' }, AGAIN],
+    detail: (t, f) => t('export.fault.lut_unavailable', { files: f.luts.join(t('export.list_separator')) }),
   },
   MotifFrameFailed: {
     refusal: 'internal', job: 'export_failed',

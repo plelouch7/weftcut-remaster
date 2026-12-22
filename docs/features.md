@@ -638,6 +638,25 @@ menu and palette. Resolution: `apps/desktop/src/renderer/commands/splitAtPlayhea
   outgoing tail made only of the material the transition borrowed. Deleting
   that transition deletes the tail with it, in one undo step (ADR 0048).
 
+## Color grading
+
+Grading is effects in the clip's chain (Effect Panel, `add_effect`), applied top
+to bottom, each param keyframeable; 0 leaves the picture untouched.
+
+- **White balance**: temperature (blue to orange) and tint (green to magenta).
+- **Shadows** and **highlights**: move dark or bright tones alone. Black, white
+  and the other half of the range stay.
+- **Vibrance**: saturation weighted towards muted colours.
+- **Color balance**: red, green and blue separately in the shadows (lift), the
+  midtones (gamma) and the highlights (gain).
+- **LUT**: a 3D `.cube` file, 2 to 65 points per axis, with a strength. It is read
+  as a display-referred BT.709 look: a LUT made for camera log footage expects
+  log input, and the app decodes to display values. 1D LUTs are refused.
+
+A LUT file is copied into the project's `LUTs/` folder, so it travels with Save As
+and a pack (ADR 0202). When the copy is gone the card says so and the preview
+shows the clip without it; an export stops instead of shipping an ungraded clip.
+
 ## Freeze frame
 
 *Freeze frame* (`Shift+H`) holds the picture under the playhead for 3 s and

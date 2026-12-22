@@ -18,11 +18,21 @@ Motif capture and caching: [`motifs.md`](motifs.md).
 - **Per-layer effects** are Pixi filter chains. Project state holds the
   instances and their keyframeable params; the renderer owns the catalog
   (`effects/effectRegistry.ts`: blur, chroma key, sharpen, brightness,
-  contrast, highlights, saturation, and the circle, rectangle and gradient
-  masks; chroma key, highlights, sharpen and the masks are shaders authored
+  contrast, highlights, shadows, saturation, vibrance, white balance, colour
+  balance, LUT, and the circle, rectangle and gradient masks; brightness,
+  contrast, saturation and white balance are matrices on Pixi's
+  `ColorMatrixFilter`, blur is stock, the rest are shaders authored
   here).
   `EffectChain` caches filters per layer. See
   [ADR 0027](adr/0027-per-layer-effects-pixi-filter-chains.md).
+- **LUTs** ([ADR 0202](adr/0202-a-lut-is-a-file-the-project-keeps.md)): a `.cube`
+  becomes one size² × size `rgba16float` texture
+  (`effects/lutStore.ts`), read by texel with tetrahedral interpolation, so both
+  backends draw the same picture. The window reads a file on first use and
+  composites again when it arrives; until then, or when it is missing, the
+  effect passes the picture through. `runExport` reads every LUT the range draws
+  (`effects/lutsToDraw.ts`) before the Worker starts and fails with
+  `LutUnavailable` when one is missing.
 - **Crop** is the last filter on a video sprite: after the effect chain,
   before transition capture, and applied even when preview effects are
   bypassed. One cached `CropFilter` per layer (`render/CropFilter.ts`,

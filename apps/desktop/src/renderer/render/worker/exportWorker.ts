@@ -35,6 +35,7 @@ import { PackYuv420p10 } from "../tenbit/PackYuv420p10";
 import { PackYuvPlanar } from "../yuv/PackYuvPlanar";
 import { webgpuDeviceOf } from "../webgpuDevice";
 import { loadFontsIntoFaceSet, syncFaces } from "../fonts/loadFontsIntoFaceSet";
+import { seedLut } from "../effects/lutStore";
 import { initEval } from "@/eval";
 import { MotifFrameInbox, closeMotifPacket } from "./motifStream";
 import { paceSystemTicker } from "../pixiSystemTicker";
@@ -133,6 +134,8 @@ async function runExport(req: Extract<ExportRequest, { type: "start" }>) {
   const nativeSink = sinkFmt !== null;
   // Stills: render as export does, then hand each frame back as a JPEG.
   const stills = !nativeSink ? req.stills ?? null : null;
+
+  for (const [name, text] of Object.entries(req.luts)) seedLut(name, text);
 
   // Register every font Text draws with into the Worker's font set BEFORE
   // the renderer initializes, the way preview does. OffscreenCanvas has no

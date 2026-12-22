@@ -98,6 +98,7 @@ const SAMPLES: { [K in CommandError['error']]: Array<Extract<CommandError, { err
   EffectIndexOutOfRange: [{ error: 'EffectIndexOutOfRange', index: 4, len: 2 }],
   EffectKindNotApplicable: [{ error: 'EffectKindNotApplicable', kind: 'audio.denoise', layer_kind: 'Text' }],
   AudioEffectParamStatic: [{ error: 'AudioEffectParamStatic', effect: X1, param: 'strength' }],
+  LutRefused: [{ error: 'LutRefused', path: '/home/u/look.cube', reason: 'one_dimensional' }],
   FpsLockedByContent: [{ error: 'FpsLockedByContent', current: { num: 30, den: 1 }, requested: { num: 25, den: 1 }, layer_count: 3, locked_by: 'current' }],
   MediaKindMismatch: [
     { error: 'MediaKindMismatch', layer: L1, layer_kind: 'ImageOverlay', media: X1, media_kind: 'Video', link: null },

@@ -19,6 +19,8 @@ import { isAudioKind } from '../../../shared/audioEffects/catalog'
 export interface EffectPatch {
   enabled?: boolean | null
   params?: Record<string, Animated<number> | null> | null
+  /** Sent by `apply_lut` (../lut.ts) alone, which has stored the file. */
+  lut?: string
 }
 
 /** Locate the layer's effect chain or throw LayerNotFound. */
@@ -79,6 +81,7 @@ export function applyUpdateEffect(p: Project, layerId: Uuid, effectId: Uuid, pat
     }
   }
   if (typeof patch.enabled === 'boolean') e.enabled = patch.enabled
+  if (patch.lut !== undefined) e.lut = patch.lut
   if (patch.params && typeof patch.params === 'object') {
     // The SECOND effect-param write entry, alongside applyUpdateLayerParamTrack's
     // `effects[..].params[..]` path — so quantization has to happen at both or the

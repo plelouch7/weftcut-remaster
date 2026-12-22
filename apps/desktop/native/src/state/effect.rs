@@ -19,6 +19,9 @@ pub struct Effect {
     pub enabled: bool,
     #[serde(default)]
     pub params: BTreeMap<String, Animated<f64>>,
+    /// A `lut` effect's file, by its name in the project's `LUTs/`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lut: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -48,5 +51,18 @@ mod tests {
         assert_eq!(e.kind, "blur");
         assert!(e.enabled);
         assert!(e.params.is_empty());
+    }
+
+    /// A dropped field would lose the project's LUT on the way through Rust.
+    #[test]
+    fn a_lut_effect_keeps_its_file_and_others_gain_none() {
+        let wire = serde_json::json!({
+            "id": "00000000-0000-0000-0000-000000000021",
+            "kind": "lut", "enabled": true, "params": {}, "lut": "look-0a1b2c3d.cube",
+        });
+        let e: Effect = serde_json::from_value(wire.clone()).expect("a lut effect deserializes");
+        assert_eq!(serde_json::to_value(&e).unwrap(), wire);
+        let plain = Effect { lut: None, ..e };
+        assert!(serde_json::to_value(&plain).unwrap().get("lut").is_none());
     }
 }

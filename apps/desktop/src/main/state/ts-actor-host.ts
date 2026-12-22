@@ -57,6 +57,7 @@ import type { RecentsStore } from '../recents'
 import { tasteView } from '../taste/view'
 import { collectExtendedStyle, styleOutsideProject } from '../taste/projectStyles'
 import { portabilityReport } from './portability'
+import { readLut } from './lut'
 import type { PortabilityReport } from '../../shared/portability'
 import { trashUntrackedMotifFolder } from './untrackedMotifFolder'
 import { AuditStore } from '../lint/audits'
@@ -1279,6 +1280,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
         return actor.snapshot().settings
       case 'saveStatus':
         return saveStatus
+      case 'lut': return readLut(deps.workspaceDir(), args.name)
       case 'portability':
         if (channel === 'project_portability') {
           // The user opened the check (or the pack dialog): copy into

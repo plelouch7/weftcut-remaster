@@ -730,6 +730,9 @@ One line per tool with a near neighbour: why both exist (convention 6).
   motion; Path refuses it) vs the whole record, motion included.
 - `add_effect` vs `update_effect`: adds a working effect with its params vs
   patches one already on the layer.
+- `apply_lut` vs `add_effect`: a LUT needs a file, so `add_effect { kind: "lut" }`
+  alone adds an effect that changes nothing until `apply_lut { effect_id }`
+  gives it one.
 - `create_group` vs `add_layers` kind `group` vs `add_group_members`:
   pre-composes layers into a new composition vs places another instance of one
   vs moves layers into an existing Group.
@@ -1044,6 +1047,14 @@ written to a keyframed param replaces its keys), `move_effect`,
 param is keyframed as `effects[<id>].params[<key>]` with no prior write. An id
 that names no effect on the layer is `EffectNotFound`. `audio.*` params are
 static only (`AudioEffectParamStatic`).
+
+`apply_lut { layer_id, path, effect_id?, amount? }` grades a layer with a 3D
+`.cube` file as one edit: the file is checked, copied into the project's `LUTs/`
+([features.md](features.md#color-grading)) and drawn by a new `lut` effect, or by
+`effect_id`. It answers the effect record plus `lut`, the stored name. A file it
+cannot use is `LutRefused` with a `reason` (`unreadable`, `too_large`,
+`not_cube`, `one_dimensional`, `size`, `domain`, `incomplete`) and nothing is
+written. An export whose LUT file is gone fails with `LutUnavailable`.
 
 Keyframes (timeline-absolute µs; record: [data-model.md](data-model.md#animated-values),
 ADR 0058) are five tools over one track write:
@@ -1566,7 +1577,7 @@ sentence is a standing cost.
   doc), or the moment-of-failure explanation (the error message).
 - **Gates**: `mcp.description-budget.test.ts` caps descriptions at 700 chars
   (≤ 17 allowlisted complex tools at 1100), nested property descriptions at
-  260, and the compact tools array at 160,000 UTF-8 bytes; it also refuses
+  260, and the compact tools array at 163,000 UTF-8 bytes; it also refuses
   `$schema`, `title`, `format` and `default: null` in schemas.
   `mcp.schema-semantics` pins enums and variants to the parsers and refuses
   a root-level branch or an arm that drops a sibling field.

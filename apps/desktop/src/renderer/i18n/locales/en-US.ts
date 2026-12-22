@@ -1649,6 +1649,7 @@ const enUS = {
     "list_voices": "List voices",
     "apply_subtitles": "Apply subtitles",
     "auto_split_by_shot": "Split into shots",
+    "apply_lut": "Apply LUT",
     "remove_pauses": "Remove pauses",
     "resources/read": "Read resource",
     "resources/list": "List resources",
@@ -2057,6 +2058,16 @@ const enUS = {
       "Can't trim “{{layer}}” to {{time}} — outside the clip's range.",
     split_outside_layer:
       "Can't split “{{layer}}” at {{time}} — the position is outside the clip.",
+    lut_refused: "Can’t use “{{file}}”: {{reason}}",
+    lut_reason: {
+      unreadable: "the file can’t be read.",
+      too_large: "the file is too large.",
+      not_cube: "it is not a 3D LUT in .cube format.",
+      one_dimensional: "it is a 1D LUT; only 3D LUTs are supported.",
+      size: "its size is over {{max}} points per axis or not valid.",
+      domain: "its value range (DOMAIN) is not valid.",
+      incomplete: "the file is incomplete or damaged.",
+    },
     transition_insufficient_handle:
       "“{{layer}}” has only {{available}} of source handle — not enough for this transition.",
     transition_restore_collision:
@@ -2225,6 +2236,7 @@ const enUS = {
     fault: {
       renderer_unavailable: "The app window that renders the export closed or wasn't ready, so the export stopped.",
       encoder_failed: "The encoder failed while exporting.",
+      lut_unavailable: "LUT files missing or unreadable: {{files}}. Nothing was exported. Choose them again in the clip’s effects, or remove the LUT effect.",
       motif_frame_failed: "A Motif couldn't render a frame during the export.",
       media_unavailable: "{{labels}} is missing or changed on disk, so nothing was exported. Relink or re-import it, then export again.",
       destination_refused: "The export can't be saved to {{path}}. Choose another folder or a shorter name.",
@@ -2932,6 +2944,46 @@ const enUS = {
       name: "Highlights",
       desc: "Adjust bright tones with a soft transition, protecting darker tones",
       params: { amount: "Amount" },
+    },
+    shadows: {
+      name: "Shadows",
+      desc: "Lift or deepen dark tones, protecting brighter tones",
+      params: { amount: "Amount" },
+    },
+    vibrance: {
+      name: "Vibrance",
+      desc: "Strengthen muted colors without oversaturating vivid ones",
+      params: { amount: "Amount" },
+    },
+    white_balance: {
+      name: "White balance",
+      desc: "Warm or cool the picture, and correct a green or magenta cast",
+      params: { temperature: "Temperature", tint: "Tint" },
+    },
+    color_balance: {
+      name: "Color balance",
+      desc: "Adjust red, green and blue separately in the shadows, midtones and highlights",
+      params: {
+        shadowsR: "Shadows · red",
+        shadowsG: "Shadows · green",
+        shadowsB: "Shadows · blue",
+        midtonesR: "Midtones · red",
+        midtonesG: "Midtones · green",
+        midtonesB: "Midtones · blue",
+        highlightsR: "Highlights · red",
+        highlightsG: "Highlights · green",
+        highlightsB: "Highlights · blue",
+      },
+    },
+    lut: {
+      name: "LUT",
+      desc: "Apply a .cube grading file",
+      params: { amount: "Strength" },
+      file: "File",
+      choose: "Choose a LUT file…",
+      replace: "Replace the LUT file…",
+      file_filter: "3D LUT (.cube)",
+      missing: "“{{file}}” is not in the project’s LUTs folder. The clip shows without this LUT.",
     },
     saturation: {
       name: "Saturation",

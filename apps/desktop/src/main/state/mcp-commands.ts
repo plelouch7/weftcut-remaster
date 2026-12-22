@@ -23,6 +23,7 @@ import type { EffectPatch } from './mutations/effects'
 import type { MarkerPatch } from './mutations/markers'
 import type { LayerParamsPatch } from './mutations/params'
 import { EFFECT_KINDS, effectParamSpecs } from '../../shared/effects/params'
+import { LUT_MAX_BYTES, LUT_MAX_SIZE, type LutProblem } from '../../shared/effects/cube'
 import { positionProblem } from '../../shared/position'
 import { sortKeys } from './canonical'
 import { CANVAS_MAX, CANVAS_MIN, DEFAULT_CANVAS, FPS_OPTIONS, canvasSizeError, validateProjectName } from '../../shared/newProject'
@@ -594,6 +595,17 @@ export function parseLayerParamsPatch(v: unknown): LayerParamsPatch & { scale_li
   if (out.scale_linked === true && typeof out.scale_x === 'number' && typeof out.scale_y === 'number' && out.scale_x !== out.scale_y)
     throw new McpArgError(`patch: scale_linked true with scale_x ${out.scale_x} and scale_y ${out.scale_y} names two scales for one link — send one axis (both take it) or equal values`, 'patch.scale_linked')
   return out as LayerParamsPatch & { scale_linked?: boolean }
+}
+
+/** Why `apply_lut` refused a file, as a sentence on its path. */
+const LUT_REFUSALS: Record<LutProblem, string> = {
+  unreadable: 'does not exist, is not a file or cannot be read; pass the absolute path of a .cube file',
+  too_large: `is over ${LUT_MAX_BYTES / (1024 * 1024)} MB, more than any supported LUT holds`,
+  not_cube: 'is not a 3D .cube LUT (no LUT_3D_SIZE, or lines that are not three numbers)',
+  one_dimensional: 'is a 1D LUT, which is not supported; export it as a 3D .cube',
+  size: `has a LUT_3D_SIZE outside 2–${LUT_MAX_SIZE}; export it again at 33 or ${LUT_MAX_SIZE}`,
+  domain: 'has a DOMAIN_MIN / DOMAIN_MAX that is not three rising numbers',
+  incomplete: 'does not hold LUT_3D_SIZE³ colours; the file is cut short or damaged',
 }
 
 /** `add_effect`'s kind: one of the two catalogs' (`shared/effects/params.ts`).
@@ -1241,6 +1253,8 @@ function commandErrorArm(e: CommandError, tool?: string): McpToolErrorJson {
   // shared/commandErrors.ts; `mcp.error-vocabulary` enumerates the vocabulary
   // so a new variant cannot fall through to a bare name. ──
   switch (e.error) {
+    case 'LutRefused':
+      return { code: 'invalid_params', message: `${e.path} ${LUT_REFUSALS[e.reason]}. Nothing was changed.`, data: { error: 'LutRefused', path: e.path, reason: e.reason } }
     case 'ShiftLinkStraddles':
       return { code: 'invalid_params', message: `link ${e.link} has a member starting before ${e.from_t_us} µs and another at or after it: a sweep from that time would move one and not the other, slipping their sync. Move the whole link with move_layers { layer_ids }, or pick a t_from_us that does not split the link; project://links lists its members`, data: { error: 'ShiftLinkStraddles', link: e.link, t_from_us: e.from_t_us } }
     case 'RetimeRejected': return { code: 'invalid_params', message: `${retimeRefusal(e.reason)}. Nothing was changed`, data: { error: e.error, ...e.reason } }
@@ -2568,6 +2582,21 @@ export const MCP_TOOL_DEFS: ReadonlyArray<McpToolDef> = [
     description: "Split a VideoClip at cached analyze_clip shot cuts as one edit. min_shot_us defaults to 500000. drop_short deletes shorter shots and overlapping link members. Returns layer_ids in timeline order (the original id alone when no interior cut exists) and `siblings: [{ layer_id, segments }]`, each link partner cut with it.",
     inputSchema: { type: 'object', properties: { layer_id: { type: 'string', description: 'The VideoClip to split.' }, min_shot_us: US_SCHEMA('Shortest shot to keep; default 500000'), drop_short: { type: 'boolean', description: 'Also delete segments shorter than min_shot_us, with the overlapping members of their link. Default false.' } }, required: ['layer_id'] },
     parseDedicated: (a) => ({ layer: parseUuid(a.layer_id, 'layer_id'), min_shot_us: parseNumOpt(a.min_shot_us, 'min_shot_us'), drop_short: parseBoolOpt(a.drop_short, 'drop_short', false) }) },
+  { name: 'apply_lut', exec: 'dedicated', annotations: ANN_WRITE,
+    description: "Grade a visual layer with a 3D `.cube` LUT, as one edit: the file is copied into the project's `LUTs/` and a `lut` effect is added last in the chain, or `effect_id`'s file is replaced. Returns the effect record with `lut`, the stored name. 1D LUTs are refused.",
+    inputSchema: { type: 'object', properties: {
+      layer_id: LAYER_ID_SCHEMA,
+      path: { type: 'string', description: 'The .cube file, absolute or relative to the project folder.' },
+      effect_id: { type: 'string', description: 'An existing `lut` effect to repoint. Omit to add one.' },
+      amount: { type: 'number', description: 'Strength, 0–100. Omit for 100, or to keep the effect\'s own.' },
+    }, required: ['layer_id', 'path'] },
+    parseDedicated: (a) => {
+      refuseUnknownArgs(a, ['layer_id', 'path', 'effect_id', 'amount'], 'apply_lut')
+      if (typeof a.path !== 'string' || a.path === '') throw new McpArgError('path must name a .cube file', 'path')
+      const amount = parseNumOpt(a.amount, 'amount')
+      if (amount !== undefined) checkEffectParamValues('lut', 'amount', [amount], 'amount')
+      return { layer: parseUuid(a.layer_id, 'layer_id'), path: a.path, ...(a.effect_id === undefined ? {} : { effect: parseUuid(a.effect_id, 'effect_id') }), ...(amount === undefined ? {} : { amount }) }
+    } },
   { name: 'remove_pauses', exec: 'dedicated', annotations: ANN_DESTRUCTIVE,
     description: "Cut pauses out of the audio a clip plays and ripple downstream, as one edit. `layer_id` is an Audio layer, or a VideoClip read through its linked Audio member; link members are cut together, on the frame grid. `pauses` cuts exactly those ranges (`detect_pauses` output, e.g. the subset the user kept); without it the clip is detected at `threshold_db` / `min_pause_us` (detect_pauses' defaults). `pad_us` keeps 100000 µs of each pause on each side; a pause at a clip edge trims whole. Returns `{ surviving_layer_ids, removed, removed_us }`. To review first: `detect_pauses`, then one `create_tacks` batch. Refuses whole, before any write: `RippleInsideHole` (a layer on another track starts inside a pause), `RippleCollision`, `RippleLinkStraddles`, `RippleLockedLayer` / `TrackLocked`, `InvalidArgument` (pad too large, a pause outside the clip or overlapping another, a clip silent end to end).",
     inputSchema: { type: 'object', properties: {

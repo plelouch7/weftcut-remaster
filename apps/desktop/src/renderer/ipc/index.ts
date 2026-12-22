@@ -315,6 +315,8 @@ export interface EffectView {
   kind: string;
   enabled: boolean;
   params: Record<string, AnimTrack<number>>;
+  /// A `lut` effect's file, by its name in the project's `LUTs/`.
+  lut?: string;
 }
 
 /// Partial update for an effect — mirrors main's `EffectPatch`. Ordinary param
@@ -1522,6 +1524,16 @@ export async function updateEffect(
   patch: EffectPatch,
 ): Promise<void> {
   return invoke<void>("update_effect", { layerId, effectId, patch });
+}
+
+/// Copy a `.cube` file into the project and draw `effectId` with it.
+export async function applyLut(layerId: string, effectId: string, path: string): Promise<void> {
+  await invoke("apply_lut", { layer_id: layerId, effect_id: effectId, path });
+}
+
+/// The text of a file in the project's `LUTs/`, or null when it is not there.
+export function readLut(name: string): Promise<string | null> {
+  return invoke<string | null>("read_lut", { name });
 }
 
 /// Reorder an effect within its layer's chain (0 = applied first).

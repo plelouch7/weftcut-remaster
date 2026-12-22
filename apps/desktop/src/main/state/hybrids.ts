@@ -19,6 +19,7 @@ import { sourceInstantAt } from './mutations/markers'
 import { parseDiscardSegments } from './mutations/split'
 import { splitSiblings } from './mcp-results'
 import type { MediaImportDeps } from './mediaImport'
+import { applyLut } from './lut'
 import { playsNoSoundError, resolvePauseSubject } from './pauseSubject'
 import { snapFrameRound } from './snap'
 
@@ -789,7 +790,8 @@ export async function removePauses(
  *  Return-shape contract, and it is the MCP half that constrains it: server.ts
  *  stringifies whatever comes back into one `ToolResult` text block, so an arm
  *  listed in `mcp/mutationTools.ts` `HYBRID_TOOLS` returns a JSON string
- *  (apply_subtitles, synthesize_speech, auto_split_by_shot, remove_pauses).
+ *  (apply_subtitles, apply_lut, synthesize_speech, auto_split_by_shot,
+ *  remove_pauses).
  *  `drop_shot_markers`, `apply_shot_cuts`, `mark_pauses` and `mark_beats` have no MCP tool
  *  at all, so they return the object their IPC caller reads directly —
  *  `apply_shot_cuts` a union discriminated by the `mode` it was asked for, since
@@ -803,7 +805,7 @@ export async function removePauses(
  *
  *  Several of these arms are reachable from BOTH sides (`router.ts`
  *  `HYBRID_CHANNELS`): the renderer's speech dialogs call `apply_subtitles`
- *  and `synthesize_speech` by name. The shape stays the MCP one either way;
+ *  and `synthesize_speech` by name, and the Effect Panel `apply_lut`. The shape stays the MCP one either way;
  *  the renderer's typed wrapper parses it (`renderer/ipc/index.ts`).
  *
  *  Throws on a rejected actor write or an unhandled tool. */
@@ -813,6 +815,8 @@ export async function runHybrid(tool: string, args: Record<string, unknown>, dep
       // Reached by the agent's tool and by a Subtitle item dropped on the
       // timeline, which passes the drop time as `t_start_us`.
       return applySubtitles(args, deps)
+    case 'apply_lut':
+      return applyLut(args, deps)
     case 'synthesize_speech': {
       // Atomic: a named track outside the composition refuses before the paid
       // synthesis, and a placement the actor still refuses (an overlap) takes

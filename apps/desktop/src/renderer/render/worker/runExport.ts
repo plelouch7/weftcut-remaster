@@ -10,7 +10,7 @@
 // this resolves.
 
 import { convertFileSrc } from "@/bridge/ipc";
-import { openVideoSinkPort } from "../../ipc";
+import { openVideoSinkPort, readLut } from "../../ipc";
 import { openDecodeSession } from "../../ipc/decodeSession";
 import { faceBytes, loadBundledFontBytes } from "../fonts/registry";
 import { whenFontIndexComplete } from "../fonts/fontIndexStore";
@@ -23,6 +23,7 @@ import { referencedVideoMediaIds } from "../activeVideoLayers";
 import { rootCompositionOf } from "../../ipc/compositions";
 import { exportMotifPlanner } from "../exportMotifSource";
 import { motifLayersToBake } from "../exportBake";
+import { lutsToDraw } from "../effects/lutsToDraw";
 import { MotifFrameProducer } from "./motifStream";
 import { acquireExportResources } from '../resourceClient';
 import { exportFrameCount } from "./frameGrid";
@@ -206,7 +207,10 @@ export async function runExport(init: RunExportInit): Promise<RunExportResult> {
   // Resolve asynchronous setup before owning a worker. A failed font read or
   // cancellation here must not leave an idle worker behind.
   const hasMotifs = motifLayersToBake(summary, startUs, endUs, fpsNum, fpsDen).length > 0;
-  const fonts = await exportFonts(summary);
+  const [fonts, luts] = await Promise.all([
+    exportFonts(summary),
+    init.stills?.effects === false ? {} : exportLuts(summary, startUs, endUs),
+  ]);
   init.signal?.throwIfAborted();
 
   // 4. Spawn the Worker. Vite resolves the URL at bundle time via
@@ -305,6 +309,7 @@ export async function runExport(init: RunExportInit): Promise<RunExportResult> {
         }
       : {}),
     fonts,
+    luts,
   };
 
   let framesEncoded = 0;
@@ -478,4 +483,22 @@ async function exportFonts(summary: ProjectSummary): Promise<ExportFonts> {
     if (b) faces.push({ ref, bytes: b });
   });
   return { bundled, faces, index };
+}
+
+/// The LUT files the range draws with. One that cannot be read fails the
+/// export: the clip would ship ungraded. MAIN-THREAD ONLY (IPC).
+async function exportLuts(summary: ProjectSummary, startUs: number, endUs: number): Promise<Record<string, string>> {
+  const luts: Record<string, string> = {};
+  const missing: string[] = [];
+  const layerIds = new Set<string>();
+  for (const [name, ids] of lutsToDraw(summary, startUs, endUs)) {
+    const text = await readLut(name);
+    if (text !== null) luts[name] = text;
+    else {
+      missing.push(name);
+      for (const id of ids) layerIds.add(id);
+    }
+  }
+  if (missing.length > 0) throw new ExportFaultError({ error: "LutUnavailable", luts: missing, layer_ids: [...layerIds] });
+  return luts;
 }

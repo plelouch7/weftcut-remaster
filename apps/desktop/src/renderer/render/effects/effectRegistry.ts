@@ -14,11 +14,17 @@ import { ChromaKeyFilter, type ChromaParamName } from "./filters/ChromaKeyFilter
 import { SharpenFilter } from "./filters/SharpenFilter";
 import { HighlightsFilter } from "./filters/HighlightsFilter";
 import { MaskFilter, type MaskShape } from "./filters/MaskFilter";
+import { GradeFilter, LutFilter } from "./filters/GradeFilter";
+import { COLOR_BALANCE_SHADER, SHADOWS_SHADER, VIBRANCE_SHADER, type GradeShader } from "./filters/gradeSources";
 import {
   writeBrightness,
   writeContrast,
   writeSaturation,
+  writeTemperature,
+  writeTint,
 } from "./filters/colorMatrices";
+import { lutTexture } from "./lutStore";
+import type { EffectView } from "../../ipc";
 
 /// Picker grouping only — purely presentational. The render path never reads
 /// it, so a mis-categorised effect is a cosmetic bug, never a rendering one.
@@ -80,6 +86,9 @@ export interface UiEffectDescriptor {
 
 export interface EffectDescriptor extends UiEffectDescriptor {
   create(): Filter;
+  /// Hands the filter what of the instance is not a number param (a LUT file).
+  /// Called every frame, before the params.
+  bind?(filter: Filter, effect: EffectView): void;
   params: Record<string, EffectParamSpec>;
   fidelity: "f16-verified" | "precision-reduced";
   colorspace: "display-gamma";
@@ -99,7 +108,24 @@ export function effectI18nBase(
     : `effects.${descriptor.kind}`;
 }
 
-/// The three colour-matrix entries are one shape: a stock ColorMatrixFilter
+/// The entries whose every param drives the uniform of the same name.
+function gradeEffect(kind: string, create: () => GradeFilter): EffectDescriptor {
+  return {
+    kind,
+    nameI18nKey: `effects.${kind}.name`,
+    category: "color",
+    create,
+    params: Object.fromEntries(Object.entries(VISUAL_EFFECT_PARAMS[kind]!).map(([name, spec]) => [name, {
+      ...spec,
+      apply: (f: Filter, v: number) => (f as GradeFilter).applyParam(name, v),
+    }])),
+    fidelity: "f16-verified",
+    colorspace: "display-gamma",
+  };
+}
+const shaderEffect = (kind: string, shader: GradeShader) => gradeEffect(kind, () => new GradeFilter(shader));
+
+/// The three `amount` colour-matrix entries are one shape: a stock ColorMatrixFilter
 /// used as a shader shell, one scalar `amount` on the shared calibration
 /// ([-100, 100], step 1, neutral at 0), and a writer that fills the filter's
 /// 4×5 matrix from that amount.
@@ -195,7 +221,34 @@ const REGISTRY: Record<string, EffectDescriptor> = {
     fidelity: "f16-verified",
     colorspace: "display-gamma",
   },
+  shadows: shaderEffect("shadows", SHADOWS_SHADER),
   saturation: colorMatrixEffect("saturation", writeSaturation),
+  vibrance: shaderEffect("vibrance", VIBRANCE_SHADER),
+  white_balance: {
+    kind: "white_balance",
+    nameI18nKey: "effects.white_balance.name",
+    category: "color",
+    create: () => new ColorMatrixFilter(),
+    // Each param writes its own slots of the one matrix, which the filter
+    // starts as the identity.
+    params: {
+      temperature: {
+        ...VISUAL_EFFECT_PARAMS.white_balance!.temperature!,
+        apply: (f, v) => writeTemperature((f as ColorMatrixFilter).matrix, v),
+      },
+      tint: {
+        ...VISUAL_EFFECT_PARAMS.white_balance!.tint!,
+        apply: (f, v) => writeTint((f as ColorMatrixFilter).matrix, v),
+      },
+    },
+    fidelity: "f16-verified",
+    colorspace: "display-gamma",
+  },
+  color_balance: shaderEffect("color_balance", COLOR_BALANCE_SHADER),
+  lut: {
+    ...gradeEffect("lut", () => new LutFilter()),
+    bind: (f, effect) => (f as LutFilter).setLut(effect.lut ? lutTexture(effect.lut) : null),
+  },
   sharpen: {
     kind: "sharpen",
     nameI18nKey: "effects.sharpen.name",

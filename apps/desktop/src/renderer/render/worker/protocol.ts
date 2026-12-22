@@ -132,6 +132,9 @@ export type ExportRequest =
         outFormat: ExportTransportFormat;
         window?: number;
       };
+      /// The `.cube` texts the range draws with, by file name (`lutsToDraw`):
+      /// the Worker cannot read files.
+      luts: Record<string, string>;
       /// Every font the Text layers draw with, FontFace-loaded into the
       /// Worker's `self.fonts` before renderer init, the way preview loads
       /// them (docs/render.md "Fonts"). Bytes are transferred, not copied.

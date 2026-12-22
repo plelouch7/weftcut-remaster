@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { MEDIA, isPortableSegment, parseProjectPath, projectPathOf, type ProjectPath } from '../../shared/projectPath'
 import { STYLES_DIR, TASTE_FILE } from '../taste/packages'
+import { LUTS_DIR } from '../../shared/effects/cube'
 import { FONTS_DIR } from '../fonts/projectFonts'
 import { PROJECT_MOTIFS_DIR } from '../motif/projectStore'
 import { PROJECT_FILE } from '../../shared/projectFile'
@@ -32,7 +33,7 @@ export const GITIGNORE = parseProjectPath('.gitignore')
  *  (`PROJECT_MACHINE_LOCAL` and anything the app did not put there) stays
  *  behind. */
 export const PROJECT_CONTENT: readonly ProjectPath[] = [
-  MEDIA, parseProjectPath(FONTS_DIR), parseProjectPath(STYLES_DIR), parseProjectPath(TASTE_FILE),
+  MEDIA, parseProjectPath(FONTS_DIR), parseProjectPath(LUTS_DIR), parseProjectPath(STYLES_DIR), parseProjectPath(TASTE_FILE),
   parseProjectPath('export.json'), parseProjectPath('view.json'), GITIGNORE,
 ]
 
@@ -165,7 +166,7 @@ async function copyEntry(fs: ProjectContentFs, src: string, dst: string, link: b
  *  `from` into the existing folder `to`, replacing files of the same name.
  *  Nothing is copied when both name one folder. Throws on the first file that
  *  fails, and refuses a `to` inside a folder Save As copies (`Media/`,
- *  `Fonts/`, `Styles/`, `Motifs/`), which the copy would copy into itself. */
+ *  `Fonts/`, `LUTs/`, `Styles/`, `Motifs/`), which the copy would copy into itself. */
 export async function copyProjectContent(from: string, to: string, fs: ProjectContentFs, platform: PathPlatform = process.platform): Promise<void> {
   const l = pathLib(platform)
   const target = await realDir(fs, to, l)

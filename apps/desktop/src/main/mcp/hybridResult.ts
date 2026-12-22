@@ -11,7 +11,7 @@ import { derivativeStates } from '../state/derivative-jobs.js'
 
 export function shapeHybridResult(result: unknown): ToolResultJson {
   const text = String(result)
-  // apply_subtitles / synthesize_speech / auto_split_by_shot / remove_pauses
+  // apply_subtitles / apply_lut / synthesize_speech / auto_split_by_shot / remove_pauses
   // answer a JSON object as a string; anything else stays the text it was.
   try {
     const v = JSON.parse(text) as unknown

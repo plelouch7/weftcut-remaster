@@ -40,6 +40,7 @@ import {
 import { AudioRegionRow } from "./AudioRegionRow";
 import { EffectParamFields } from "./EffectParamField";
 import { EffectPicker } from "./EffectPicker";
+import { LutFileRow } from "./LutFileRow";
 import { AppIcon } from "@/components/AppIcon";
 
 interface Props {
@@ -391,6 +392,7 @@ function EffectRow({
               </div>
             </div>
           ))}
+          {effect.kind === "lut" && <LutFileRow layer={layer} effect={effect} run={run} />}
           <EffectParamFields
             layer={layer}
             effect={effect}

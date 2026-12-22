@@ -1648,7 +1648,7 @@ export function createActor(opts: ActorOptions): ActorHandle {
         // parser, land in the same commit as the effect.
         case 'add_effect': return { ok: true, value: commit(HISTORY_SUMMARY.effectAdd, [{ kind: 'Layer', id: a.layer as Uuid }], { kind: 'Coarse' }, (d) => {
           const id = applyAddEffect(d, idGen, a.layer as Uuid, a.kind as string)
-          if (a.params) applyUpdateEffect(d, a.layer as Uuid, id, { params: a.params as Record<string, Animated<number>> })
+          if (a.params || a.lut) applyUpdateEffect(d, a.layer as Uuid, id, { params: a.params as Record<string, Animated<number>>, lut: a.lut as string | undefined })
           return id
         }) }
         case 'update_effect': commit(HISTORY_SUMMARY.effectUpdate, [{ kind: 'Layer', id: a.layer as Uuid }], { kind: 'Coarse' }, (d) => applyUpdateEffect(d, a.layer as Uuid, a.effect as Uuid, a.patch as EffectPatch)); return { ok: true, value: null }

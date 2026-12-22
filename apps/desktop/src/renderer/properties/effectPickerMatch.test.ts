@@ -120,7 +120,7 @@ describe("the shipped catalog", () => {
     const groups = groupEffects(rowsIn(en));
     const color = groups.find((g) => g.category === "color")!;
     expect(color.label).toBe("Color");
-    expect(color.items.map((i) => i.kind)).toEqual(["brightness", "contrast", "highlights", "saturation"]);
+    expect(color.items.map((i) => i.kind)).toEqual(["brightness", "contrast", "highlights", "shadows", "saturation", "vibrance", "white_balance", "color_balance", "lut"]);
   });
 
   it("groups sharpen under Stylize", () => {

@@ -2068,6 +2068,12 @@
   display: flex;
 }
 
+.prop-lut-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-body);
+}
 .effect-add-trigger {
   flex: 1;
   display: inline-flex;

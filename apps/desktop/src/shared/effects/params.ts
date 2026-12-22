@@ -46,7 +46,16 @@ export const VISUAL_EFFECT_PARAMS: Readonly<Record<string, Readonly<Record<strin
   brightness: { amount: { default: 0, range: [-100, 100], step: 1 } },
   contrast: { amount: { default: 0, range: [-100, 100], step: 1 } },
   highlights: { amount: { default: 0, range: [-100, 100], step: 1 } },
+  shadows: { amount: { default: 0, range: [-100, 100], step: 1 } },
   saturation: { amount: { default: 0, range: [-100, 100], step: 1 } },
+  vibrance: { amount: { default: 0, range: [-100, 100], step: 1 } },
+  white_balance: {
+    temperature: { default: 0, range: [-100, 100], step: 1 },
+    tint: { default: 0, range: [-100, 100], step: 1 },
+  },
+  color_balance: Object.fromEntries(['shadows', 'midtones', 'highlights'].flatMap((zone) =>
+    ['R', 'G', 'B'].map((channel) => [zone + channel, { default: 0, range: [-100, 100], step: 1 }]))),
+  lut: { amount: { default: 100, range: [0, 100], step: 1 } },
   sharpen: { amount: { default: 0, range: [0, 100], step: 1 } },
   mask_circle: { ...MASK_CENTER, size: { default: 80, range: [0, 300], step: 1 }, ...MASK_EDGE },
   mask_rectangle: {

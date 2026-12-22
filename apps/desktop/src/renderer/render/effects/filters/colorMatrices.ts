@@ -82,3 +82,17 @@ export function writeSaturation(out: number[], amount: number): void {
   out[10] = lr * k; out[11] = lg * k; out[12] = lb * k + s; out[13] = 0; out[14] = 0;
   writeAlphaRow(out);
 }
+
+/// Temperature as opposite gains on red and blue: positive warms, negative
+/// cools. Black stays black. Writes only those two slots, so it shares one
+/// matrix with `writeTint`; the rest must already be the identity.
+export function writeTemperature(out: number[], amount: number): void {
+  out[0] = 1 + amount * 0.003;
+  out[12] = 1 - amount * 0.003;
+}
+
+/// Tint as a gain on green: positive goes to magenta, negative to green.
+/// Writes only that slot (see `writeTemperature`).
+export function writeTint(out: number[], amount: number): void {
+  out[6] = 1 - amount * 0.002;
+}

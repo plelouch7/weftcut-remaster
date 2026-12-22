@@ -37,8 +37,9 @@ export class EffectChain {
     for (let i = 0; i < this.instances.length; i++) {
       const inst = this.instances[i]!;
       const view = wanted[i]!;
-      const spec = getDescriptor(inst.kind)!.params;
-      for (const [key, paramSpec] of Object.entries(spec)) {
+      const descriptor = getDescriptor(inst.kind)!;
+      descriptor.bind?.(inst.filter, view);
+      for (const [key, paramSpec] of Object.entries(descriptor.params)) {
         const v = resolveAnimated(view.params[key], tInLayerUs, paramSpec.default);
         // Color-pick hover live-apply: a transient override (never recorded)
         // wins over the resolved track value for this frame only.

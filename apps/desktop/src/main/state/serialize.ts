@@ -1,4 +1,5 @@
 import { cropProblem } from '../../shared/crop'
+import { isLutFileName } from '../../shared/effects/cube'
 import { SCHEMA_VERSION, defaultSettings, type Animated, type Layer, type Link, type Project } from './model'
 import { AUDIO_GRID, frameGrid, gridIndex, layerOverlapClass, snapDownOnGrid, snapOnGrid, snapUpOnGrid, timeUsAtGridIndex, type Grid } from './snap'
 import { scaleTracksTwins } from './mutations/scaleLink'
@@ -564,8 +565,10 @@ export function refuseRetiredKeyframeShape(o: Record<string, unknown>): void {
           for (const k of ['opacity', 'color', 'gain_db', 'pan']) if (k in p) checkTrack(`layer ${lid} ${k}`, p[k])
         }
         for (const e of (layer.effects as unknown[] | undefined) ?? []) {
-          if (!isObj(e) || !isObj(e.params)) continue
+          if (!isObj(e)) continue
           const eid = typeof e.id === 'string' ? e.id : '<no id>'
+          if ('lut' in e && !isLutFileName(e.lut)) throw new Error(`parseProject: layer ${lid} effects[${eid}].lut must be the name of a .cube file in LUTs/`)
+          if (!isObj(e.params)) continue
           for (const [k, v] of Object.entries(e.params)) checkTrack(`layer ${lid} effects[${eid}].params.${k}`, v)
         }
       }

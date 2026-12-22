@@ -312,6 +312,7 @@ const EXCEPTIONS: Record<string, string> = {
   synthesize_speech: 'needs a TTS engine; every field is checked by the Rust parser and covered in native tts tests',
   apply_subtitles: 'parses a subtitle document through native compute (hybrids.test.ts)',
   auto_split_by_shot: 'reads a native shot scan (hybrids.test.ts covers min_shot_us / drop_short)',
+  apply_lut: 'copies a LUT file into the project folder; lut.test.ts covers effect_id and amount, sent and omitted',
   remove_pauses: 'reads native waveform peaks (hybrids.test.ts covers the pause parameters)',
   apply_transcripts: 'needs a transcript payload per source layer; mcp.captions-tools.test.ts covers source / composition_id',
   correct_caption_text: 'needs captions to correct; mcp.captions-tools.test.ts covers script and the scope arguments',
