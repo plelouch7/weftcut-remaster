@@ -88,6 +88,25 @@ channel, not an MCP tool: an agent changes the caption tokens and calls
 cues of one lane into the earliest; `export_captions` returns an SRT/VTT body
 (MCP only), with `range` clipped to a range export's span and shifted to 0.
 
+## Word highlight
+
+`TextParams.word_highlight` is the fill colour of the word being spoken
+(karaoke); absent means none. **Highlight words** in the panel's style row sets
+it on every caption; an agent sends `word_highlight` to `update_layer_params`
+(`null` clears it). It works on any Text layer.
+
+Main times the words (`shared/wordHighlight.ts`) when it builds the layer's
+view. They light at their transcribed times (`weftcut.caption_timing`) while the
+caption's length is unchanged and its text still has those words, or as many.
+Otherwise (imported subtitles, a trimmed, split or merged caption, a rewritten
+line) each word gets a share of the caption by its length. A word stays lit until
+the next one starts, the last to the caption's end. Chinese and Japanese without
+transcribed words light one character at a time.
+
+`TextSprite` draws every word as its own run, lit or not, so the line does not
+move as the highlight does. Lines break where they do without it. Outline and
+shadow keep the caption's style.
+
 ## Text correction / 文字校正
 
 The panel's **Text correction** dialog edits one project manuscript
@@ -140,5 +159,4 @@ linked, transitioned or marker-anchored captions keep their boundaries.
 ## Scope
 
 Video export is burn-in only; there is no soft-subtitle mux or sidecar file
-export in the export dialog. Not built: word-level/karaoke highlight,
-per-project font files, kinsoku line breaking.
+export in the export dialog. Not built: per-project font files, kinsoku line breaking.

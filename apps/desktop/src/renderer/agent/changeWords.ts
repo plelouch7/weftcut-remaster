@@ -143,6 +143,8 @@ const STATIC_PARAM_LABELS: Readonly<Record<string, string>> = {
   line_height: 'property_panel.line_height',
   letter_spacing: 'property_panel.letter_spacing',
   outline: 'property_panel.text_outline',
+  blend_mode: 'property_panel.blend_mode',
+  word_highlight: 'captions.word_highlight',
   flip_h: 'property_panel.flip_h',
   flip_v: 'property_panel.flip_v',
   fade_in_us: 'property_panel.fade_in',

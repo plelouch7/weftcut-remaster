@@ -64,16 +64,33 @@ export function filmstripTileKey(mediaId: string, lod: number, index: number): T
 
 // Producer-side fetch gate: TileEngine issues fetches eagerly; this queue
 // keeps at most FILMSTRIP_MAX_CONCURRENT_FETCHES ffmpeg extracts in flight.
+// The most recently asked-for tile goes first: each zoom step asks for new
+// tiles, and the view on screen must not wait behind the steps it has passed.
 let inFlight = 0;
-const waiters: Array<() => void> = [];
-async function acquireFetchSlot(): Promise<void> {
+/// Insertion order is ask order; the last entry is served next. A tile asked
+/// for again after its slot was freed replaces its stale waiter, whose fetch
+/// then never runs: the engine already dropped that slot.
+const waiters = new Map<string, () => void>();
+const waiterKey = (key: TileKey) => `${key.mediaId} ${key.lod} ${key.index}`;
+async function acquireFetchSlot(key: TileKey): Promise<void> {
   if (inFlight < FILMSTRIP_MAX_CONCURRENT_FETCHES) { inFlight++; return; }
-  await new Promise<void>((resolve) => waiters.push(resolve));
+  await new Promise<void>((resolve) => waiters.set(waiterKey(key), resolve));
   inFlight++;
 }
 function releaseFetchSlot(): void {
   inFlight--;
-  waiters.shift()?.();
+  const last = [...waiters.keys()].pop();
+  if (last === undefined) return;
+  const wake = waiters.get(last)!;
+  waiters.delete(last);
+  wake();
+}
+function prioritizeWaiter(key: TileKey): void {
+  const k = waiterKey(key);
+  const wake = waiters.get(k);
+  if (!wake) return;
+  waiters.delete(k);
+  waiters.set(k, wake);
 }
 
 let registered = false;
@@ -86,7 +103,7 @@ export function registerFilmstripProducer(engine: TileEngine = tileEngine): void
     invalidateOn: FILMSTRIP_INVALIDATE_ON,
     get budgetBytes() { return performanceSettings().filmstrip_cache_mib * MIB; },
     fetch: async (key: TileKey) => {
-      await acquireFetchSlot();
+      await acquireFetchSlot(key);
       try {
         const tile = await getFilmstripTile(key.mediaId, key.lod, key.index);
         const res = await fetch(convertFileSrc(tile.path));
@@ -96,6 +113,7 @@ export function registerFilmstripProducer(engine: TileEngine = tileEngine): void
         releaseFetchSlot();
       }
     },
+    prioritize: prioritizeWaiter,
     bytes: (v) => v.bitmap.width * v.bitmap.height * 4,
     dispose: (v) => v.bitmap.close(),
   });

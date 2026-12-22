@@ -26,10 +26,9 @@ import { UI_METRICS } from "../settings/uiMetrics";
 // (zero-width viewport, zero-duration project).
 export const DEFAULT_PX_PER_SEC = DEFAULT_TIMELINE_PX_PER_SEC;
 export const MIN_PX_PER_SEC_FLOOR = 0.05;
-// 2000 px/s exceeds the waveform's stored finest LOD (1000 peaks/s): past
-// ~1500 px/s the envelope stretches instead of gaining detail — accepted;
-// the filmstrip (the ceiling's driver) keeps densifying to lod 0.
-export const MAX_PX_PER_SEC = 2000;
+// Four px to a 48 kHz sample: single samples stand apart, and there is nothing
+// finer to show. A long project stops earlier (`zoom.maxPxPerSec`).
+export const MAX_PX_PER_SEC = 192_000;
 // Empty/short projects still need enough temporal context to feel like an
 // editing surface instead of a five-second strip.
 export const MIN_TIMELINE_SECONDS = 10;

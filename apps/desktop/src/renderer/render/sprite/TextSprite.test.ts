@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isShrunk, TEXT_BOX_MIN_PX } from "../textBox";
-import { blockAnchorInBox, TextSprite } from "./TextSprite";
+import { blockAnchorInBox, tagWords, TextSprite } from "./TextSprite";
+import { wordSpans } from "../../../shared/wordHighlight";
+import { CanvasTextMetrics } from "pixi.js";
 import type { FontIndex } from "../../../shared/fonts/types";
 
 const NO_FONTS: FontIndex = { revision: 0, complete: false, faces: [] };
@@ -280,6 +282,70 @@ describe("TextSprite", () => {
     const b = s.text.getLocalBounds();
     expect((b.minX + b.maxX) / 2).toBeCloseTo(0, 6);
     expect((b.minY + b.maxY) / 2).toBeCloseTo(0, 6);
+  });
+});
+
+describe("TextSprite word highlight", () => {
+  const YELLOW = { r: 255, g: 214, b: 10, a: 255 };
+  const lit = (content: string, lit_word: number, over: object = {}) => ({
+    ...plain, content, ...over, lit_word,
+    word_highlight: { color: YELLOW, spans: wordSpans(content, 1_000, null) },
+  });
+  const drawn = (s: TextSprite) => CanvasTextMetrics.measureText(s.text.text, s.text.style);
+  const litText = (s: TextSprite) =>
+    (drawn(s).runsByLine ?? []).flat().filter((r) => (r.style.fill as { color?: number }).color === 0xffd60a).map((r) => r.text);
+
+  it("lights the current word alone, without moving the line", () => {
+    const s = new TextSprite({ layerId: "L", fontIndex: () => NO_FONTS });
+    const widths = [-1, 0, 1, 2].map((i) => {
+      s.update(lit("aa b ccc", i));
+      return [litText(s), drawn(s).lineWidths, drawn(s).height];
+    });
+    expect(widths.map((w) => w[0])).toEqual([[], ["aa"], ["b"], ["ccc"]]);
+    expect(new Set(widths.map((w) => JSON.stringify(w.slice(1)))).size).toBe(1);
+  });
+
+  it("breaks lines where the text without a highlight breaks them", () => {
+    const s = new TextSprite({ layerId: "L", fontIndex: () => NO_FONTS });
+    for (const content of ["aaa bbb ccc ddd", "one\ntwo three four"]) {
+      s.update({ ...plain, content, box_w: 75 });
+      const unlit = drawn(s).lines;
+      s.update(lit(content, 1, { box_w: 75 }));
+      expect(drawn(s).lines).toEqual(unlit);
+    }
+  });
+
+  it("places an outlined block of two lines where it sits without a highlight", () => {
+    const s = new TextSprite({ layerId: "L", fontIndex: () => NO_FONTS });
+    const over = { outline: base.outline, box_w: 75, anchor_y: 1 };
+    const top = () => s.text.getLocalBounds().minY;
+    s.update({ ...plain, content: "aaa bbb ccc", ...over });
+    const unlit = [top(), s.naturalSize()!.h];
+    s.update(lit("aaa bbb ccc", 0, over));
+    expect(top()).toBeCloseTo(unlit[0]!, 6);
+    expect(s.naturalSize()!.h).toBe(unlit[1]);
+  });
+
+  it("keeps angle brackets a caption contains", () => {
+    const s = new TextSprite({ layerId: "L", fontIndex: () => NO_FONTS });
+    s.update(lit("a < b <i>x</i> c", 3));
+    expect(drawn(s).lines).toEqual(["a < b <i>x</i> c"]);
+    expect(litText(s)).toEqual(["<i>x</i>"]);
+  });
+
+  it("goes back to plain text when the highlight is removed", () => {
+    const s = new TextSprite({ layerId: "L", fontIndex: () => NO_FONTS });
+    s.update(lit("aa b", 0));
+    s.update({ ...plain, content: "aa b" });
+    expect(s.text.text).toBe("aa b");
+    expect(s.text.style.tagStyles).toBeUndefined();
+  });
+
+  it("tags a word cut by a line break or by the typewriter as far as it shows", () => {
+    const text = (t: string) => t.replace(/<[^>]*>/g, "");
+    const spans = [{ from: 0, to: 4, start_us: 0 }, { from: 5, to: 9, start_us: 1 }];
+    expect(text(tagWords("abcd efgh", "ab\ncd\nefgh", spans, 0))).toBe("ab\ncd\nefgh");
+    expect(text(tagWords("abcd ef", "abcd ef", spans, 1))).toBe("abcd ef");
   });
 });
 

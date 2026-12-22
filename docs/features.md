@@ -287,6 +287,11 @@ One mechanism serves auto-paired A/V and manual bundles. "This is one thing" is
 a *Group*, not a link ([CONTEXT.md](../CONTEXT.md#links-and-groups),
 [ADR 0052](adr/0052-link-propagates-group-composes.md)).
 
+The clip menu acts on an A/V pair from either half. *Link audio and video* links
+an unlinked clip with the unlinked same-media clip of the other kind overlapping
+it, the one closest to sync. *Separate audio to new track* lifts the sound off
+the lane it shares with its picture; the link, if any, stays.
+
 **Fan-out rules** — any single op can bypass them with `escape_link: true`:
 
 - **Move** applies the time delta to every member; the track change applies only
@@ -402,7 +407,7 @@ the whole set.
 
 **Ungroup** (`groups_ungroup`; MCP `ungroup_layer`; `Mod+Shift+G`) puts members
 back in the parent at the same on-screen time. Allowed only on a **plain** Group
-layer — identity transform, static opacity 1, no effects —
+layer — identity transform, static opacity 1, Normal blend, no effects —
 otherwise `GroupNotPlain { reason }` names the field (those apply to the
 composite and have no per-member equivalent) — and only at rate 1. Members intersecting the window
 are copied in at `t + t_start_us − src_in_us`, trimmed to the window (source and
@@ -608,6 +613,27 @@ menu and palette. Resolution: `apps/desktop/src/renderer/commands/splitAtPlayhea
 - **A cut at an extended transition's start** (the Blade snaps there) leaves an
   outgoing tail made only of the material the transition borrowed. Deleting
   that transition deletes the tail with it, in one undo step (ADR 0048).
+
+## Freeze frame
+
+*Freeze frame* (`Shift+H`) holds the picture under the playhead for 3 s and
+pushes what follows. Also in the Edit menu, Quick Actions, clip context menu and
+palette; `freeze_frame` over MCP, where the length is an argument. One commit,
+one undo.
+
+- **Targets are [Split at the playhead](#split-at-the-playhead)'s, video clips
+  only.** A title or music spanning the frozen moment is not cut and plays on.
+- **The clip is cut and every layer starting at or after the cut moves right**,
+  on every track, as `shift_layers` moves it, with its refusals: a locked track
+  that would move, a link with members on both sides. A cut inside a transition
+  is refused, as Split refuses it.
+- **Linked audio is cut with it** and is silent during the hold; under Link
+  override it plays on whole.
+- **The hold is an ordinary video clip** with the clip's crop, flip, effects,
+  blend mode and transform; keyframed values stay at what they were at the cut,
+  and it has no fades. Trim an end to change its length. It covers 1 µs of
+  source over its whole length, so no format or renderer knows about it, and its
+  speed reads as almost 0 %. Code: `main/state/mutations/freeze.ts`.
 
 ## Ripple delete
 
@@ -847,6 +873,40 @@ resolve in `timeline/timelineDestination.ts`: the add-track strip owns only its
 visible rect; track bands count only inside the viewport and outside the header
 column.
 
+## Timeline overview
+
+The strip above the ruler (`TimelineOverview.tsx`) shows the whole composition,
+one thin row per track in the clips' kind colours, with a window over the part
+the lanes show. Dragging the window scrolls; dragging either end zooms and holds
+the other end still; pressing elsewhere centres the lanes there and goes on as a
+scroll; a double-click fits the composition. The strip spans the composition
+without the lanes' post-roll, so its scale does not change while a gesture zooms.
+It keeps no state: it reads `timelineScrollStore` and zooms through
+`useTimelineView`'s `zoomTo`, the last step the wheel and the zoom keys share. It
+stands outside the timeline shell, whose time marks run its full height on the
+lanes' axis. Geometry: `renderer/timeline/overview.ts`.
+
+## On-clip envelope
+
+Video, image and audio clips draw their fades as ramps, and an audio clip draws
+its gain as a line on the inspector field's range (-30 to +20 dB). They can be
+grabbed on a **selected** clip only, so a press meant to select or move a clip
+never edits it:
+
+- The square in each top corner drags that end's fade, on whole frames, up to
+  where the other fade begins. Below it the edge still trims.
+- The line drags up and down: 0.5 dB steps, 0.1 dB and a tenth of the travel
+  with **Shift**. With keyframes the whole envelope moves and keeps its shape.
+- **Mod+click** on the line adds a gain keyframe at that frame. A key drags in
+  gain and in time, between its neighbours; pressed, it is selected, and Delete
+  removes it.
+
+Nothing is written until release, as one undo step; Escape drops the gesture and
+travel under 3 px is a click. The edit reaches that clip alone, as in the
+inspector. A clip too short or too narrow for a label, a locked clip, the blade
+and an armed region select offer no handles. Code:
+`renderer/timeline/ClipEnvelope.tsx`, `envelopeGeometry.ts`.
+
 ## Timeline scrolling
 
 The **bare wheel scrolls time**; **Shift+wheel scrolls tracks** (Premiere's and
@@ -864,9 +924,15 @@ writer.
 **Ctrl+wheel** (or **Alt+wheel**) zooms continuously about the time under the
 **cursor**. **`=` / `-`** step one doubling and hold the **playhead**; if the
 playhead is off screen they hold the lane centre instead, and an on-screen
-playhead stays on screen at every step. Range: ceiling 2000 px/s; floor =
+playhead stays on screen at every step. The **bare wheel over the ruler** zooms
+about the pointer, and over the [overview strip](#timeline-overview) it zooms
+about the playhead, as the buttons beside the strip do. Range: ceiling
+192 000 px/s, four pixels to an audio sample, or the scale at which the project
+is 2^23 device pixels wide when that comes first (about 45 s of project at 100 %
+display scale; ten minutes stop near three samples a pixel); floor =
 **fit-to-project** (the project extent before post-roll padding exactly fills the
-lane), recomputed per gesture. Pressing into a stop does nothing. Geometry:
+lane), recomputed per gesture. A project that grows past the ceiling while zoomed
+all the way in is zoomed out to it. Pressing into a stop does nothing. Geometry:
 `renderer/timeline/zoom.ts`; state and the `scrollLeft` write:
 `hooks/useTimelineView.ts`.
 
@@ -892,6 +958,15 @@ in order, its full label, then its label and corner badges (the `⚑N` of a Grou
 included), then its trim edges (below 18 px the whole clip moves; zoom in to
 trim), then its border, becoming a sliver without keyframe diamonds. Tiers:
 `clipDetail` in `renderer/timeline/geometry.ts`.
+
+Past 1500 px/s the waveform is drawn from the conform's samples
+(`timeline/pcmWindow.ts`, `pcmDraw.ts`), not the peaks file, which holds 1000
+peaks a second: extremes per column, then the curve, then one dot a sample. The
+baked conform is read where the clip has one. When a frame is wide enough to hold
+them the ruler adds ticks inside it, labelled by the time past the frame
+(`+2 ms`); editing still snaps to frames. A filmstrip repeats a thumbnail until
+the next, a quarter second on. A clip mounts only the strip segments around the
+view (`useStripSegments`).
 
 The timeline accepts `=` and `-` as well as `Mod+=`, `Mod++` and `Mod+-`.
 `Mod+0` fits the entire focused timeline and returns to its start. These

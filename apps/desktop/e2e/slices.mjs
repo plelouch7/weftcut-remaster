@@ -126,11 +126,14 @@ export const SKIP_ON = {
     "keyframe-color.spec.ts",
     "keyframe-conformance.spec.ts",
     "keyframe-effects.spec.ts",
+    "blend-modes.spec.ts",
+    "freeze-frame.spec.ts",
     "transitions-wysiwyg.spec.ts",
     // group exports compared against their own exports
     "group-export-conformance.spec.ts",
     "group-export-nested.spec.ts",
     // text
+    "caption-word-highlight.spec.ts",
     "text-box-cjk-export.spec.ts",
     "text-box-gizmo.spec.ts",
     "text-correction.spec.ts",

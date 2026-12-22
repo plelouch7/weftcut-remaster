@@ -43,7 +43,7 @@ export type GroupState = "group" | "needs_selection" | "locked";
 /// `ungroup` is the live direction. `needs_one_group` covers every shape
 /// failure at once — nothing selected, two clips, one clip that is not a Group
 /// — because they share one instruction ("select exactly one group clip"), and
-/// three strings saying it would not help anyone. The `not_plain_*` trio does
+/// three strings saying it would not help anyone. The `not_plain_*` ones do
 /// NOT collapse the same way: each names a different field to reset.
 export type UngroupState =
   | "ungroup"
@@ -51,6 +51,7 @@ export type UngroupState =
   | "locked"
   | "not_plain_transform"
   | "not_plain_opacity"
+  | "not_plain_blend_mode"
   | "not_plain_effects"
   | "not_plain_time_map";
 
@@ -70,12 +71,12 @@ export type AddToGroupState =
 /// The reasons a Group layer cannot be ungrouped, read from the WIRE.
 ///
 /// Twin of `main/state/mutations/groups.ts`'s `groupNotPlainReason` (transform,
-/// opacity, effects), plus `time_map` for the actor's separate rate-1 refusal.
+/// opacity, blend mode, effects), plus `time_map` for the actor's separate rate-1 refusal.
 ///
 /// LANDMINE: the identity values are duplicated from main's `defaultTransform`
 /// and nothing enforces the agreement. A drift here does not throw — it greys
 /// Ungroup out on a plain Group, or offers it on one the actor will refuse.
-export type GroupNotPlainReason = "transform" | "opacity" | "effects" | "time_map";
+export type GroupNotPlainReason = "transform" | "opacity" | "blend_mode" | "effects" | "time_map";
 
 /// Null for a layer that is not a Group at all: there is nothing to expand, so
 /// there is no reason to name. Every caller gates on the kind first.
@@ -104,6 +105,7 @@ export function groupNotPlainReason(
   // an authored intent, and the members have no pair to carry it onto.
   if (!p.scale_linked) return "transform";
   if (p.opacity.mode !== "Static" || p.opacity.value !== 1) return "opacity";
+  if ((p.blend_mode ?? "Normal") !== "Normal") return "blend_mode";
   if (layer.effects.length > 0) return "effects";
   return null;
 }

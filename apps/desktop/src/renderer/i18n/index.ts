@@ -3,9 +3,10 @@ import LanguageDetector from "i18next-browser-languagedetector";
 import { initReactI18next } from "react-i18next";
 
 import enUS from "./locales/en-US";
+import frFR from "./locales/fr-FR";
 import zhCN from "./locales/zh-CN";
 
-export const SUPPORTED_LOCALES = ["en-US", "zh-CN"] as const;
+export const SUPPORTED_LOCALES = ["en-US", "zh-CN", "fr-FR"] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
 /// Autonyms (each language's name in itself). Combined with a globe
@@ -16,10 +17,11 @@ export type Locale = (typeof SUPPORTED_LOCALES)[number];
 export const LOCALE_LABELS: Record<Locale, string> = {
   "en-US": "English",
   "zh-CN": "中文",
+  "fr-FR": "Français",
 };
 
 // Register the same payload under the bare language code as well as the
-// region-tagged code. `LanguageDetector` may surface `"en"` or `"zh"` from
+// region-tagged code. `LanguageDetector` may surface `"en"`, `"zh"` or `"fr"` from
 // `navigator.language` depending on the OS / browser; without these aliases
 // `t(...)` falls back to the literal key name. Cheap belt + suspenders.
 const resources = {
@@ -27,6 +29,8 @@ const resources = {
   en: { translation: enUS },
   "zh-CN": { translation: zhCN },
   zh: { translation: zhCN },
+  "fr-FR": { translation: frFR },
+  fr: { translation: frFR },
 };
 
 void i18n
@@ -34,8 +38,10 @@ void i18n
   .use(initReactI18next)
   .init({
     resources,
-    fallbackLng: "en-US",
-    supportedLngs: ["en-US", "en", "zh-CN", "zh"],
+    // A regional French OS (fr-CA, fr-BE, fr-CH) has no payload of its own;
+    // without this entry it would open in English.
+    fallbackLng: { fr: ["fr-FR", "en-US"], default: ["en-US"] },
+    supportedLngs: ["en-US", "en", "zh-CN", "zh", "fr-FR", "fr"],
     nonExplicitSupportedLngs: true,
     load: "currentOnly",
     detection: {

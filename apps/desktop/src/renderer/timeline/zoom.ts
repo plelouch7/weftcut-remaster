@@ -35,19 +35,35 @@ export function fitPxPerSec(viewportWidthPx: number, durationUs: number): number
   return Math.max(MIN_PX_PER_SEC_FLOOR, viewportWidthPx / totalSec);
 }
 
+/// The widest lane the timeline lays out, in device pixels. LANDMINE: Chromium
+/// stops painting the rows that follow the scroll through an animation
+/// (`.timeline-follow-scroll-x`: ruler, marks, playhead) once they are moved
+/// past 2^23 device px. Their nodes stay where they belong, so only a
+/// screenshot shows it. Moving their origin near the view does not help.
+const MAX_LANE_DEVICE_PX = 2 ** 23;
+
+/// The zoom-in stop: sample level, or the scale at which the project fills the
+/// widest lane when that comes first.
+export function maxPxPerSec(durationUs: number): number {
+  const totalSec = Math.max(durationUs / 1_000_000, MIN_TIMELINE_SECONDS);
+  const lanePx = MAX_LANE_DEVICE_PX / (window.devicePixelRatio || 1);
+  return Math.min(MAX_PX_PER_SEC, lanePx / totalSec);
+}
+
 /// `steps` doublings from `current` (negative zooms out), bounded by the
-/// fit-to-project stop below and the hard ceiling above. Returns `current`
+/// fit-to-project stop below and the zoom-in stop above. Returns `current`
 /// unchanged when already parked against the bound the press asks for, so the
 /// caller can skip the re-render and the re-anchor entirely.
 export function steppedPxPerSec(
   current: number,
   steps: number,
   fitMinPxPerSec: number,
+  zoomInStop: number,
 ): number {
   return clamp(
     current * KEYBOARD_ZOOM_FACTOR ** steps,
     fitMinPxPerSec,
-    MAX_PX_PER_SEC,
+    zoomInStop,
   );
 }
 

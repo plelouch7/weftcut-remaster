@@ -177,8 +177,9 @@ function roleWith(l: Layer, motif: MotifLookup | undefined): string | null {
 }
 
 /** Whether a layer hides what lies under it across the frame: a plate, a
- *  colour, footage, or a Group holding one. */
+ *  colour, footage, or a Group holding one. A blended layer shows it through. */
 function opaque(l: Layer, project: Project, motif: MotifLookup | undefined, depth = 0, comp?: Composition): boolean {
+  if (l.params.kind !== 'Audio' && (l.params.blend_mode ?? 'Normal') !== 'Normal') return false
   const k = l.params.kind
   if (k === 'VideoClip' || k === 'Color') return true
   if (k === 'Motif') return roleWith(l, motif) === 'plate' || (comp !== undefined && drawnScene(l, comp, motif))

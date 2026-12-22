@@ -205,6 +205,19 @@ describe("CaptionsPanel", () => {
     expect(restyleCaptions).toHaveBeenLastCalledWith({ outline_width: 0 });
   });
 
+  it("switches the word highlight on with a colour and off with null", async () => {
+    seed();
+    const view = render(<CaptionPanel onMutated={async () => {}} onActivateCue={ignoreCueActivation} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Highlight words" }));
+    expect(restyleCaptions).toHaveBeenLastCalledWith({ word_highlight: expect.objectContaining({ a: 255 }) });
+    view.unmount();
+    const lit = textLayer("L1", 1_000_000, "Hello");
+    apply([captionTrack("t1", [{ ...lit, params: { ...lit.params, word_highlight: { color: { r: 1, g: 2, b: 3, a: 255 }, spans: [] } } } as typeof lit])]);
+    render(<CaptionPanel onMutated={async () => {}} onActivateCue={ignoreCueActivation} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Highlight words" }));
+    expect(restyleCaptions).toHaveBeenLastCalledWith({ word_highlight: null });
+  });
+
   it("restyles the whole corpus (restyleCaptions, no track id) on font-size commit", async () => {
     seed();
     const onMutated = vi.fn().mockResolvedValue(undefined);

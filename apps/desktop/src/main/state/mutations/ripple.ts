@@ -152,7 +152,7 @@ interface TransitionOverlap { track: Uuid; from: Uuid; fromStart: number; fromEn
 
 /** Every transition's two layers as they stand before the cut: the overlap a
  *  transition plays over is `[toStart, fromEnd]`. */
-function transitionOverlaps(c: Composition): TransitionOverlap[] {
+export function transitionOverlaps(c: Composition): TransitionOverlap[] {
   return c.transitions.map((tr) => {
     const from = locateLayerIn(c, tr.from_layer)!
     const to = locateLayerIn(c, tr.to_layer)!.layer
@@ -167,7 +167,7 @@ function transitionOverlaps(c: Composition): TransitionOverlap[] {
  *  on the moved pair and keeps it over a sliver of the outgoing clip. A cut at
  *  either end of the overlap leaves the transition whole on one side: it stays
  *  with a kept part or goes with a deleted one. */
-function refuseCutInsideTransition(overlaps: readonly TransitionOverlap[], cut: ReadonlySet<Uuid>, at: number): void {
+export function refuseCutInsideTransition(overlaps: readonly TransitionOverlap[], cut: ReadonlySet<Uuid>, at: number): void {
   for (const o of overlaps) {
     if (!(cut.has(o.from) || cut.has(o.to)) || at <= o.toStart || at >= o.fromEnd) continue
     throw new CommandFailure({ error: 'ValidationFailed', detail: { rule: 'LayerOverlap', track: o.track, a: o.from, a_start: o.fromStart, a_end: o.fromEnd, b: o.to, b_start: o.toStart, b_end: o.toEnd } })

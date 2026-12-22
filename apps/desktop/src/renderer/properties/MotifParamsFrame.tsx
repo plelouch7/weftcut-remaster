@@ -30,6 +30,7 @@ import {
   type MotifParamsHost,
   type ParamsRect,
 } from "./motifParamsHost";
+import { schemeUrl } from "../bridge/schemes";
 import { AppColorField } from "../components/AppColorField";
 import { propKeyLabel } from "./MotifPropFields";
 
@@ -37,7 +38,7 @@ import { propKeyLabel } from "./MotifPropFields";
 /// catalog's, which the directory watcher bumps on any Motif file change — so
 /// editing the page on disk reloads it here rather than serving a cached copy.
 export function motifParamsPageUrl(motifId: string, revision: number): string {
-  return `motif://${motifId}/${PARAMS_PAGE_FILE}?v=${revision}`;
+  return schemeUrl("motif", `${motifId}/${PARAMS_PAGE_FILE}?v=${revision}`);
 }
 
 export function MotifParamsFrame({

@@ -84,7 +84,7 @@ export interface ContentItem {
   id: string;
   kind: "speech-runtime" | "speech-model" | "vlm-runtime" | "vlm-model";
   version: string;
-  /// i18n key for the human label (en-US + zh-CN).
+  /// i18n key for the human label (every locale).
   labelKey: string;
   /// License provenance travels with the record (docs/licensing.md).
   license: { name: string; upstreamUrl: string };

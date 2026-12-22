@@ -25,7 +25,7 @@ const EXPECTED_TOOL_NAMES = new Set<string>([
   // dedicated-exec tools — auto_split_by_shot and remove_pauses are TS-owned
   // HYBRID defs (they route 'hybrid', not to an actor arm) that carry a
   // parseDedicated for the bijection required-scalar gate.
-  'add_layers', 'split_layer', 'add_marker',
+  'add_layers', 'split_layer', 'freeze_frame', 'add_marker',
   'apply_transcripts', 'correct_caption_text',
   'set_keyframe', 'get_param_track', 'delete_keyframe', 'update_keyframe', 'set_param_track',
   'update_link', 'read_project',

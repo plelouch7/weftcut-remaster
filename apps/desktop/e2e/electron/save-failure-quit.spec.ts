@@ -26,7 +26,7 @@ const PILL_WITHIN_MS = AUTOSAVE_INTERVAL_MIN_SECS * 1000 * 6
 const ASKED_WITHIN_MS = 30_000
 const EXITED_WITHIN_MS = 60_000
 /** The dialog as main builds it in en-US, with an empty reason. */
-const QUIT_DIALOG = quitSaveDialog(false, '')
+const QUIT_DIALOG = quitSaveDialog('en', '')
 /** Quiet window for a state that must NOT turn: were an untouched open
  *  counted as unsaved, its failing writes would turn to Save failed at the
  *  interval's deadline, armed at the latest by the first write half a second

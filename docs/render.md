@@ -29,6 +29,15 @@ Motif capture and caching: [`motifs.md`](motifs.md).
   analytically antialiased coverage; export runs the same filter. Preview
   reads the in-progress draft from `cropEditingStore`.
 
+- **Blend mode** is a layer's last filter, after effects and crop
+  (`blend/BlendFilter.ts`; the modes are `shared/blendMode.ts`). It reads the
+  picture composited so far, so what it blends with is the layers under it in
+  its own composition: over black at the root, and inside a Group only what the
+  Group holds (an empty spot there draws Normal). During a transition the
+  participants are captured unblended and the quad blends for both, moving from
+  one mode to the other with the progress. The WebGL backend renders the stage
+  through Pixi's back buffer once a layer blends.
+
 ## Directory layout
 
 ```
@@ -43,6 +52,7 @@ render/
                          MediaRangeSource, scrub) and export decode (ExportDecoderPool)
   sprite/                one Sprite per visual kind + CompositionRefSprite (Groups)
   effects/               filter catalog + chains
+  blend/                 the blend-mode filter
   transitions/           the two-input transition node + RT pool
   fonts/                 font registry, FontFace loading, CJK line-break hook
   motifs/                Motif frame reader, prewarm/bake planners, raster cache

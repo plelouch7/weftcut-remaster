@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDprVersion } from "./hooks/useDprVersion";
-import { useSegmentVisibility } from "./hooks/useSegmentVisibility";
+import { useSegmentVisibility, useStripSegments, type SegmentGeom } from "./hooks/useSegmentVisibility";
 import { tileEngine } from "./tileEngine/TileEngine";
 import {
   FILMSTRIP_MAX_LOD,
@@ -77,11 +77,6 @@ type FilmstripDataState = "pending" | "not_ready" | "ready";
 /// painter's pass and at the target LOD alone in the request pass.
 function thumbWidthUsFor(thumbWidthPx: number, pxPerSec: number): number {
   return pxPerSec > 0 ? (thumbWidthPx / pxPerSec) * 1e6 : 0;
-}
-
-interface SegmentGeom {
-  startPx: number;
-  widthPx: number;
 }
 
 interface PxWindow {
@@ -192,7 +187,8 @@ function useFilmstripRequests({
           seen.add(i);
           const key = filmstripTileKey(mediaId, targetLod, i);
           const e = tileEngine.get(key);
-          if (!e || e.state === "error") tileEngine.request(key);
+          // Asking again for a pending tile moves it up the fetch queue.
+          if (!e || e.state === "error" || e.state === "pending") tileEngine.request(key);
         }
       }
       setVersion((v) => v + 1);
@@ -293,6 +289,8 @@ export function TimelineFilmstrip({
   layerWidthPx,
   layerHeightPx,
   pxPerSec,
+  clipStartUs = 0,
+  timelinePxPerSec = pxPerSec,
   colorHint,
   enabled,
   mediaWidth,
@@ -304,7 +302,12 @@ export function TimelineFilmstrip({
   srcOutUs: number;
   layerWidthPx: number;
   layerHeightPx: number;
+  /// Px per SOURCE second: the timeline's scale over the clip's rate.
   pxPerSec: number;
+  /// Where the clip starts on the timeline, and the timeline's own scale: what
+  /// the lane's paint window is measured against.
+  clipStartUs?: number;
+  timelinePxPerSec?: number;
   colorHint: string;
   enabled: boolean;
   /// Natural media dimensions, when known — used only to hold the thumbnail's
@@ -320,16 +323,12 @@ export function TimelineFilmstrip({
   const laneHeightPx = Math.max(1, Math.ceil(layerHeightPx));
   const thumbWidthPx = filmstripThumbWidthPx(laneHeightPx, mediaWidth, mediaHeight);
   const targetLod = chooseFilmstripLod(thumbWidthPx, pxPerSec);
-  const thumbWidthUs = thumbWidthUsFor(thumbWidthPx, pxPerSec);
+  // At the finest spacing a thumbnail stands until the next, so a view between
+  // the two still asks for the one before it.
+  const thumbWidthUs = Math.max(thumbWidthUsFor(thumbWidthPx, pxPerSec), targetLod === 0 ? spacingUs(0) : 0);
   const dprVersion = useDprVersion();
 
-  const tiles = useMemo<SegmentGeom[]>(() => {
-    const n = Math.max(1, Math.ceil(totalWidthPx / RENDER_TILE_PX));
-    return Array.from({ length: n }, (_, i) => ({
-      startPx: i * RENDER_TILE_PX,
-      widthPx: Math.min(RENDER_TILE_PX, totalWidthPx - i * RENDER_TILE_PX),
-    }));
-  }, [totalWidthPx]);
+  const tiles = useStripSegments(totalWidthPx, clipStartUs, timelinePxPerSec);
 
   // ---- Per-segment visibility ---------------------------------------------
   // Shared strip-visibility hook (also used by TimelineWaveform): the
@@ -401,6 +400,7 @@ export function TimelineFilmstrip({
             : undefined,
       }}
     >
+      <div className="shrink-0" style={{ width: tiles[0]?.startPx ?? 0 }} />
       {enabled &&
         tiles.map((tile) => (
           <FilmstripTileCanvas
@@ -482,14 +482,24 @@ function FilmstripTileCanvas({
 
     for (const lod of paintLodOrder(targetLod)) {
       const spacing = spacingUs(lod);
-      const { first, last } = visibleTileRange(srcInUs, srcOutUs, spacing, thumbWidthUs, mediaDurationUs);
+      // Zoomed in past the finest spacing, a frame repeats until the next one,
+      // so the strip has no holes.
+      const spacingPx = (spacing / (srcOutUs - srcInUs)) * totalWidthPx;
+      const { first, last } = tileRangeForPxWindow(
+        { loPx: segmentStartPx - spacingPx, hiPx: segmentStartPx + segmentWidthPx },
+        srcInUs, srcOutUs, totalWidthPx, spacing, thumbWidthUs, mediaDurationUs,
+      );
       for (let i = first; i <= last; i++) {
         const entry = tileEngine.get<FilmstripTileValue>(filmstripTileKey(mediaId, lod, i));
         if (entry?.state !== "ready") continue;
         const { bitmap, tUs } = entry.value;
         const r = tileDrawRect(tUs, srcInUs, srcOutUs, totalWidthPx, laneHeightPx, bitmap.width, bitmap.height);
         if (r.w <= 0) continue;
-        ctx.drawImage(bitmap, r.x - segmentStartPx, 0, r.w, r.h);
+        const endPx = lod === 0 && targetLod === 0 ? r.x + Math.max(r.w, spacingPx) : r.x + r.w;
+        const skipped = Math.max(0, Math.floor((segmentStartPx - r.x) / r.w));
+        for (let x = r.x + skipped * r.w; x < Math.min(endPx, segmentStartPx + segmentWidthPx); x += r.w) {
+          ctx.drawImage(bitmap, x - segmentStartPx, 0, r.w, r.h);
+        }
       }
     }
     // dprVersion is intentionally unused in the body: the resolution readback

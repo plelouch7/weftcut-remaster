@@ -1,4 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { RENDER_TILE_PX } from "../../../shared/tuning";
+import { PaintWindowContext } from "../WindowedLane";
+
+export interface SegmentGeom {
+  startPx: number;
+  widthPx: number;
+}
+
+/// The segments of a clip's strip to mount: those within one segment of the
+/// lane's paint window. A clip zoomed to sample level spans thousands of them.
+/// Lay the first one out at its `startPx`; the strip before it is not mounted.
+export function useStripSegments(totalWidthPx: number, clipStartUs: number, pxPerSec: number): SegmentGeom[] {
+  const view = useContext(PaintWindowContext);
+  const count = Math.max(1, Math.ceil(totalWidthPx / RENDER_TILE_PX));
+  const indexAt = (us: number) => Math.floor((((us - clipStartUs) / 1_000_000) * pxPerSec) / RENDER_TILE_PX);
+  const first = view ? Math.max(0, indexAt(view.startUs) - 1) : 0;
+  const end = view ? Math.min(count, indexAt(view.endUs) + 2) : count;
+  return useMemo(
+    () => Array.from({ length: Math.max(0, end - first) }, (_, i) => {
+      const startPx = (first + i) * RENDER_TILE_PX;
+      return { startPx, widthPx: Math.min(RENDER_TILE_PX, totalWidthPx - startPx) };
+    }),
+    [first, end, totalWidthPx],
+  );
+}
 
 /// Per-segment viewport visibility for a horizontally tiled canvas strip
 /// (filmstrip / waveform): ONE shared IntersectionObserver per strip watches

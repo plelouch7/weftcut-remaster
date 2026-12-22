@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDprVersion } from "./hooks/useDprVersion";
-import { useSegmentVisibility } from "./hooks/useSegmentVisibility";
+import { useSegmentVisibility, useStripSegments, type SegmentGeom } from "./hooks/useSegmentVisibility";
+import { drawPcmLane } from "./pcmDraw";
+import { PCM_MIN_PX_PER_SEC, readPcmWindow } from "./pcmWindow";
 import { tileEngine } from "./tileEngine/TileEngine";
 import {
   ensureWaveformWindow,
@@ -65,11 +67,6 @@ export function mergeStereo(a: WaveformWindow, b: WaveformWindow): WaveformWindo
 
 type RenderState = "pending" | "not_ready" | "ready";
 
-interface SegmentGeom {
-  startPx: number;
-  widthPx: number;
-}
-
 /// The strip's fetch window in SOURCE time: the union of the VISIBLE canvas
 /// segments extended by one segment width each side (near-viewport peaks warm
 /// before they scroll in), clamped to the strip, then mapped px→us across the
@@ -107,7 +104,10 @@ interface WindowData {
   channels: number;
   win0: WaveformWindow | null;
   win1: WaveformWindow | null;
-  /// The source-time extent win0/win1 were assembled for. The draw pass maps
+  /// The samples themselves, one array a channel, where the zoom outruns the
+  /// peaks file; win0/win1 are null then.
+  pcm: Float32Array[] | null;
+  /// The source-time extent the data was assembled for. The draw pass maps
   /// peaks to columns through it, so a stale window keeps rendering at its
   /// true positions while a scroll/zoom refetch is in flight.
   winLoUs: number;
@@ -119,6 +119,7 @@ const INITIAL_WINDOW_DATA: WindowData = {
   channels: 1,
   win0: null,
   win1: null,
+  pcm: null,
   winLoUs: 0,
   winHiUs: 0,
 };
@@ -128,13 +129,21 @@ const INITIAL_WINDOW_DATA: WindowData = {
 /// immediate callers (mount, waveform-key change, visibility change, engine
 /// `subscribe` notifications) and the debounced param-churn caller share the
 /// exact same resolution logic.
-function assembleWindowData(
+async function assembleWindowData(
   source: WaveformSource,
   winLoUs: number,
   winHiUs: number,
   pxPerSec: number,
   mediaChannels: number | undefined,
 ): Promise<WindowData> {
+  if (pxPerSec >= PCM_MIN_PX_PER_SEC) {
+    // No conform yet, or one that cannot be read: the peaks still draw, coarser.
+    const read = await readPcmWindow(source, winLoUs, winHiUs).catch(() => null);
+    if (read) {
+      const pcm = mediaChannels === 1 ? read.pcm.slice(0, 1) : read.pcm;
+      return { state: "ready", channels: pcm.length, win0: null, win1: null, pcm, winLoUs: read.loUs, winHiUs: read.hiUs };
+    }
+  }
   return getWaveformChannelCount(source)
     // A rejection here (e.g. the waveform file isn't generated yet) must
     // never throw into render; fall back to the mono path, which will
@@ -158,18 +167,18 @@ function assembleWindowData(
           // Ready only once BOTH channels resolve; a mismatched
           // pending/not_ready pair prefers not_ready (more definitive).
           if (r0 === "not_ready" || r1 === "not_ready") {
-            return { state: "not_ready", channels: 2, win0: null, win1: null, winLoUs, winHiUs };
+            return { state: "not_ready", channels: 2, win0: null, win1: null, pcm: null, winLoUs, winHiUs };
           }
           if (r0 === "pending" || r1 === "pending") {
-            return { state: "pending", channels: 2, win0: null, win1: null, winLoUs, winHiUs };
+            return { state: "pending", channels: 2, win0: null, win1: null, pcm: null, winLoUs, winHiUs };
           }
-          return { state: "ready", channels: 2, win0: r0, win1: r1, winLoUs, winHiUs };
+          return { state: "ready", channels: 2, win0: r0, win1: r1, pcm: null, winLoUs, winHiUs };
         });
       }
       return ensureWaveformWindow(source, 0, winLoUs, winHiUs, pxPerSec).then((r0): WindowData => {
-        if (r0 === "not_ready") return { state: "not_ready", channels: 1, win0: null, win1: null, winLoUs, winHiUs };
-        if (r0 === "pending") return { state: "pending", channels: 1, win0: null, win1: null, winLoUs, winHiUs };
-        return { state: "ready", channels: 1, win0: r0, win1: null, winLoUs, winHiUs };
+        if (r0 === "not_ready") return { state: "not_ready", channels: 1, win0: null, win1: null, pcm: null, winLoUs, winHiUs };
+        if (r0 === "pending") return { state: "pending", channels: 1, win0: null, win1: null, pcm: null, winLoUs, winHiUs };
+        return { state: "ready", channels: 1, win0: r0, win1: null, pcm: null, winLoUs, winHiUs };
       });
     });
 }
@@ -211,7 +220,7 @@ function useWindowData(
     const apply = (next: WindowData) => {
       if (cancelled) return;
       setResult((prev) => (
-        (next.state === "pending" || next.state === "not_ready") && prev.win0
+        (next.state === "pending" || next.state === "not_ready") && (prev.win0 || prev.pcm)
           ? prev
           : next
       ));
@@ -347,6 +356,7 @@ function drawTile(
   channels: number,
   win0: WaveformWindow | null,
   win1: WaveformWindow | null,
+  pcm: Float32Array[] | null,
   tileStartPx: number,
   winLoPx: number,
   winWidthPx: number,
@@ -359,6 +369,16 @@ function drawTile(
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+  if (pcm) {
+    for (const lane of computeLanes(cssHeight, channels)) {
+      const drawn = lane.channel === "merged" ? pcm : [pcm[lane.channel]!];
+      for (const samples of drawn) {
+        drawPcmLane(ctx, cssWidth, lane, samples, tileStartPx, winLoPx, winWidthPx, colorWithAlpha(waveformColor, 0.85));
+      }
+    }
+    return;
+  }
 
   if (!win0 || win0.min.length === 0) {
     const mid = cssHeight / 2;
@@ -407,6 +427,8 @@ export function TimelineWaveform({
   waveformColor = "#ffffff",
   enabled,
   pxPerSec,
+  clipStartUs = 0,
+  timelinePxPerSec = pxPerSec,
   mediaChannels,
 }: {
   mediaId: string;
@@ -425,7 +447,12 @@ export function TimelineWaveform({
   colorHint: string;
   waveformColor?: string;
   enabled: boolean;
+  /// Px per SOURCE second: the timeline's scale over the clip's rate.
   pxPerSec: number;
+  /// Where the clip starts on the timeline, and the timeline's own scale: what
+  /// the lane's paint window is measured against.
+  clipStartUs?: number;
+  timelinePxPerSec?: number;
   /// Source audio channel count from probe metadata, when known. Caps the
   /// (always-stereo) peaks-file header count — see assembleWindowData.
   mediaChannels?: number | undefined;
@@ -434,13 +461,7 @@ export function TimelineWaveform({
   const totalWidthPx = Math.max(1, Math.ceil(layerWidthPx));
   const height = Math.max(1, Math.ceil(layerHeightPx));
 
-  const tiles = useMemo<SegmentGeom[]>(() => {
-    const n = Math.max(1, Math.ceil(totalWidthPx / RENDER_TILE_PX));
-    return Array.from({ length: n }, (_, i) => ({
-      startPx: i * RENDER_TILE_PX,
-      widthPx: Math.min(RENDER_TILE_PX, totalWidthPx - i * RENDER_TILE_PX),
-    }));
-  }, [totalWidthPx]);
+  const tiles = useStripSegments(totalWidthPx, clipStartUs, timelinePxPerSec);
 
   const { isSegmentVisible, observeSegment, visibilityVersion } = useSegmentVisibility();
 
@@ -451,7 +472,7 @@ export function TimelineWaveform({
     [tiles, isSegmentVisible, totalWidthPx, srcInUs, srcOutUs, visibilityVersion],
   );
 
-  const { state, channels, win0, win1, winLoUs, winHiUs } = useWindowData(
+  const { state, channels, win0, win1, pcm, winLoUs, winHiUs } = useWindowData(
     mediaId,
     waveformKey ?? mediaId,
     layerId,
@@ -477,6 +498,7 @@ export function TimelineWaveform({
             : "linear-gradient(180deg, rgba(255,255,255,0.06), rgba(0,0,0,0.14))",
       }}
     >
+      <div className="shrink-0" style={{ width: tiles[0]?.startPx ?? 0 }} />
       {tiles.map((tile) => (
         <WaveformTileCanvas
           key={tile.startPx}
@@ -485,6 +507,7 @@ export function TimelineWaveform({
           channels={channels}
           win0={state === "ready" ? win0 : null}
           win1={state === "ready" ? win1 : null}
+          pcm={state === "ready" ? pcm : null}
           tileStartPx={tile.startPx}
           totalWidthPx={totalWidthPx}
           srcInUs={srcInUs}
@@ -507,6 +530,7 @@ function WaveformTileCanvas({
   channels,
   win0,
   win1,
+  pcm,
   tileStartPx,
   totalWidthPx,
   srcInUs,
@@ -523,6 +547,7 @@ function WaveformTileCanvas({
   channels: number;
   win0: WaveformWindow | null;
   win1: WaveformWindow | null;
+  pcm: Float32Array[] | null;
   tileStartPx: number;
   totalWidthPx: number;
   srcInUs: number;
@@ -568,6 +593,7 @@ function WaveformTileCanvas({
       channels,
       win0,
       win1,
+      pcm,
       tileStartPx,
       winLoPx,
       winHiPx - winLoPx,
@@ -582,6 +608,7 @@ function WaveformTileCanvas({
     channels,
     win0,
     win1,
+    pcm,
     tileStartPx,
     totalWidthPx,
     srcInUs,

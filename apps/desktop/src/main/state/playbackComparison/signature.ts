@@ -10,6 +10,7 @@ import { motifEntry } from '../../../shared/motifs/projectMotifs'
 import { localAtContent } from '../../../renderer/layerTiming'
 import { addTime, approximateTime, exactTime, ZERO_TIME } from '../../../renderer/timeMapping'
 import { fadeDurations, playbackValues } from './values'
+import { layerWordSpans } from '../summary'
 import type { Composition, Layer, MediaItem, Project, Track, Transition } from '../model'
 import { sourceInstantAt } from '../mutations/markers'
 import { isAnimatedImage } from '../mutations/media'
@@ -160,6 +161,7 @@ function layerBoundaries(l: Layer, out: number[]): void {
     // keeps all of each preset in its own slice.
     if (played.intro > 0) out.push(l.t_start_us + Math.ceil(played.intro))
     if (played.outro > 0) out.push(l.t_end_us - Math.ceil(played.outro))
+    for (const w of layerWordSpans(l) ?? []) out.push(l.t_start_us + w.start_us)
   }
   const times: number[] = []
   keyTimes(p, times)

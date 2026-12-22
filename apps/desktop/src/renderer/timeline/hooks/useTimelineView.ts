@@ -10,11 +10,12 @@ import {
 import { ctrlWheelZoomRatio } from "../../lib/ctrlWheelZoom";
 import {
   fitPxPerSec,
+  maxPxPerSec,
   steppedPxPerSec,
   zoomAnchorX,
   zoomedScrollLeft,
 } from "../zoom";
-import { wheelPixels } from "../wheelScroll";
+import { wheelPixels, wheelZooms } from "../wheelScroll";
 import { useUiScale } from "../../settings/layoutTheme";
 import {
   loadViewState,
@@ -62,6 +63,10 @@ export function useTimelineView(opts: {
   /// `anchorTimeUs` still — the keyboard path. Stable identity: safe to hand
   /// straight to a shortcut handler.
   zoomBySteps: (steps: number, anchorTimeUs: number) => void;
+  /// Zoom to a scale, within the view's bounds, holding the time at
+  /// `anchorXPx` of the lane: every gesture's last step, and the overview
+  /// strip's whole one.
+  zoomTo: (pxPerSec: number, anchorXPx: number) => void;
 } {
   const { compositionId, rootRef, eventRef = rootRef, tracks, durationUs } = opts;
   const [pxPerSec, setPxPerSec] = useState<number>(DEFAULT_PX_PER_SEC);
@@ -159,7 +164,8 @@ export function useTimelineView(opts: {
   useEffect(() => {
     trackHeightsRef.current = trackHeights;
   }, [trackHeights]);
-  useEffect(() => {
+  // A layout effect: the zoom-in stop below is applied in the same commit.
+  useLayoutEffect(() => {
     durationUsRef.current = durationUs;
   }, [durationUs]);
 
@@ -211,6 +217,48 @@ export function useTimelineView(opts: {
     oldPxPerSec: number;
   } | null>(null);
 
+  const zoomTo = useCallback(
+    (wantedPxPerSec: number, anchorXPx: number) => {
+      const root = rootRef.current;
+      if (!root) return;
+      const oldPxPerSec = pxPerSecRef.current;
+      // Lower bound = "fit-to-viewport" zoom (`zoom.fitPxPerSec`), recomputed
+      // every call so it tracks viewport resize + project growth.
+      const fitMin = fitPxPerSec(laneWidthPx(root), durationUsRef.current);
+      const newPxPerSec = clamp(wantedPxPerSec, fitMin, maxPxPerSec(durationUsRef.current));
+      if (newPxPerSec === oldPxPerSec) return;
+      // A trackpad sends wheel events faster than React renders, so an event
+      // starts from the scale the previous one asked for, not the last
+      // rendered one: read off the rendered scale, the events between two
+      // renders all start from the same value and only the last one counts.
+      // The re-anchor record keeps the FIRST of them, whose scroll offset and
+      // scale are the ones still on screen when the layout effect applies the
+      // lot.
+      pxPerSecRef.current = newPxPerSec;
+      const pending = zoomPendingRef.current ?? {
+        scrollLeft: root.scrollLeft,
+        anchorXInViewport: anchorXPx,
+        oldPxPerSec,
+      };
+      // Events that net back to the scale on screen leave nothing to render,
+      // so the layout effect that consumes the record never runs: drop it
+      // here, or the next gesture would re-anchor from this one's offset.
+      zoomPendingRef.current = newPxPerSec === pending.oldPxPerSec ? null : pending;
+      // The gesture owns the offset from here; a still-unapplied restore would
+      // fight the re-anchor below for it.
+      setPendingScrollLeftPx(null);
+      setPxPerSec(newPxPerSec);
+    },
+    [rootRef],
+  );
+
+  // A project that grows while zoomed all the way in lowers the zoom-in stop
+  // under the current scale.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (root && pxPerSec > maxPxPerSec(durationUs)) zoomTo(pxPerSec, laneWidthPx(root) / 2);
+  }, [pxPerSec, durationUs, rootRef, zoomTo]);
+
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -219,11 +267,7 @@ export function useTimelineView(opts: {
     // with `{ passive: false }` so we can swallow the default
     // page-scroll behaviour when Ctrl is held.
     const onWheel = (e: WheelEvent) => {
-      // Ctrl is the web's zoom modifier and Resolve's; Alt is Premiere's. Both,
-      // because the muscle memory a user arrives with is whichever NLE their
-      // hands came from — and neither collides with the scroll gesture, which
-      // owns the bare wheel and Shift (`hooks/useWheelScroll.ts`).
-      if (!e.ctrlKey && !e.altKey) return;
+      if (!wheelZooms(e)) return;
       e.preventDefault();
       const rect = root.getBoundingClientRect();
       // The root's left edge starts under the sticky track-header
@@ -243,42 +287,17 @@ export function useTimelineView(opts: {
       // Exponential zoom: small wheel ticks scale by ~ε near 1.0, big
       // ones don't snap-jump. Negative px (scrolling up) zooms in. Ctrl is
       // also how a trackpad pinch arrives, and takes the rule the preview
-      // shares (`lib/ctrlWheelZoom.ts`); Alt alone is a wheel.
-      const factor = e.ctrlKey ? ctrlWheelZoomRatio(px) : Math.exp(-px * 0.001);
-      const oldPxPerSec = pxPerSecRef.current;
-      // Lower bound = "fit-to-viewport" zoom (`zoom.fitPxPerSec`), recomputed
-      // every tick so it tracks viewport resize + project growth.
-      const fitMin = fitPxPerSec(laneWidthPx(root), durationUsRef.current);
-      const newPxPerSec = clamp(oldPxPerSec * factor, fitMin, MAX_PX_PER_SEC);
-      if (newPxPerSec === oldPxPerSec) return;
-      // A trackpad sends wheel events faster than React renders, so an event
-      // starts from the scale the previous one asked for, not the last
-      // rendered one: read off the rendered scale, the events between two
-      // renders all start from the same value and only the last one counts.
-      // The re-anchor record keeps the FIRST of them, whose scroll offset and
-      // scale are the ones still on screen when the layout effect applies the
-      // lot.
-      pxPerSecRef.current = newPxPerSec;
-      const pending = zoomPendingRef.current ?? {
-        scrollLeft: root.scrollLeft,
-        anchorXInViewport: cursorXInViewport,
-        oldPxPerSec,
-      };
-      // Events that net back to the scale on screen leave nothing to render,
-      // so the layout effect that consumes the record never runs: drop it
-      // here, or the next gesture would re-anchor from this one's offset.
-      zoomPendingRef.current = newPxPerSec === pending.oldPxPerSec ? null : pending;
-      // The gesture owns the offset from here; a still-unapplied restore would
-      // fight the re-anchor below for it.
-      setPendingScrollLeftPx(null);
-      setPxPerSec(newPxPerSec);
+      // shares (`lib/ctrlWheelZoom.ts`), as does the bare wheel over the ruler;
+      // Alt alone is a wheel.
+      const factor = e.altKey && !e.ctrlKey ? Math.exp(-px * 0.001) : ctrlWheelZoomRatio(px);
+      zoomTo(pxPerSecRef.current * factor, cursorXInViewport);
     };
     const eventHost = eventRef.current ?? root;
     eventHost.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       eventHost.removeEventListener("wheel", onWheel);
     };
-  }, [rootRef, eventRef]);
+  }, [rootRef, eventRef, zoomTo]);
 
   const zoomToFit = useCallback(() => {
     const root = rootRef.current;
@@ -288,7 +307,7 @@ export function useTimelineView(opts: {
     zoomPendingRef.current = null;
     setPendingScrollLeftPx(null);
     root.scrollLeft = 0;
-    setPxPerSec(Math.min(MAX_PX_PER_SEC, fitPxPerSec(width, durationUsRef.current)));
+    setPxPerSec(fitPxPerSec(width, durationUsRef.current));
   }, [rootRef]);
 
   /// Keyboard zoom. Same bounds and same re-anchor as the wheel; the anchor is
@@ -307,23 +326,17 @@ export function useTimelineView(opts: {
         oldPxPerSec,
         steps,
         fitPxPerSec(viewportPx, durationUsRef.current),
+        maxPxPerSec(durationUsRef.current),
       );
       // Already parked against the stop this press asks for.
       if (newPxPerSec === oldPxPerSec) return;
-      const scrollLeft = root.scrollLeft;
-      zoomPendingRef.current = {
-        scrollLeft,
-        anchorXInViewport: zoomAnchorX({
-          anchorPx: (anchorTimeUs / 1_000_000) * oldPxPerSec,
-          scrollLeftPx: scrollLeft,
-          viewportPx,
-        }),
-        oldPxPerSec,
-      };
-      setPendingScrollLeftPx(null);
-      setPxPerSec(newPxPerSec);
+      zoomTo(newPxPerSec, zoomAnchorX({
+        anchorPx: (anchorTimeUs / 1_000_000) * oldPxPerSec,
+        scrollLeftPx: root.scrollLeft,
+        viewportPx,
+      }));
     },
-    [rootRef],
+    [rootRef, zoomTo],
   );
 
   // Re-anchor the scroll position so the anchored time stays put. Runs
@@ -360,6 +373,7 @@ export function useTimelineView(opts: {
     toggleExpanded,
     viewportWidthPx,
     zoomBySteps,
+    zoomTo,
     zoomToFit,
   };
 }

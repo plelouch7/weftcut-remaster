@@ -352,3 +352,14 @@ html:not(.platform-mac) .agent-tack-thread { margin-right: calc(-8 * var(--ui-px
 .agent-change-also { order: 1; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: calc(4 * var(--ui-px)); padding: calc(2 * var(--ui-px)) 0 calc(8 * var(--ui-px)) calc(14 * var(--ui-px)); }
 .agent-activity-panel .agent-change-also button { display: inline-flex; align-items: center; gap: calc(2 * var(--ui-px)); padding: calc(1 * var(--ui-px)) calc(6 * var(--ui-px)) calc(1 * var(--ui-px)) calc(4 * var(--ui-px)); border-radius: var(--radius-control); border: 1px solid var(--border); font-size: var(--font-size-micro); color: var(--muted-foreground); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .agent-activity-panel .agent-change-also button:hover { color: var(--foreground); }
+/* Chat tab: the conversation fills the panel above the message box; tool
+   calls are quiet one-line rows between the agent's messages. */
+.agent-chat { gap: calc(8 * var(--ui-px)); padding: 0 calc(8 * var(--ui-px)) calc(8 * var(--ui-px)); }
+.agent-chat .agent-chat-thread { flex: 1; max-height: none; padding-top: calc(8 * var(--ui-px)); }
+.agent-chat-thread > .agent-empty { list-style: none; }
+.agent-chat-tool { display: flex; align-items: center; gap: calc(6 * var(--ui-px)); font-size: var(--font-size-micro); color: var(--muted-foreground); }
+.agent-chat-tool.state-error { color: var(--destructive); }
+.agent-tack-message[data-error="true"] { border-color: color-mix(in srgb, var(--destructive) 40%, transparent); background: color-mix(in srgb, var(--destructive) 8%, var(--card)); }
+.agent-chat-engines { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-control, 6px); overflow: hidden; margin-right: auto; }
+.agent-chat-engines > button { border: 0; border-radius: 0; padding: calc(2 * var(--ui-px)) calc(10 * var(--ui-px)); font-size: var(--font-size-caption); color: var(--muted-foreground); }
+.agent-chat-engines > button[aria-checked="true"] { background: var(--surface-raised); color: var(--foreground); }

@@ -24,6 +24,7 @@ export const SELF_CONTAINED_COMMAND_IDS = [
   "toggleTacksShown",
   "toggleChangesShown",
   "addTack",
+  "askAgent",
   "setPlaybackResolutionFull",
   "setPlaybackResolutionHalf",
   "setPlaybackResolutionQuarter",
@@ -50,6 +51,7 @@ export type ActionId =
   | "copySelected"
   | "pasteAtPlayhead"
   | "splitAtPlayhead"
+  | "freezeFrame"
   | "deleteStartToPlayhead"
   | "deleteEndFromPlayhead"
   | "importMedia"
@@ -196,6 +198,8 @@ export const ACTION_DEFS: Record<ActionId, ActionDef> = {
   // this key. `scope` matches `deleteSelected`: with another Panel focused,
   // Ctrl+B is not an edit to the timeline.
   splitAtPlayhead: { defaultKeys: ["Mod+B"],               labelKey: "actions.split_at_playhead", fireWhenEditing: false, scope: TIMELINE },
+  // Hold the picture under the playhead (docs/features.md#freeze-frame).
+  freezeFrame:     { defaultKeys: ["Shift+H"],             labelKey: "actions.freeze_frame", fireWhenEditing: false, scope: TIMELINE },
   // A split at the playhead plus a ripple delete of one side, for trimming a
   // rough cut by ear (docs/features.md#delete-start-or-end). `Q` / `W` are
   // Premiere's keys for the same edit, and bare letters for the tool keys'
@@ -400,6 +404,7 @@ export const ACTION_DEFS: Record<ActionId, ActionDef> = {
   toggleTacksShown: { defaultKeys: [], labelKey: "actions.toggle_tacks_shown" },
   toggleChangesShown: { defaultKeys: [], labelKey: "actions.toggle_changes_shown" },
   addTack: { defaultKeys: [], labelKey: "actions.add_tack", fireWhenEditing: false },
+  askAgent: { defaultKeys: [], labelKey: "actions.ask_agent", fireWhenEditing: false },
   setPlaybackResolutionFull: { defaultKeys: [], labelKey: "actions.playback_resolution_full" },
   setPlaybackResolutionHalf: { defaultKeys: [], labelKey: "actions.playback_resolution_half" },
   setPlaybackResolutionQuarter: { defaultKeys: [], labelKey: "actions.playback_resolution_quarter" },

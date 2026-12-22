@@ -1,6 +1,6 @@
 // The companion page's copy. The page speaks the app's UI language (sent with
 // the state), not the browser's; before the first state arrives it has only
-// the browser's to go on. Both tables carry the same keys.
+// the browser's to go on. Every table carries the same keys.
 
 export const STRINGS = {
   en: {
@@ -93,11 +93,57 @@ export const STRINGS = {
     picture_failed: 'WeftCut 无法编码画面。',
     picture_retry: '重试',
   },
+  fr: {
+    lang: 'fr',
+    title: 'WeftCut',
+    show_editor: 'Afficher dans WeftCut',
+    play: 'Lecture',
+    pause: 'Pause',
+    to_start: 'Aller au début',
+    to_end: 'Aller à la fin',
+    prev_frame: 'Image précédente',
+    next_frame: 'Image suivante',
+    keys: 'Espace lecture   ← → image   Maj+← → seconde   Début/Fin extrémités',
+    timeline: 'Timeline',
+    timeline_empty: 'Rien sur la timeline pour l’instant. Les clips ajoutés par l’agent apparaissent ici.',
+    exporting: 'Export {percent} %',
+    export_done: 'Exporté',
+    export_failed: 'Échec de l’export',
+    activity_running: 'Exécution de {tool}',
+    activity_done: '{tool}',
+    activity_error: 'Échec de {tool}',
+    ago_now: 'à l’instant',
+    ago_seconds: 'il y a {n} s',
+    ago_minutes: 'il y a {n} min',
+    revoked_title: 'Ce lien a expiré',
+    revoked_body: 'Demandez à l’agent un nouveau lien d’aperçu.',
+    offline_title: 'WeftCut n’est pas lancé',
+    offline_body: 'Ouvrez WeftCut et cette page se connecte toute seule.',
+    waiting: 'En attente de WeftCut',
+    opening_title: 'Ouverture du projet',
+    no_project_title: 'Aucun projet ouvert',
+    no_project_body: 'Demandez à l’agent d’en ouvrir ou d’en créer un, ou ouvrez-le dans WeftCut. L’image et la timeline apparaissent ici.',
+    show_picture: 'Afficher l’image',
+    hide_picture: 'Masquer l’image',
+    copy_picture: 'Copier l’image',
+    picture_copied: 'Image copiée. Collez-la dans la conversation.',
+    picture_copy_refused: 'Cette page ne peut pas écrire dans le presse-papiers.',
+    pip: 'Détacher l’image',
+    picture_off_title: 'L’image est désactivée',
+    picture_off_body: 'L’afficher utilise une partie de la puissance de WeftCut.',
+    picture_starting: 'Démarrage de l’image…',
+    picture_export: 'L’image revient à la fin de l’export.',
+    picture_minimized: 'WeftCut est réduit : environ une image par seconde.',
+    picture_unsupported: 'Ce navigateur ne peut pas afficher l’image.',
+    picture_failed: 'WeftCut n’a pas pu encoder l’image.',
+    picture_retry: 'Réessayer',
+  },
 }
 
 /** The table for a locale code such as `zh-CN`; English for anything else. */
 export function stringsFor(locale) {
-  return typeof locale === 'string' && locale.toLowerCase().startsWith('zh') ? STRINGS.zh : STRINGS.en
+  const primary = typeof locale === 'string' ? locale.toLowerCase().split('-')[0] : ''
+  return primary === 'zh' || primary === 'fr' ? STRINGS[primary] : STRINGS.en
 }
 
 /** `text` with each `{name}` replaced by `values[name]`. */

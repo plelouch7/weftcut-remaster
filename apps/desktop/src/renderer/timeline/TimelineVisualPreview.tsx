@@ -111,11 +111,14 @@ export function TimelineVisualPreview({
   layerWidthPx,
   layerHeightPx,
   pxPerSec,
+  startUs = 0,
 }: {
   layer: LayerSummary;
   layerWidthPx: number;
   layerHeightPx: number;
   pxPerSec: number;
+  /// Where the block starts on the timeline, a drag included.
+  startUs?: number;
 }) {
   const canRenderPreview = layerWidthPx >= LAYER_PREVIEW_MIN_PX;
   const { enabled: resourceEnabled, rootRef } =
@@ -155,6 +158,8 @@ export function TimelineVisualPreview({
             layerWidthPx={layerWidthPx}
             layerHeightPx={layerHeightPx}
             pxPerSec={pxPerSec / layerRateNumber(layer.params)}
+            clipStartUs={startUs}
+            timelinePxPerSec={pxPerSec}
             colorHint={layerTheme.surface}
             enabled={resourceEnabled}
             mediaWidth={videoMedia?.width ?? undefined}
@@ -180,6 +185,8 @@ export function TimelineVisualPreview({
             waveformColor={layerTheme.accent}
             enabled={resourceEnabled}
             pxPerSec={pxPerSec / layerRateNumber(layer.params)}
+            clipStartUs={startUs}
+            timelinePxPerSec={pxPerSec}
             mediaChannels={audioMedia?.audio_channels ?? undefined}
           />
         );

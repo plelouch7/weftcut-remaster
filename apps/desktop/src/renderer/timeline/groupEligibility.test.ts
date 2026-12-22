@@ -223,6 +223,11 @@ describe("ungroupForSelection", () => {
     setLayerSelection("g", ["g"]);
     expect(ungroupForSelection()).toBe("not_plain_opacity");
 
+    const blended = groupLayerFixture({ id: "g" });
+    seed([track("t1", [{ ...blended, params: { ...blended.params, blend_mode: "Screen" } as LayerSummary["params"] }])]);
+    setLayerSelection("g", ["g"]);
+    expect(ungroupForSelection()).toBe("not_plain_blend_mode");
+
     seed([track("t1", [groupLayerFixture({ id: "g", x: num(40) })])]);
     setLayerSelection("g", ["g"]);
     expect(ungroupForSelection()).toBe("not_plain_transform");

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { timelineWheelAxis } from "../../settings/appSettingsStore";
-import { wheelScrollPlan } from "../wheelScroll";
+import { wheelScrollPlan, wheelZooms } from "../wheelScroll";
 
 /// Maps the bare wheel onto the timeline's dominant axis, the way Premiere and
 /// Resolve do: time under the bare wheel, tracks under Shift. The axis is a
@@ -20,6 +20,7 @@ export function useWheelScroll(
     const root = rootRef.current;
     if (!root) return;
     const onWheel = (e: WheelEvent) => {
+      if (wheelZooms(e)) return;
       const plan = wheelScrollPlan(e, timelineWheelAxis());
       if (plan === null) return;
       // Claimed even when the axis is already at its end stop, rather than

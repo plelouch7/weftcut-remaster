@@ -655,6 +655,8 @@ const enUS = {
     ungroup_not_plain_opacity:
       "Reset the group's opacity to 1 first — ungrouping cannot carry it onto the clips inside",
     ungroup_not_plain_time_map: 'Reset the Group playback rate to 1× before ungrouping.',
+    ungroup_not_plain_blend_mode:
+      "Reset the group's blend mode to Normal first — ungrouping cannot carry it onto the clips inside",
     ungroup_not_plain_effects:
       "Remove the group's effects first — ungrouping cannot carry them onto the clips inside",
     // Ripple delete. Only TWO reasons live here: the rest of them are refusals
@@ -1022,6 +1024,7 @@ const enUS = {
     ripple_delete_selected: "Ripple delete",
     copy_selected: "Copy selected clip",
     paste_at_playhead: "Paste clip at playhead",
+    freeze_frame: "Freeze frame",
     split_at_playhead: "Split at playhead",
     delete_start_to_playhead: "Delete start to playhead",
     delete_end_from_playhead: "Delete end from playhead",
@@ -1036,6 +1039,7 @@ const enUS = {
     toggle_tacks_shown: "Toggle tacks",
     toggle_changes_shown: "Toggle changes",
     add_tack: "New tack…",
+    ask_agent: "Ask the assistant…",
     // Prefixed, unlike the bare "Full" / "1/2" the Settings radio uses: these
     // labels also appear in the search palette, where a row reading just
     // "1/2" says nothing about what it would change.
@@ -1354,6 +1358,7 @@ const enUS = {
     mode_ab_roll_hint: "A/B Roll, other tracks hidden. Click to show all.",
     mode_all_tracks_hint: "All Tracks, nothing hidden. Click for A/B Roll.",
     // Context-menu entries for the right-click menu on layers.
+    link_audio_video: "Link audio and video",
     separate_audio: "Separate audio to new track",
     prebake_now: "Pre-bake now",
     mark_shot_cuts: "Mark shot cuts",
@@ -1413,6 +1418,10 @@ const enUS = {
     bake_dot_ready: "Baked",
     bake_dot_error: "Pre-bake failed",
     audio_slipped: "Audio slipped {{offset}} from its video",
+    fade_in_handle: "Drag to fade in",
+    fade_out_handle: "Drag to fade out",
+    gain_line_hint: "Drag up or down to change the volume (Shift for fine steps). {{mod}}-click to add a keyframe.",
+    overview_hint: "Drag the window to scroll, or its ends to zoom. Double-click to show everything.",
     // The cut menu's transition row (shown when the right-click lands within
     // the tolerance band of a cut between adjacent visual layers) and the
     // rows of its submenu; Crossfade there is `transitions.kind_crossfade`.
@@ -1579,6 +1588,7 @@ const enUS = {
   "tab_activity": "Activity",
   "tab_tacks": "Tacks",
   "tab_changes": "Changes",
+  "tab_chat": "Chat",
   "show_changes": "Show its changes on the timeline",
   "highlight_active": "Timeline shows this call's changes · {{count}}",
   "highlight_reverted": "Timeline shows this call's changes · {{count}} (since undone)",
@@ -1649,6 +1659,7 @@ const enUS = {
     "move_layers": "Move clips",
     "retime_layers": "Retime clips",
     "trim_layer": "Trim clip",
+    "freeze_frame": "Freeze frame",
     "split_layer": "Split clip",
     "shift_layers": "Shift clips",
     "restack_layer": "Restack clip",
@@ -1700,6 +1711,20 @@ const enUS = {
     "delete_motif": "Remove Motif from project"
   }
 },
+  agent_chat: {
+    engine: "Assistant",
+    engine_claude_hint: "Claude Code, with your Claude account",
+    engine_codex_hint: "OpenAI Codex (GPT), with your ChatGPT account",
+    empty: "Ask {{name}} to edit this project.",
+    empty_hint: "The assistant works through WeftCut's tools: cut, move, captions, effects, export. Say \"here\" or \"the selection\" and it reads where you are on the timeline. Every edit can be undone.",
+    placeholder: "Ask {{name}}… ({{keys}} sends)",
+    send: "Send",
+    stop: "Stop",
+    new: "New chat",
+    new_hint: "Start a new conversation",
+    working: "{{name}} is working…",
+    error: "Error",
+  },
   // Tacks (ADR 0115): agent review marks. English says Tack; Chinese says
   // 批注 everywhere and never shows "Tack" (not 标注, not 备注).
   tacks: {
@@ -2026,6 +2051,7 @@ const enUS = {
     // ripple is off". Each says only what to do, to which clip.
     ripple_inside_hole: "Can't close the gap: delete or move {{layer}} first.",
     ripple_collision: "Can't close the gap: move {{blocking}} out of the way first.",
+    shift_link_straddles: "Can't make room here: unlink {{link}} first.",
     ripple_link_straddles: "Can't close the gap: unlink {{link}} first.",
     ripple_locked_layer: "Can't close the gap: unlock {{layer}} first.",
     // The span the renderer selected is no longer a gap by the time the actor
@@ -2980,6 +3006,17 @@ const enUS = {
     fade_out: "Fade out",
     fade_in_duration: "Fade-in duration",
     fade_out_duration: "Fade-out duration",
+    blend_mode: "Blend",
+    blend_modes: {
+      Normal: "Normal",
+      Darken: "Darken",
+      Multiply: "Multiply",
+      Lighten: "Lighten",
+      Screen: "Screen",
+      Add: "Add",
+      Overlay: "Overlay",
+      Difference: "Difference",
+    },
     flip_h: "Flip horizontal",
     flip_v: "Flip vertical",
     width: "Width",
@@ -3030,6 +3067,8 @@ const enUS = {
     size_label: "Size",
     outline_label: "Outline",
     color_label: "Color",
+    word_highlight: "Highlight words",
+    word_highlight_color: "Highlight color",
     outline_width: "Outline width (px), 0 for none",
     seek_to: "Go to caption at {{timecode}}",
     count_one: "{{count}} caption",
@@ -3624,6 +3663,7 @@ const enUS = {
       delete_multi: "Deleted clips",
       ripple_delete: "Ripple deleted clips",
       split_and_ripple: "Split clip and closed the gaps",
+      freeze_frame: "Froze frame",
       delete_start: "Deleted clip start",
       delete_end: "Deleted clip end",
       update: "Updated clip",

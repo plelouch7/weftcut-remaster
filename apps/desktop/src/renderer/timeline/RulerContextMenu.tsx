@@ -36,6 +36,7 @@ export const RULER_MENU_COMMAND_IDS = [
   "toggleMarkersVisible",
   "---",
   "addTack",
+  "askAgent",
 ] as const;
 
 /// A third family, only while a changed range is focused — which a right

@@ -20,7 +20,7 @@ import type {
 ///     code is humanized mechanically; English only, per the status-log rule
 ///     that plumbing errors stay raw.
 ///   * curated — refusals a user can actually hit from the editor surface.
-///     Hand-written copy under `errors.*` (en-US + zh-CN), uuids resolved to
+///     Hand-written copy under `errors.*` (every locale), uuids resolved to
 ///     the names the timeline shows.
 ///
 /// The canonical `message` is ALWAYS composed with the en-US fixed t
@@ -314,9 +314,12 @@ const COMMAND_COPY: { [C in CommandCode]: Spec<CommandOf<C>> } = {
     key: "errors.ripple_link_straddles",
     args: (e, ctx) => ({ link: ctx.link(e.link) }),
   },
-  // No renderer gesture sweeps layers by time, so this one only ever reaches
-  // an agent, which reads the mapper's sentence instead of this table.
-  ShiftLinkStraddles: { tier: "generic" },
+  // Freeze frame's, the one renderer edit that opens room at a time.
+  ShiftLinkStraddles: {
+    tier: "curated",
+    key: "errors.shift_link_straddles",
+    args: (e, ctx) => ({ link: ctx.link(e.link) }),
+  },
   RippleLockedLayer: {
     tier: "curated",
     key: "errors.ripple_locked_layer",

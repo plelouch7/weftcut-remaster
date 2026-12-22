@@ -18,6 +18,7 @@ import { useOpenComposition } from "../state/projectStore";
 import { setColorOverride } from "../render/colorOverrides";
 import { AppColorField, hexToRgba, rgbaToHex } from "../components/AppColorField";
 import { AppNumberField } from "../components/AppNumberField";
+import { AppSwitch } from "../components/AppSwitch";
 import { TextCorrectionDialog } from "../speech/TextCorrectionDialog";
 import { Button } from "../components/ui/button";
 import { AppIcon } from "../components/AppIcon";
@@ -39,6 +40,9 @@ import {
 } from "../ipc";
 
 const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 255 };
+/// What switching the word highlight on starts from: readable over any picture
+/// beside white text, inside the default black outline.
+const HIGHLIGHT: Rgba = { r: 255, g: 214, b: 10, a: 255 };
 
 /// One flattened caption cue plus the caption-role Track that owns it. The
 /// track id is what `onActivateCue` reveals in Timeline.
@@ -183,6 +187,9 @@ export function CaptionPanel({ onMutated, selectedLayerId, onActivateCue }: Capt
   const seedOutline =
     firstTextParams?.kind === "Text" ? (firstTextParams.outline?.width ?? 0) : 0;
 
+  const seedHighlight =
+    firstTextParams?.kind === "Text" ? firstTextParams.word_highlight?.color : undefined;
+
   const [fontSize, setFontSize] = useState(seedSize);
   const [outlineWidth, setOutlineWidth] = useState(seedOutline);
 
@@ -263,6 +270,31 @@ export function CaptionPanel({ onMutated, selectedLayerId, onActivateCue }: Capt
                 )
               }
             />
+          </div>
+          <div className="captions-style-control">
+            <span className="captions-style-label">{t("captions.word_highlight")}</span>
+            <AppSwitch
+              checked={seedHighlight !== undefined}
+              ariaLabel={t("captions.word_highlight")}
+              onCheckedChange={(on) =>
+                void tryMutate(
+                  () => restyleCaptions({ word_highlight: on ? HIGHLIGHT : null }).then(onMutated),
+                  "Restyle captions",
+                )
+              }
+            />
+            {seedHighlight && (
+              <AppColorField
+                value={rgbaToHex(seedHighlight)}
+                ariaLabel={t("captions.word_highlight_color")}
+                onCommit={(hex) =>
+                  tryMutate(
+                    () => restyleCaptions({ word_highlight: hexToRgba(hex) }).then(onMutated),
+                    "Restyle captions",
+                  )
+                }
+              />
+            )}
           </div>
         </div>
       )}

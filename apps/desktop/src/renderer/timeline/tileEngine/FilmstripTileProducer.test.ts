@@ -131,7 +131,7 @@ describe("filmstrip tile producer (shared engine)", () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 
-  it("caps in-flight fetches at FILMSTRIP_MAX_CONCURRENT_FETCHES", async () => {
+  it("caps in-flight fetches at FILMSTRIP_MAX_CONCURRENT_FETCHES and serves the tile asked for last first", async () => {
     const mediaId = "m-concurrency";
     const deferreds = Array.from({ length: 6 }, () => deferred<FilmstripTile>());
     vi.mocked(getFilmstripTile).mockReset();
@@ -147,12 +147,16 @@ describe("filmstrip tile producer (shared engine)", () => {
     await Promise.resolve();
     expect(vi.mocked(getFilmstripTile)).toHaveBeenCalledTimes(FILMSTRIP_MAX_CONCURRENT_FETCHES);
 
+    // Tiles 4 and 5 wait, 5 asked last; asking for 4 again puts it first.
+    engine.request(keys[4]!);
+
     // Resolve one full chain: ipc -> fetch -> createImageBitmap. Its `finally`
     // releases the slot, waking the next queued waiter.
     deferreds[0]!.resolve({ path: "tile-0.jpg", widthPx: 8, heightPx: 8 });
     await vi.waitFor(() => {
       expect(vi.mocked(getFilmstripTile)).toHaveBeenCalledTimes(FILMSTRIP_MAX_CONCURRENT_FETCHES + 1);
     });
+    expect(vi.mocked(getFilmstripTile).mock.lastCall?.[2]).toBe(4);
 
     // Drain the rest: `inFlight`/the waiter queue are module-level singletons,
     // so leaving fetches parked here would steal concurrency slots from the

@@ -4,6 +4,8 @@
 // (docs/data-model.md § Saving). Owns the decision loop and the dialog's wording;
 // index.ts owns the Electron side (when it runs, the dialog call, app.quit).
 
+import type { NativeLanguage } from './nativeLanguage'
+
 export type QuitSaveChoice = 'retry' | 'discard' | 'cancel'
 
 /** Button order of the dialog; the response index maps through it. Retry is the
@@ -42,19 +44,25 @@ export async function settleQuitSave(deps: QuitSaveDeps): Promise<boolean> {
   }
 }
 
-/** The dialog for `settleQuitSave`'s question, in the two languages main's
+/** The dialog for `settleQuitSave`'s question, in the languages main's
  *  native dialogs speak. The reason is the system's own message: main has no
  *  translated copy of the renderer's plain-language reasons. */
-export function quitSaveDialog(zh: boolean, error: unknown) {
+export function quitSaveDialog(lang: NativeLanguage, error: unknown) {
   const reason = error instanceof Error ? error.message : String(error)
   return {
     type: 'warning' as const,
     noLink: true,
-    message: zh ? '项目无法保存' : 'The project could not be saved',
-    detail: zh
-      ? `退出将丢失上次保存之后的编辑。\n\n原因：${reason}`
-      : `Quitting now loses the edits made since the last save.\n\nReason: ${reason}`,
-    buttons: zh ? ['重试', '不保存并退出', '取消'] : ['Retry', 'Quit Without Saving', 'Cancel'],
+    message: { en: 'The project could not be saved', zh: '项目无法保存', fr: 'Le projet n’a pas pu être enregistré' }[lang],
+    detail: {
+      en: `Quitting now loses the edits made since the last save.\n\nReason: ${reason}`,
+      zh: `退出将丢失上次保存之后的编辑。\n\n原因：${reason}`,
+      fr: `Quitter maintenant fait perdre les modifications faites depuis le dernier enregistrement.\n\nRaison : ${reason}`,
+    }[lang],
+    buttons: {
+      en: ['Retry', 'Quit Without Saving', 'Cancel'],
+      zh: ['重试', '不保存并退出', '取消'],
+      fr: ['Réessayer', 'Quitter sans enregistrer', 'Annuler'],
+    }[lang],
     defaultId: QUIT_SAVE_CHOICES.indexOf('retry'),
     cancelId: QUIT_SAVE_CHOICES.indexOf('cancel'),
   }

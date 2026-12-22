@@ -26,6 +26,7 @@ import {
   MessageSquareMore,
   MousePointer2,
   Scissors,
+  Snowflake,
   Type,
   type LucideProps,
 } from "lucide-react";
@@ -202,6 +203,7 @@ const UNGROUP_HINT: Record<UngroupState, string> = {
   locked: "quick_actions.ungroup_locked",
   not_plain_transform: "quick_actions.ungroup_not_plain_transform",
   not_plain_opacity: "quick_actions.ungroup_not_plain_opacity",
+  not_plain_blend_mode: "quick_actions.ungroup_not_plain_blend_mode",
   not_plain_effects: "quick_actions.ungroup_not_plain_effects",
   not_plain_time_map: "quick_actions.ungroup_not_plain_time_map",
 };
@@ -406,6 +408,8 @@ export const QUICK_ACTION_SECTIONS: readonly QuickActionSection[] = [
         id: "splitAtPlayhead",
         icon: SplitAtPlayheadIcon,
       },
+      // Never disabled either, for the split's reason.
+      { id: "freezeFrame", icon: Snowflake },
       {
         // Delete AND close the gap (docs/features.md#ripple-delete). Only the
         // ripple gets a button: plain Delete is the key every editor already

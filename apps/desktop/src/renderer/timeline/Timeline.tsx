@@ -86,6 +86,7 @@ import {
   trackKeyframeProperties,
   visualOrderedTracks,
   type MeasuredTrackRow,
+  MIN_TIMELINE_SECONDS,
 } from "./geometry";
 import { useUiScale } from "../settings/layoutTheme";
 import {
@@ -101,6 +102,7 @@ import { ReviewLane, ReviewLaneHeader } from "./ReviewLane";
 import { registerTimelineSurface } from "./timelineSurfaces";
 import { TimelineFixedRow } from "./TimelineFixedRow";
 import { TimelinePlayhead } from "./TimelinePlayhead";
+import { TimelineOverview } from "./TimelineOverview";
 import { TimelineRuler } from "./TimelineRuler";
 import { TrackHeader } from "./TrackHeader";
 import { TrackHeightHandle } from "./TrackHeightHandle";
@@ -353,6 +355,7 @@ export const Timeline = memo(function Timeline({
     toggleExpanded,
     viewportWidthPx,
     zoomBySteps,
+    zoomTo,
     zoomToFit,
   } = useTimelineView({ compositionId, rootRef, eventRef: shellRef, tracks, durationUs });
 
@@ -478,6 +481,10 @@ export const Timeline = memo(function Timeline({
       root.removeEventListener("scroll", onScroll);
     };
   }, [compositionId]);
+
+  const scrollLanesTo = useCallback((px: number) => {
+    if (rootRef.current) rootRef.current.scrollLeft = px;
+  }, []);
 
   // Cursor-anchored zoom re-writes `scrollLeft` in a layout effect inside
   // `useTimelineView`, which is registered BEFORE this one — so by the time this
@@ -1402,6 +1409,19 @@ export const Timeline = memo(function Timeline({
     [onMutated],
   );
 
+  const onLinkAudioVideo = useCallback(
+    async (layerIds: [string, string]) => {
+      setContextMenu(null);
+      try {
+        await linksCreate(layerIds, false);
+        await onMutated();
+      } catch (err) {
+        logMutationFailure(err, "Link audio and video");
+      }
+    },
+    [onMutated],
+  );
+
   const onPrebakeNow = useCallback((layerId: string) => {
     setContextMenu(null);
     requestPrebake(layerId);
@@ -1820,6 +1840,14 @@ export const Timeline = memo(function Timeline({
   return (
     <MarqueeAnchorContext.Provider value={marqueeAnchor}>
       <KeyframeBatchContext.Provider value={keyframeBatch}>
+        {/* Outside the shell: the time marks span the shell top to bottom on the
+            lanes' axis, which is not this strip's. */}
+        <TimelineOverview
+          compositionId={compositionId} tracks={tracks} pxPerSec={pxPerSec}
+          contentSec={Math.max(durationUs / 1_000_000, MIN_TIMELINE_SECONDS)}
+          viewportWidthPx={viewportWidthPx} onScroll={scrollLanesTo} onZoom={zoomTo} onFit={zoomToFit}
+          onZoomSteps={(steps) => zoomBySteps(steps, playheadClockUs(compositionId))}
+        />
         <div
           ref={shellRef}
           data-testid="timeline-layout"
@@ -1839,7 +1867,7 @@ export const Timeline = memo(function Timeline({
             fpsNum={fpsNum}
             fpsDen={fpsDen}
           />
-          <TimelineFixedRow widthPx={widthPx}
+          <TimelineFixedRow widthPx={widthPx} wheelZoom
             header={<div data-testid="timeline-ruler-corner" className="border-b border-border-soft bg-card"
               style={{ height: RULER_HEIGHT_PX }} />}>
             <TimelineRuler
@@ -2069,12 +2097,14 @@ export const Timeline = memo(function Timeline({
             layerId={contextMenu.layerId}
             layerKind={contextMenu.layerKind}
             tracks={tracks}
+            links={links}
             transitionCut={contextMenu.cut}
             onClose={() => setContextMenu(null)}
             onRename={onRename}
             onRenameGroup={onRenameGroup}
             onToggleEnabled={onToggleEnabled}
             onSeparateAudio={onSeparateAudio}
+            onLinkAudioVideo={(ids) => void onLinkAudioVideo(ids)}
             onPrebakeNow={onPrebakeNow}
             onMarkShotCuts={(id) => void onMarkShotCuts(id)}
             onAddTransition={(cut, kind, direction) =>

@@ -90,10 +90,10 @@ const toolbarControls = () => [...document.querySelector('.agent-changes .agent-
   .filter(e => !e.classList.contains('agent-changes-stats')).map(e => e.textContent).join('')
 
 describe('AgentPanel Changes tab', () => {
-  it('is the third tab with an unreviewed badge; this timeline\'s rows first, in timeline order, then other timelines\'', async () => {
+  it('is the last tab with an unreviewed badge; this timeline\'s rows first, in timeline order, then other timelines\'', async () => {
     render(<AgentPanel editor />)
     await flush()
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Activity', 'Tacks', 'Changes4'])
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Chat', 'Activity', 'Tacks', 'Changes4'])
     // The badge is the count; the toolbar holds what acts (its stat counts
     // ranges, and none is here). The subtitle (the tab's title) does not
     // repeat over the list.

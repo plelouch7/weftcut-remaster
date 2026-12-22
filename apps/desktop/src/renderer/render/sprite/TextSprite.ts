@@ -8,6 +8,7 @@ import { CanvasTextMetrics, Text, TextStyle, type Container, type TextStyleFontW
 
 import type { FontIndex } from "../../../shared/fonts/types";
 import { renderFamilyStack } from "../fonts/textFaces";
+import type { WordSpan } from "../../../shared/wordHighlight";
 import type { ResolvedTextView } from "../resolveView";
 import { fitFontSize, type TextFit } from "../textBox";
 import type { StageableSprite } from "./StageableSprite";
@@ -183,6 +184,43 @@ function textStyleFor(i: StyleInput, px: number): TextStyle {
   });
 }
 
+/// Tag names no text contains: Pixi leaves a tag it has no style for as text,
+/// so a caption reading "<b>" still shows its brackets.
+const WORD_TAG = "\uE000";
+const LIT_TAG = "\uE001";
+
+/// `wrapped` — `content` as Pixi broke it into lines — with every word of
+/// `spans` in a tag, the `lit` one in its own. All words are tagged, lit or
+/// not: Pixi measures and draws per run, so the runs must not change as the
+/// highlight moves or the line would shift with it. Only whitespace differs
+/// between the two strings, so characters are matched by skipping it.
+export function tagWords(content: string, wrapped: string, spans: readonly WordSpan[], lit: number): string {
+  let out = "", open = -1, at = 0, s = 0;
+  const close = () => {
+    if (open >= 0) out += `</${open === lit ? LIT_TAG : WORD_TAG}>`;
+    open = -1;
+  };
+  for (const ch of wrapped) {
+    if (/\s/.test(ch)) {
+      close();
+      out += ch;
+      continue;
+    }
+    while (at < content.length && /\s/.test(content[at]!)) at += 1;
+    while (s < spans.length && spans[s]!.to <= at) s += 1;
+    const word = s < spans.length && spans[s]!.from <= at ? s : -1;
+    if (word !== open) {
+      close();
+      if (word >= 0) out += `<${word === lit ? LIT_TAG : WORD_TAG}>`;
+      open = word;
+    }
+    out += ch;
+    at += ch.length;
+  }
+  close();
+  return out;
+}
+
 export class TextSprite implements StageableSprite {
   readonly text: Text;
   readonly layerId: string;
@@ -202,6 +240,11 @@ export class TextSprite implements StageableSprite {
   /// to the shrink search is in that signature, so an unchanged signature means
   /// this is still the answer.
   private fitState: TextFit | null = null;
+  /// The block's height as the same text measures without a word highlight;
+  /// null when none is drawn. Pixi leaves the outline out of the height of
+  /// tagged text of two lines or more, so its own bounds would place the block
+  /// lower the moment a highlight is switched on.
+  private plainBlockH: number | null = null;
   private readonly snapToPixels: boolean;
   private readonly fontIndex: () => FontIndex | null;
   /// Position of the previous `update`, NaN before the first — what decides
@@ -260,7 +303,7 @@ export class TextSprite implements StageableSprite {
     const glyphless = !/[^\r\n]/.test(this.text.text);
     const em = this.fitState?.effectivePx ?? this.text.style.fontSize;
     const w = this.boxW ?? (glyphless ? Math.max(b.width, em) : b.width);
-    const h = this.boxH ?? (b.height > 0 ? b.height : em);
+    const h = this.boxH ?? this.plainBlockH ?? (b.height > 0 ? b.height : em);
     return w > 0 && h > 0 ? { w, h } : null;
   }
 
@@ -272,7 +315,7 @@ export class TextSprite implements StageableSprite {
   }
 
   update(view: ResolvedTextView): void {
-    const o = view.outline, sh = view.shadow;
+    const o = view.outline, sh = view.shadow, hl = view.word_highlight, lit = view.lit_word ?? -1;
     const align = pixiAlign(view.align);
     const valign = view.valign;
     // The renderer half of the (null, set) triple defense: box_h without a
@@ -300,7 +343,8 @@ export class TextSprite implements StageableSprite {
       // cost an unchanged box zero re-measures per frame.
       `${boxW ?? "-"},${boxH ?? "-"},${valign},${lineHeight},${letterSpacing}|` +
       `${o ? `${o.width}:${o.color.r},${o.color.g},${o.color.b},${o.color.a}` : "-"}|` +
-      `${sh ? `${sh.offset_x},${sh.offset_y},${sh.blur}:${sh.color.r},${sh.color.g},${sh.color.b},${sh.color.a}` : "-"}`;
+      `${sh ? `${sh.offset_x},${sh.offset_y},${sh.blur}:${sh.color.r},${sh.color.g},${sh.color.b},${sh.color.a}` : "-"}|` +
+      `${hl ? `${lit}:${hl.color.r},${hl.color.g},${hl.color.b},${hl.color.a}:${hl.spans.map((w) => `${w.from}-${w.to}`).join()}` : "-"}`;
 
     if (fonts && sig !== this.appliedSig) {
       this.appliedSig = sig;
@@ -341,8 +385,27 @@ export class TextSprite implements StageableSprite {
       }
       // Re-create the style (TextStyle is mutable but Pixi recommends
       // re-assignment for predictable atlas invalidation).
-      this.text.text = view.content;
-      this.text.style = style ?? textStyleFor(si, this.fitState.effectivePx);
+      style ??= textStyleFor(si, this.fitState.effectivePx);
+      let content = view.content;
+      this.plainBlockH = null;
+      if (hl) {
+        // Lines are broken here, by the plain text's own measurement: Pixi wraps
+        // tagged text without `canBreakWords`, so CJK would never break.
+        const m = CanvasTextMetrics.measureText(content, style);
+        this.plainBlockH = m.height;
+        content = tagWords(content, m.lines.join("\n"), hl.spans, lit);
+        style = style.clone();
+        // Room in the texture for the outline that height leaves out, which
+        // would otherwise cut the last line's descenders.
+        style.padding = Math.ceil(o?.width ?? 0);
+        style.wordWrap = false;
+        style.tagStyles = {
+          [WORD_TAG]: {},
+          [LIT_TAG]: { fill: { color: (hl.color.r << 16) | (hl.color.g << 8) | hl.color.b, alpha: hl.color.a / 255 } },
+        };
+      }
+      this.text.text = content;
+      this.text.style = style;
     }
 
     // Per-frame transforms and alpha are cheap and do not rebuild the atlas.
@@ -355,6 +418,7 @@ export class TextSprite implements StageableSprite {
         ? { anchorX, anchorY }
         : blockAnchorInBox({
             ...localExtent(this.text),
+            ...(this.plainBlockH !== null ? { blockH: this.plainBlockH } : {}),
             boxW,
             boxH,
             align,
@@ -362,7 +426,9 @@ export class TextSprite implements StageableSprite {
             anchorX,
             anchorY,
           });
-    this.text.anchor.set(a.anchorX, a.anchorY);
+    // Pixi multiplies the anchor by its own height, so it is restated over that.
+    const drawnH = this.plainBlockH === null ? 0 : localExtent(this.text).blockH;
+    this.text.anchor.set(a.anchorX, drawnH > 0 ? (a.anchorY * this.plainBlockH!) / drawnH : a.anchorY);
     this.text.position.set(view.x, view.y);
     this.text.scale.set(view.scale_x, view.scale_y);
     this.text.angle = view.rotation_deg;

@@ -6,8 +6,8 @@ import { AGENT_ACTIVITY_EVENT, AGENT_VIEW_EVENT, type AgentActivitySnapshot, typ
 import { settleExpanded, withOpenTackRow } from './expansion'
 import { setFilmView } from '../state/compositionAnchorStore'
 
-/** The agent panel's tabs, in display order: Activity · Tacks · Changes. */
-export const AGENT_PANEL_TABS = ['activity', 'tacks', 'changes'] as const
+/** The agent panel's tabs, in display order: Chat · Activity · Tacks · Changes. */
+export const AGENT_PANEL_TABS = ['chat', 'activity', 'tacks', 'changes'] as const
 export type AgentPanelTab = (typeof AGENT_PANEL_TABS)[number]
 
 
@@ -49,7 +49,7 @@ interface AgentPanelState {
 export const useAgentActivity = create<AgentPanelState>((set) => ({
   snapshot: null, ready: false, mode: 'editor', seenSession: null,
   filter: 'all', expanded: {}, tackDrafts: {}, anchor: null, following: true,
-  tab: 'activity', tacksShown: true, changesShown: true, shownPanels: 0,
+  tab: 'chat', tacksShown: true, changesShown: true, shownPanels: 0,
   receive: snapshot => set(s => {
     // Revisions are monotonically increasing across project-open instances.
     if (s.snapshot && snapshot.revision <= s.snapshot.revision) return s

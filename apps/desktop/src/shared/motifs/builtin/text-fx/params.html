@@ -435,6 +435,23 @@
       "v.top": "上", "v.middle": "中", "v.bottom": "下",
       "preset.ivory": "象牙", "preset.ember": "余烬", "preset.mint": "薄荷",
       "unit.px": " px", "unit.cps": " 字/秒"
+    },
+    fr: {
+      "g.text": "Texte", "g.effect": "Effet", "g.color": "Couleur",
+      "g.outline": "Contour", "g.layout": "Disposition",
+      "p.text": "Contenu", "p.font": "Police", "p.font_size": "Taille",
+      "p.effect": "Style", "p.type_speed": "Vitesse", "p.loop": "Boucle",
+      "p.color": "Remplissage", "p.color2": "Accent", "p.bg_color": "Fond",
+      "p.presets": "Préréglages",
+      "p.outline_color": "Couleur", "p.outline_width": "Épaisseur",
+      "p.h_align": "Horizontal", "p.v_align": "Vertical",
+      "effect.typewriter": "Machine à écrire", "effect.karaoke": "Karaoké",
+      "effect.color-shift": "Dégradé",
+      "loop.once": "Une fois", "loop.loop": "Boucle", "loop.pingpong": "Aller-retour",
+      "h.left": "Gauche", "h.center": "Centre", "h.right": "Droite",
+      "v.top": "Haut", "v.middle": "Milieu", "v.bottom": "Bas",
+      "preset.ivory": "Ivoire", "preset.ember": "Braise", "preset.mint": "Menthe",
+      "unit.px": " px", "unit.cps": " car./s"
     }
   };
 
@@ -647,8 +664,9 @@
 
   function applyLocale(locale) {
     // The host never registers a motif's strings; locale in, labels out.
-    lang = /^zh/i.test(String(locale || "")) ? "zh" : "en";
-    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    var primary = String(locale || "").toLowerCase().split("-")[0];
+    lang = primary === "zh" || primary === "fr" ? primary : "en";
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : lang;
     var labelled = document.querySelectorAll("[data-t]");
     for (var i = 0; i < labelled.length; i++) labelled[i].textContent = t(labelled[i].dataset.t);
     var described = document.querySelectorAll("[data-t-aria]");

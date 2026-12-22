@@ -1,3 +1,4 @@
+import { BLEND_MODES, type BlendMode } from "../../shared/blendMode";
 import { RetimeFields } from './RetimeFields';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -708,6 +709,23 @@ function InspectorColorField({
   );
 }
 
+/// The layer's blend mode: one row for every visual kind.
+function BlendModeField({ layer, commit }: { layer: LayerSummary; commit: Commit }) {
+  const { t } = useTranslation();
+  const params = layer.params;
+  if (params.kind === "Audio") return null;
+  return (
+    <Field label={t("property_panel.blend_mode")}>
+      <AppSelect
+        value={params.blend_mode ?? "Normal"}
+        ariaLabel={t("property_panel.blend_mode")}
+        onValueChange={(next) => void commit({ kind: params.kind, blend_mode: next as BlendMode })}
+        options={BLEND_MODES.map((mode) => ({ value: mode, label: t(`property_panel.blend_modes.${mode}`) }))}
+      />
+    </Field>
+  );
+}
+
 /// Shared transform controls, placed before the Timing group.
 function TransformFields({
   layer,
@@ -737,6 +755,7 @@ function TransformFields({
       <ScaleFields layer={layer} scaleLinked={scaleLinked} tInLayerUs={tInLayerUs} playheadInSpan={playheadInSpan} onMutated={onMutated} />
       <InspectorAnimField layer={layer} desc={ROTATION} tInLayerUs={tInLayerUs} playheadInSpan={playheadInSpan} onMutated={onMutated} />
       <InspectorAnimField layer={layer} desc={OPACITY} tInLayerUs={tInLayerUs} playheadInSpan={playheadInSpan} onMutated={onMutated} />
+      <BlendModeField layer={layer} commit={commit} />
       {video ? <InspectorRow label={t("property_panel.flip")} reserveStopwatch>
         <div className="prop-flags">
           <Button size="xs" variant="ghost" className="prop-flag" aria-label={t("property_panel.flip_h")} aria-pressed={video.flip_h} onClick={() => void commit({ kind: "VideoClip", flip_h: !video.flip_h })}>{t("property_panel.horizontal")}</Button>
@@ -1341,6 +1360,7 @@ function ColorFields({
           onCommit={(n) => commit({ kind: "Color", height: Math.round(n) })}
         />
       </Field>
+      <BlendModeField layer={layer} commit={commit} />
     </PropSection>
   );
 }

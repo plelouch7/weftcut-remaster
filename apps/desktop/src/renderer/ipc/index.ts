@@ -1,8 +1,10 @@
+import type { BlendMode } from "../../shared/blendMode";
 import type { MotifStatus } from '../../shared/motifs/projectMotifs';
 import type { PortabilityReport } from '../../shared/portability';
 import type { FaultEncoder } from '../../shared/exportFault';
 import type { TimingFields } from '../../shared/timeMapping'
 import type { CropRect } from '../../shared/crop';
+import type { WordSpan } from '../../shared/wordHighlight';
 // Renderer-side IPC surface: typed `invoke` wrappers plus the wire shapes the
 // renderer reads back. It owns no state and no persistence.
 //
@@ -365,7 +367,7 @@ export type LayerParamsView =
 /// A Group layer: its source is another composition (ADR 0052 §4) — the entry
 /// `ProjectSummary.compositions[composition_id]`. Drawn by one `CompositionNode`
 /// per placement, into a texture (`render/sprite/CompositionRefSprite.ts`).
-export interface CompositionRefView extends TimingFields {
+export interface CompositionRefView extends TimingFields, BlendField {
   composition_id: string;
   /// The referenced composition's own label; null → derive "Group N".
   composition_label: string | null;
@@ -386,7 +388,7 @@ export interface CompositionRefView extends TimingFields {
   anchor_y: AnimTrack<number>;
 }
 
-export interface MotifView extends TimingFields {
+export interface MotifView extends TimingFields, BlendField {
   motif_id: string;
   position?: PositionAnimation;
   path_progress?: AnimTrack<number>;
@@ -419,7 +421,12 @@ export interface MotifView extends TimingFields {
   graphic_role?: string | null;
 }
 
-export interface VideoClipView extends TimingFields {
+/// A visual layer's blend mode; absent = Normal.
+export interface BlendField {
+  blend_mode?: BlendMode;
+}
+
+export interface VideoClipView extends TimingFields, BlendField {
   crop?: CropRect | null;
   media_id: string;
   media_label: string;
@@ -449,7 +456,7 @@ export interface VideoClipView extends TimingFields {
   fade_out_us: number;
 }
 
-export interface ImageOverlayView extends TimingFields {
+export interface ImageOverlayView extends TimingFields, BlendField {
   media_id: string;
   media_label: string;
   position?: PositionAnimation;
@@ -471,7 +478,7 @@ export interface ImageOverlayView extends TimingFields {
   graphic_role?: string | null;
 }
 
-export interface TextView {
+export interface TextView extends BlendField {
   content: string;
   font_family: string;
   font_size_px: number;
@@ -504,6 +511,8 @@ export interface TextView {
   /// built before they played.
   intro?: string | null;
   outro?: string | null;
+  /// The word-by-word highlight, its words timed by main; absent = none.
+  word_highlight?: { color: Rgba; spans: WordSpan[] };
   /// The text block's placement INSIDE the box — orthogonal to `anchor_y`,
   /// which places the box against `x`/`y`.
   valign: "Top" | "Middle" | "Bottom";
@@ -515,7 +524,7 @@ export interface TextView {
   graphic_role?: string | null;
 }
 
-export interface ColorView {
+export interface ColorView extends BlendField {
   color: AnimTrack<Rgba>;
   width: number;
   height: number;
@@ -704,7 +713,7 @@ export interface Rgba {
   a: number;
 }
 
-export interface TextPatch {
+export interface TextPatch extends BlendField {
   content?: string;
   font_family?: string;
   font_size_px?: number;
@@ -729,7 +738,7 @@ export interface TextPatch {
   outline_color?: Rgba;
 }
 
-export interface VideoClipPatch {
+export interface VideoClipPatch extends BlendField {
   crop?: CropRect | null;
   src_in_us?: number;
   src_out_us?: number;
@@ -744,7 +753,7 @@ export interface VideoClipPatch {
   fade_out_us?: number;
 }
 
-export interface ImageOverlayPatch {
+export interface ImageOverlayPatch extends BlendField {
   x?: number;
   y?: number;
   scale_x?: number;
@@ -754,7 +763,7 @@ export interface ImageOverlayPatch {
   fade_out_us?: number;
 }
 
-export interface MotifPatch {
+export interface MotifPatch extends BlendField {
   x?: number;
   y?: number;
   scale_x?: number;
@@ -771,7 +780,7 @@ export interface MotifPatch {
   props?: Record<string, unknown>;
 }
 
-export interface ColorPatch {
+export interface ColorPatch extends BlendField {
   color?: Rgba;
   width?: number;
   height?: number;
@@ -798,6 +807,7 @@ export type LayerParamsPatch =
   | ({ kind: "ImageOverlay" } & ImageOverlayPatch)
   | ({ kind: "Motif" } & MotifPatch)
   | ({ kind: "Color" } & ColorPatch)
+  | ({ kind: "CompositionRef" } & BlendField)
   | ({ kind: "Audio" } & AudioPatch);
 
 export async function ping(): Promise<string> {
@@ -1867,6 +1877,18 @@ export async function rippleDeleteGap(args: {
   endUs: number;
 }): Promise<void> {
   return invoke<void>("ripple_delete_gap", args);
+}
+
+/// Freeze frame (docs/features.md#freeze-frame): cut `layerIds` at `atTUs` and
+/// hold the picture there for `durationUs`, pushing what follows, as ONE undo
+/// step. Link fan-out is Split's, escaped under the link override.
+export async function freezeFrameAt(args: {
+  layerIds: string[];
+  atTUs: number;
+  durationUs: number;
+  escapeLink: boolean;
+}): Promise<void> {
+  await invoke("freeze_frame", args);
 }
 
 /// Delete start to playhead / Delete end from playhead
@@ -3498,6 +3520,8 @@ export interface CaptionStylePatch {
   font_size_px?: number;
   color?: Rgba;
   outline_width?: number;
+  /// null turns the word highlight off.
+  word_highlight?: Rgba | null;
 }
 
 /// Project-wide caption restyle: patch every caption-role Track's Text layers

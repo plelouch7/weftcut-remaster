@@ -108,6 +108,7 @@ import { agentViewAllows, agentViewShortcuts } from "./commands/agentView";
 import { buildAppCommands, openProjectAllowed } from "./commands/appCommands";
 import { exportReviewCommands, exportReviewShortcuts } from "./commands/exportReview";
 import { splitAtPlayhead } from "./commands/splitAtPlayhead";
+import { freezeFrame } from "./commands/freezeFrame";
 import { deleteEndFromPlayhead, deleteStartToPlayhead } from "./commands/deletePartAtPlayhead";
 import { applyTransitionAtPlayhead } from "./timeline/applyTransition";
 import {
@@ -731,6 +732,7 @@ export function App({ onCloseProject, onWorkspaceReady, onProjectReplaced }: App
     // commits through IPC), so App only lends it a HandlerMap slot — the
     // command bridge awaits the published state before resolving.
     splitAtPlayhead,
+    freezeFrame,
     deleteStartToPlayhead,
     deleteEndFromPlayhead,
     importMedia: importMediaFiles,

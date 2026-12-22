@@ -233,6 +233,19 @@ describe('applyRestyleCaptions (project-wide)', () => {
     }
   })
 
+  it('word_highlight lights every cue; null takes it off without a trace', () => {
+    const p = twoLaneProject()
+    const before = structuredClone(p)
+    const color = { r: 255, g: 214, b: 10, a: 255 }
+    applyRestyleCaptions(p, { word_highlight: color })
+    const cues = root(p).tracks.filter((t) => t.role === 'Caption').flatMap((t) => t.layers)
+    for (const layer of cues) expect((layer.params as TextParams).word_highlight).toEqual(color)
+    applyRestyleCaptions(p, { font_size_px: null })
+    expect((cues[0]!.params as TextParams).word_highlight).toEqual(color)
+    applyRestyleCaptions(p, { word_highlight: null })
+    expect(p).toEqual(before)
+  })
+
   it('leaves non-caption tracks untouched', () => {
     const p = twoLaneProject()
     // A-roll is a non-caption track from blankProject; give it a Text layer.

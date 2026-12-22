@@ -286,6 +286,7 @@ const CASES: Record<string, Case> = {
     composition_id: val((i) => i.groupComp),
   } },
   split_layer: { base: (i) => ({ layer_id: i.vl, t_cut_us: [2 * S] }), values: { escape_link: lit(true) } },
+  freeze_frame: { base: (i) => ({ layer_id: i.vl, t_us: 3 * S }), values: { duration_us: lit(S), escape_link: lit(true) } },
   add_marker: { base: () => ({ t_us: 5 * S, label: 'n' }), values: {
     color: lit(RGBA), note: lit('why'), t_end_us: lit(6 * S), anchor_layer_id: val((i) => i.vl, { with: () => ({ t_us: 3 * S }) }),
     composition_id: val((i) => i.groupComp, { with: () => ({ t_us: S }) }),

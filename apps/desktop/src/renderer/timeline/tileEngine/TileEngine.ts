@@ -43,6 +43,9 @@ export interface TileProducer<T> {
   invalidate?(mediaId: string): void;
   retainMedia?(mediaIds: ReadonlySet<string>): void;
   evict?(key: TileKey): void;
+  /// Called when a tile still in flight is asked for again: the view wants it
+  /// now, so a producer that queues its fetches moves it to the front.
+  prioritize?(key: TileKey): void;
   /// Byte budget for this producer's ready tiles. Producers without one share
   /// the engine-wide default. Eviction is per kind: one producer's byte
   /// pressure never evicts another's tiles.
@@ -114,6 +117,7 @@ export class TileEngine {
       // short-circuited — a later request() re-fetches it (e.g. after
       // invalidateMedia clears the slot, or a consumer explicit retry).
       // error falls through past ERROR_RETRY_COOLDOWN_MS.
+      if (state === "pending") this.producers.get(key.kind)?.prioritize?.(key);
       if (state === "pending" || state === "ready") return;
       if (state === "error" && Date.now() - (existing.erroredAtMs ?? 0) < ERROR_RETRY_COOLDOWN_MS) {
         return;

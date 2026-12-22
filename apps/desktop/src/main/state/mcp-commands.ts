@@ -1,3 +1,5 @@
+import { FREEZE_FRAME_US } from '../../shared/freezeFrame'
+import { BLEND_MODES } from '../../shared/blendMode'
 import { RESTYLE_GROUPS } from './mutations/restyleTaste'
 import { CORRECTION_SCRIPT_MAX } from '../../shared/textCorrectionRequest'
 import { pauseAmpFromDb } from '../../shared/pauseLevel'
@@ -493,13 +495,13 @@ type PatchKeysOf<K extends LayerParamsPatch['kind']> = Exclude<keyof Extract<Lay
  *  its length is `trim_layer`'s, its rate `retime_layers`'. */
 const keysOf = <K extends LayerParamsPatch['kind']>(_kind: K, table: Record<PatchKeysOf<K>, true>): readonly string[] => Object.keys(table).filter((k) => k !== 'src_out_us')
 export const LAYER_PARAMS_KEYS: Readonly<Record<string, readonly string[]>> = {
-  Text: keysOf('Text', { content: true, font_family: true, font_size_px: true, font_weight: true, italic: true, color: true, x: true, y: true, opacity: true, rotation_deg: true, anchor_x: true, anchor_y: true, align: true, valign: true, box_w: true, box_h: true, line_height: true, letter_spacing: true, outline_width: true, outline_color: true, shadow: true, graphic_role: true, intro: true, outro: true }),
-  VideoClip: keysOf('VideoClip', { media_id: true, crop: true, src_in_us: true, src_out_us: true, x: true, y: true, scale_x: true, scale_y: true, rotation_deg: true, anchor_x: true, anchor_y: true, opacity: true, flip_h: true, flip_v: true, fade_in_us: true, fade_out_us: true }),
-  ImageOverlay: keysOf('ImageOverlay', { media_id: true, x: true, y: true, scale_x: true, scale_y: true, rotation_deg: true, anchor_x: true, anchor_y: true, opacity: true, fade_in_us: true, fade_out_us: true, graphic_role: true }),
-  Motif: keysOf('Motif', { x: true, y: true, scale_x: true, scale_y: true, rotation_deg: true, anchor_x: true, anchor_y: true, opacity: true, src_in_us: true, motif_id: true, props: true, graphic_role: true }),
-  Color: keysOf('Color', { color: true, width: true, height: true }),
+  Text: keysOf('Text', { content: true, font_family: true, font_size_px: true, font_weight: true, italic: true, color: true, x: true, y: true, opacity: true, rotation_deg: true, anchor_x: true, anchor_y: true, align: true, valign: true, box_w: true, box_h: true, line_height: true, letter_spacing: true, outline_width: true, outline_color: true, shadow: true, graphic_role: true, intro: true, outro: true, word_highlight: true, blend_mode: true }),
+  VideoClip: keysOf('VideoClip', { media_id: true, crop: true, src_in_us: true, src_out_us: true, x: true, y: true, scale_x: true, scale_y: true, rotation_deg: true, anchor_x: true, anchor_y: true, opacity: true, flip_h: true, flip_v: true, fade_in_us: true, fade_out_us: true, blend_mode: true }),
+  ImageOverlay: keysOf('ImageOverlay', { media_id: true, x: true, y: true, scale_x: true, scale_y: true, rotation_deg: true, anchor_x: true, anchor_y: true, opacity: true, fade_in_us: true, fade_out_us: true, graphic_role: true, blend_mode: true }),
+  Motif: keysOf('Motif', { x: true, y: true, scale_x: true, scale_y: true, rotation_deg: true, anchor_x: true, anchor_y: true, opacity: true, src_in_us: true, motif_id: true, props: true, graphic_role: true, blend_mode: true }),
+  Color: keysOf('Color', { color: true, width: true, height: true, blend_mode: true }),
   Audio: keysOf('Audio', { media_id: true, src_in_us: true, src_out_us: true, gain_db: true, pan: true, fade_in_us: true, fade_out_us: true, mute: true, role: true }),
-  CompositionRef: keysOf('CompositionRef', { src_in_us: true, src_out_us: true, x: true, y: true, scale_x: true, scale_y: true, rotation_deg: true, anchor_x: true, anchor_y: true, opacity: true }),
+  CompositionRef: keysOf('CompositionRef', { src_in_us: true, src_out_us: true, x: true, y: true, scale_x: true, scale_y: true, rotation_deg: true, anchor_x: true, anchor_y: true, opacity: true, blend_mode: true }),
 }
 export const LAYER_PARAM_KINDS: readonly string[] = Object.keys(LAYER_PARAMS_KEYS)
 /** The kinds whose patch writes `scale_x`/`scale_y` also take `scale_linked`,
@@ -519,14 +521,14 @@ function parseOneOf(v: unknown, options: readonly string[], field: string): stri
 
 /** One value of a kind-specific patch, gated by field name. `null` is a value
  *  only where it MEANS something — the text box pair, where it is "back to
- *  auto", `shadow`, where it is "no shadow", and `graphic_role`, where it is
- *  "untagged" — and is refused everywhere
+ *  auto", `shadow` and `word_highlight`, where it is "none", and `graphic_role`, where
+ *  it is "untagged" — and is refused everywhere
  *  else: the wire convention is that an omitted field is left alone, so a null
  *  one is a request nothing reads. */
 function parseLayerParamValue(k: string, v: unknown): unknown {
   const field = `patch.${k}`
   if (v === null) {
-    if (k === 'box_w' || k === 'box_h' || k === 'shadow' || k === 'crop' || k === 'graphic_role' || k === 'intro' || k === 'outro') return null
+    if (k === 'box_w' || k === 'box_h' || k === 'shadow' || k === 'crop' || k === 'graphic_role' || k === 'intro' || k === 'outro' || k === 'word_highlight') return null
     throw new McpArgError(`${field} is null, which is not a value for ${k} — omit the field to leave it alone`, field)
   }
   switch (k) {
@@ -547,8 +549,9 @@ function parseLayerParamValue(k: string, v: unknown): unknown {
       for (const key of Object.keys(o)) if (!['color', 'offset_x', 'offset_y', 'blur'].includes(key)) throw new McpArgError(`${field}.${key} is not a shadow field — a shadow is { color, offset_x, offset_y, blur }`, field)
       return { color: parseRgba(o.color, `${field}.color`), offset_x: parseNum(o.offset_x, `${field}.offset_x`), offset_y: parseNum(o.offset_y, `${field}.offset_y`), blur: parseNum(o.blur, `${field}.blur`) }
     }
-    case 'color': case 'outline_color': return parseRgba(v, field)
+    case 'color': case 'outline_color': case 'word_highlight': return parseRgba(v, field)
     case 'flip_h': case 'flip_v': case 'mute': case 'scale_linked': return parseBool(v, field)
+    case 'blend_mode': return parseOneOf(v, BLEND_MODES, field)
     case 'align': return parseOneOf(v, TEXT_ALIGN_OPTIONS, field)
     case 'valign': return parseOneOf(v, VALIGN_OPTIONS, field)
     case 'role': return parseRole(v)
@@ -581,7 +584,6 @@ export function parseLayerParamsPatch(v: unknown): LayerParamsPatch & { scale_li
     const hint = kind === 'Text' && k.startsWith('scale_') ? ` (${TEXT_SCALE_RULE})`
       : k in LAYER_ENVELOPE_OWNER ? ` (${LAYER_ENVELOPE_OWNER[k]})`
       : k === 'src_out_us' ? ' (the window end follows src_in_us, which slips it at its length; trim_layer changes the length)'
-      : k === 'blend_mode' ? ' (no layer takes a blend mode yet: every layer composites Normal)'
       : elsewhere.length > 0 ? ` ('${k}' belongs to ${elsewhere.join(', ')})` : ''
     throw new McpArgError(`invalid patch: '${k}' is not a ${kind} param — a ${kind} patch writes ${allowed.join(', ')}${hint}`, 'patch')
   }
@@ -1613,6 +1615,7 @@ const LAYER_PARAM_FIELD_SCHEMAS: Readonly<Record<string, Record<string, unknown>
   x: { type: 'number', description: "The anchor point's x, composition px: the centre unless anchor_x moves it. Refused in Path mode: translate_position / set_position." },
   y: { type: 'number', description: "The anchor point's y, composition px (refused in Path mode)." },
   opacity: { type: 'number', description: 'Opacity 0..1.' },
+  blend_mode: { type: 'string', enum: [...BLEND_MODES], description: 'Blend with the picture under it (black where none).' },
   align: { type: 'string', enum: [...TEXT_ALIGN_OPTIONS], description: 'Horizontal alignment inside the box.' },
   valign: { type: 'string', enum: [...VALIGN_OPTIONS], description: 'Vertical alignment inside the box.' },
   // `['number', 'null']` on the box pair is the wire contract, not laxness:
@@ -1651,6 +1654,7 @@ const LAYER_PARAM_FIELD_SCHEMAS: Readonly<Record<string, Record<string, unknown>
   graphic_role: { ...GRAPHIC_ROLE_SCHEMA, type: ['string', 'null'], description: 'Graphic role; null clears.' },
   intro: { type: ['string', 'null'], enum: [...TEXT_INTROS, null], description: 'Entrance played from the layer start (400 ms, or a third of a short layer); null: none.' },
   outro: { type: ['string', 'null'], enum: [...TEXT_OUTROS, null], description: 'Exit played into the layer end; null: none.' },
+  word_highlight: { ...RGBA_SCHEMA, type: ['object', 'null'], description: 'Fill colour of the word being spoken (karaoke), at its transcribed time, else estimated; null: none.' },
 }
 // add_layers: the shared fields sit flat on the layer; what differs by kind is
 // one `content` object, a one-level `oneOf` on `kind`, each arm carrying its
@@ -2004,7 +2008,7 @@ export const MCP_TOOL_DEFS: ReadonlyArray<McpToolDef> = [
       } }
     } },
   { name: 'ungroup_layer', exec: 'table', annotations: ANN_WRITE,
-    description: "Expand a Group layer back into its members, in place. Refuses unless the Group is PLAIN — identity transform, static opacity 1, no effects (`GroupNotPlain { reason }`), because those apply to the composite and would be discarded; reset them first or keep the Group. Members intersecting the Group's `[src_in_us, src_out_us)` window are copied into the parent at the same on-screen time, trimmed to the window; members wholly outside are dropped. The composition's tracks become fresh tracks at the Group's z position; inner links and transitions carry over. The composition is removed when nothing else references it. One undo restores the Group.",
+    description: "Expand a Group layer back into its members, in place. Refuses unless the Group is PLAIN — identity transform, static opacity 1, Normal blend, no effects (`GroupNotPlain { reason }`), because those apply to the composite and would be discarded; reset them first or keep the Group. Members intersecting the Group's `[src_in_us, src_out_us)` window are copied into the parent at the same on-screen time, trimmed to the window; members wholly outside are dropped. The composition's tracks become fresh tracks at the Group's z position; inner links and transitions carry over. The composition is removed when nothing else references it. One undo restores the Group.",
     inputSchema: { type: 'object', properties: { layer_id: { type: 'string', description: 'The Group layer (its params.kind is CompositionRef).' } }, required: ['layer_id'] },
     parseArgs: (a) => ({ op: 'groups_ungroup', args: { layer: parseUuid(a.layer_id, 'layer_id') } }) },
   { name: 'rename_composition', exec: 'table', annotations: ANN_SET,
@@ -2331,6 +2335,20 @@ export const MCP_TOOL_DEFS: ReadonlyArray<McpToolDef> = [
         return at
       })
       return { ...common, at_t_us: cuts }
+    } },
+  { name: 'freeze_frame', exec: 'dedicated', annotations: ANN_WRITE,
+    description: "Freeze a VideoClip's picture at t_us: cut there, shift everything starting at or after it on every track by duration_us, and hold the frame in the gap. Linked members are cut too unless escape_link (linked audio is silent during the hold); layers spanning t_us otherwise play on. One undo step. Returns `holds` (the still clips; trim_layer changes their length), their span and `cut: [{ before, after }]`.",
+    inputSchema: { type: 'object', properties: {
+      layer_id: LAYER_ID_SCHEMA, t_us: US_SCHEMA('Frame to freeze, inside the clip, timeline'),
+      duration_us: { type: 'integer', minimum: 1, description: 'How long it holds, µs; default 3000000.' }, escape_link: ESCAPE_LINK_SCHEMA,
+    }, required: ['layer_id', 't_us'] },
+    parseDedicated: (a) => {
+      refuseUnknownArgs(a, ['layer_id', 't_us', 'duration_us', 'escape_link'], 'freeze_frame')
+      return {
+        layer: parseUuid(a.layer_id, 'layer_id'), at_t_us: parseIntNum(a.t_us, 't_us'),
+        duration_us: a.duration_us === undefined || a.duration_us === null ? FREEZE_FRAME_US : parseIntNum(a.duration_us, 'duration_us'),
+        escape_link: parseBoolOpt(a.escape_link, 'escape_link', false),
+      }
     } },
   { name: 'add_marker', exec: 'dedicated', annotations: ANN_WRITE,
     description: "Add a marker (point or region) to a composition's timeline — the root, or the Group named by `composition_id`. Returns the marker record (`marker_id`, `t_us` as snapped). Set `t_end_us` to make it a region marker. Set `anchor_layer_id` to have the mark FOLLOW a clip instead of standing at a fixed time; omit it for an ordinary marker. `color` defaults to the timeline's marker blue.",

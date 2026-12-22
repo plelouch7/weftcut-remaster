@@ -99,6 +99,7 @@ const handlers = {
   onRenameGroup: vi.fn(),
   onToggleEnabled: vi.fn(),
   onSeparateAudio: vi.fn(),
+  onLinkAudioVideo: vi.fn(),
   onPrebakeNow: vi.fn(),
   onMarkShotCuts: vi.fn(),
   onAddTransition: vi.fn(),
@@ -112,6 +113,7 @@ function renderMenu(layerKind: string) {
       layerId="layer-1"
       layerKind={layerKind}
       tracks={currentOpenComposition()?.tracks ?? []}
+      links={currentOpenComposition()?.links ?? []}
       transitionCut={null}
       {...handlers}
     />,
@@ -306,6 +308,101 @@ describe("LayerContextMenu — selection eligibility", () => {
     renderMenu("VideoClip");
     await userEvent.click(screen.getByRole("menuitem", { name: `Disable ${ids.length} clips` }));
     expect(handlers.onToggleEnabled).toHaveBeenCalledExactlyOnceWith(ids, false);
+  });
+
+  describe("Separate audio on the picture half", () => {
+    const sound = (id: string, over: Partial<LayerSummary> = {}) =>
+      clip({
+        id,
+        kind: "Audio",
+        params: { kind: "Audio", media_id: "m-1", media_label: "Aurora.mp4" } as LayerSummary["params"],
+        ...over,
+      });
+    const show = (
+      tracks: CompositionSummary["tracks"],
+      links: CompositionSummary["links"] = [],
+    ) => {
+      useProjectStore.getState().apply(summaryFixture({ root: { tracks, links } }));
+      renderMenu("VideoClip");
+      return screen.queryByRole("menuitem", { name: "Separate audio to new track" });
+    };
+
+    it("hands over the linked sound, not another clip's", async () => {
+      const item = show(
+        [lane("t", [sound("other"), clip({ id: "layer-1" }), sound("own", { t_start_us: 500_000 })])],
+        [{ id: "link", layer_ids: ["layer-1", "own"] }],
+      );
+      await userEvent.click(item!);
+      expect(handlers.onSeparateAudio).toHaveBeenCalledExactlyOnceWith("own");
+    });
+
+    it("still finds the sound of a pair whose link was dissolved", async () => {
+      const item = show([lane("t", [clip({ id: "layer-1" }), sound("own")])]);
+      await userEvent.click(item!);
+      expect(handlers.onSeparateAudio).toHaveBeenCalledExactlyOnceWith("own");
+    });
+
+    it("is absent once the sound is on its own lane", () => {
+      expect(
+        show(
+          [lane("t-1", [clip({ id: "layer-1" })]), lane("t-2", [sound("own")])],
+          [{ id: "link", layer_ids: ["layer-1", "own"] }],
+        ),
+      ).toBeNull();
+    });
+  });
+
+  describe("Link audio and video", () => {
+    const media = (id: string, kind: "VideoClip" | "Audio", start: number, srcIn = start) =>
+      clip({
+        id,
+        kind,
+        t_start_us: start,
+        t_end_us: start + 2_000_000,
+        params: {
+          kind, media_id: "m-1", media_label: "Aurora.mp4",
+          src_in_us: srcIn, src_out_us: srcIn + 2_000_000,
+        } as LayerSummary["params"],
+      });
+    const show = (
+      kind: "VideoClip" | "Audio",
+      tracks: CompositionSummary["tracks"],
+      links: CompositionSummary["links"] = [],
+    ) => {
+      useProjectStore.getState().apply(summaryFixture({ root: { tracks, links } }));
+      renderMenu(kind);
+      return screen.queryByRole("menuitem", { name: "Link audio and video" });
+    };
+
+    it.each([
+      ["VideoClip", "Audio"],
+      ["Audio", "VideoClip"],
+    ] as const)("pairs a %s with its half on another lane, preferring the one in sync", async (own, other) => {
+      const item = show(own, [
+        lane("t-1", [media("layer-1", own, 1_000_000)]),
+        lane("t-2", [media("neighbour", other, 0, 5_000_000), media("half", other, 2_000_000)]),
+      ]);
+      await userEvent.click(item!);
+      expect(handlers.onLinkAudioVideo).toHaveBeenCalledExactlyOnceWith(["layer-1", "half"]);
+    });
+
+    it("is absent when either half is already linked", () => {
+      const tracks = [
+        lane("t-1", [media("layer-1", "VideoClip", 0)]),
+        lane("t-2", [media("half", "Audio", 0), media("x", "VideoClip", 0)]),
+      ];
+      expect(show("VideoClip", tracks, [{ id: "l", layer_ids: ["layer-1", "half"] }])).toBeNull();
+      cleanup();
+      expect(show("VideoClip", tracks, [{ id: "l", layer_ids: ["x", "half"] }])).toBeNull();
+    });
+
+    it("is absent when the sound does not overlap the picture", () => {
+      expect(
+        show("VideoClip", [
+          lane("t", [media("layer-1", "VideoClip", 0), media("far", "Audio", 2_000_000)]),
+        ]),
+      ).toBeNull();
+    });
   });
 
   it("toggles all selected link members together", async () => {

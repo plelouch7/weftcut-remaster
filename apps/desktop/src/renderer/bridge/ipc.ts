@@ -13,6 +13,7 @@ import { EDIT_TRACE_ARG, EditTrace, editTraceId } from '../../shared/editTrace'
 import { newEditTraceId, observeEditFrames } from '../diagnostics/editTrace'
 import type { PublishedResult } from '../../shared/projectPublication'
 import { awaitProjectPublication } from '../state/projectPublication'
+import { schemeUrl } from './schemes'
 
 declare global {
   interface Window {
@@ -92,7 +93,6 @@ function intercept<T>(cmd: string, args: Record<string, unknown> | undefined, ne
 }
 
 export function convertFileSrc(filePath: string): string {
-  // Electron custom protocol served by protocol.handle('weftcut-media') in main,
-  // with HTTP Range support.
-  return `weftcut-media://localhost/${encodeURIComponent(filePath)}`
+  // Served by protocol.handle('weftcut-media') in main, with HTTP Range support.
+  return schemeUrl('weftcut-media', `localhost/${encodeURIComponent(filePath)}`)
 }

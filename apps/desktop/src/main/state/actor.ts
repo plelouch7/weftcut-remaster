@@ -33,6 +33,7 @@ import { applyRestackLayer, applyRestackLayerAgainstTrack, type RestackPosition 
 import { applyTrimLayer } from './mutations/trim'
 import { applyDeleteLayer } from './mutations/delete'
 import { withTrackCleanup } from './mutations/trackCleanup'
+import { applyFreezeFrame, type FreezeFrameResult } from './mutations/freeze'
 import { applyRippleDeleteGap, applyRippleDeleteLayers, applyRippleDeletePart, type RippleDeletePartResult, type RippleDeleteResult, type RippleGapResult } from './mutations/ripple'
 import { applyPasteLayer, applyPasteLayers, pasteLayerInterval } from './mutations/duplicate'
 import { applySplitLayer, applySplitLayerBatch, parseDiscardSegments } from './mutations/split'
@@ -532,6 +533,13 @@ export function createActor(opts: ActorOptions): ActorHandle {
     const t = locateTrack(current(), trackId)
     if (t && t.comp !== comp)
       throw new CommandFailure({ error: 'InvalidArgument', field: 'track_id', detail: `track ${trackId} belongs to composition ${t.comp.id}, not ${compositionId}` })
+  }
+
+  /** One commit for the renderer's command and the agent's tool. */
+  function freezeFrame(layers: Uuid[], atTUs: number, durationUs: number, escapeLink: boolean): FreezeFrameResult {
+    return commit(HISTORY_SUMMARY.layerFreezeFrame,
+      (r: FreezeFrameResult) => layerRefs([...new Set([...r.holds, ...r.cut.flatMap((h) => [h.left, h.right]), ...r.moved])]), { kind: 'Coarse' },
+      (d) => applyFreezeFrame(d, idGen, layers, atTUs, durationUs, escapeLink))
   }
 
   // ── set_composition — the WHOLE composition envelope is setup, never editing:
@@ -1324,6 +1332,8 @@ export function createActor(opts: ActorOptions): ActorHandle {
         }
         case 'delete_checkpoint': deleteCheckpoint(parseUuid(a.checkpoint_id, 'checkpoint_id')); return { ok: true, value: null }
         case 'split_layer': return { ok: true, value: commit(HISTORY_SUMMARY.layerSplit, (s: { left: Uuid; right: Uuid }) => layerRefs([s.left, s.right]), { kind: 'Coarse' }, (d) => applySplitLayer(d, idGen, a.layer as Uuid, parseNum(a.at_t_us, 'at_t_us'), (a.escape_link as boolean) ?? false)) }
+        // freeze_frame — cut, make room, hold the picture (docs/features.md#freeze-frame).
+        case 'freeze_frame': return { ok: true, value: freezeFrame([...new Set((a.layers as Uuid[]) ?? [])], parseNum(a.at_t_us, 'at_t_us'), parseNum(a.duration_us, 'duration_us'), (a.escape_link as boolean | undefined) ?? false) }
         // split_layer_multi — coalesced multi-split for the shot-apply hybrids:
         // split `layer` at every ascending, strictly-interior timeline time in
         // `at_t_us_list` inside ONE commit, so a whole shot-split is a single
@@ -2243,6 +2253,17 @@ export function createActor(opts: ActorOptions): ActorHandle {
             (r: { layer_ids: Uuid[] }) => layerRefs(r.layer_ids), { kind: 'Coarse' },
             (d) => applySplitLayerBatch(d, idGen, layer, p.at_t_us as number[], p.escape_link as boolean))
           return { ok: true, result: toolRecord({ layer_ids: result.layer_ids, t_cut_us: result.at_t_us, siblings: splitSiblings(before, current(), layer, result.layer_ids) }) }
+        }
+        case 'freeze_frame': {
+          const p = mcpDef('freeze_frame').parseDedicated!(a)
+          const layer = p.layer as Uuid
+          const at = p.at_t_us as number
+          const r = freezeFrame([layer], at, p.duration_us as number, p.escape_link as boolean)
+          return { ok: true, result: toolRecord({
+            holds: r.holds, t_start_us: r.t_start_us, t_end_us: r.t_end_us,
+            cut: r.cut.map((h) => ({ before: h.left, after: h.right })),
+            adjusted: adjusted([['t_us', at, r.t_start_us]]),
+          }) }
         }
         case 'create_checkpoint': {
           const p = mcpDef('create_checkpoint').parseDedicated!(a)

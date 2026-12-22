@@ -492,6 +492,10 @@ describe('applyGroupsUngroup', () => {
       expect(q).toEqual(before)
     }
 
+    const blended = structuredClone(p)
+    ;(layerOf(root(blended), r.layerId).params as CompositionRefParams).blend_mode = 'Screen'
+    refusal(blended, 'blend_mode')
+
     const moved = structuredClone(p)
     ;(layerOf(root(moved), r.layerId).params as CompositionRefParams).transform.position.x = { mode: 'Static', value: 10 }
     refusal(moved, 'transform')

@@ -37,6 +37,22 @@ export interface WheelScroll {
   dy: number;
 }
 
+/// Set on a row whose bare wheel zooms: the ruler, as in Audition. The lanes'
+/// bare wheel scrolls.
+export const WHEEL_ZOOM_ATTR = "data-wheel-zoom";
+
+/// Whether a wheel event zooms the timeline; every other one is the scroll
+/// gesture's. Both listeners ask here, so exactly one of them takes an event.
+///
+/// Ctrl is the web's zoom modifier and Resolve's; Alt is Premiere's. Both,
+/// because the muscle memory a user arrives with is whichever NLE their hands
+/// came from. A sideways swipe over the ruler still scrolls time.
+export function wheelZooms(e: WheelEvent): boolean {
+  if (e.ctrlKey || e.altKey) return true;
+  if (e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return false;
+  return e.target instanceof Element && e.target.closest(`[${WHEEL_ZOOM_ATTR}]`) !== null;
+}
+
 /// What a wheel event should do to the timeline, or `null` for "not ours" —
 /// leave the event untouched and let Chromium's own scrolling run.
 export function wheelScrollPlan(

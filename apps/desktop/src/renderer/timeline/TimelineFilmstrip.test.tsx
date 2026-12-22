@@ -308,12 +308,12 @@ describe("TimelineFilmstrip segment visibility", () => {
       fireVisible(io, canvases[1]!);
 
       // Segment 1's margin window clamps to the whole strip (indices 0..59);
-      // 0..42 are already pending and coalesce via get(), so exactly 43..59
-      // are new — and they were issued with NO timer advance (visibility
+      // 43..59 are new, and they were issued with NO timer advance (visibility
       // changes are in the immediate class, like subscribe notifications,
-      // not the 140ms param-churn debounce).
+      // not the 140ms param-churn debounce). 0..42, still pending, are asked
+      // again so they keep their place at the front of the fetch queue.
       expect(requestSpy.mock.calls.slice(43).map((c) => c[0])).toEqual(
-        Array.from({ length: 17 }, (_, i) => filmstripTileKey(mediaId, 2, 43 + i)),
+        Array.from({ length: 60 }, (_, i) => filmstripTileKey(mediaId, 2, i)),
       );
     } finally {
       vi.useRealTimers();

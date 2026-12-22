@@ -14,7 +14,9 @@
 
 import { Container, Mesh, MeshGeometry, RenderTexture, Shader } from "pixi.js";
 import type { Renderer } from "pixi.js";
+import type { BlendMode } from "../../../shared/blendMode";
 import { logEmit } from "../../ipc";
+import { BlendFilter } from "../blend/BlendFilter";
 import { STAGE, stageAdd, stageNow } from "../perf/stageTimers";
 import type { ActiveTransition } from "./activeTransitions";
 import { TransitionRtPool } from "./TransitionRtPool";
@@ -41,6 +43,8 @@ interface Node {
   sideB: Container;
   mesh: Mesh<MeshGeometry, Shader>;
   progress: number;
+  /// Null while both participants are Normal.
+  blend: BlendFilter | null;
   /// The quad stages exactly once per frame, at the FIRST participant the
   /// sweep reaches — that slot is the transition's z-position.
   stagedThisFrame: boolean;
@@ -58,6 +62,7 @@ export class TransitionNodeManager {
     private renderer: Renderer,
     private width: number,
     private height: number,
+    private blendModeOf: (layerId: string) => BlendMode = () => "Normal",
   ) {
     // 8-bit sides mean the 10-bit export lane quantizes through a transition
     // window — accepted for v1 (float RTs would need EXT_color_buffer_float,
@@ -94,11 +99,31 @@ export class TransitionNodeManager {
       }
       node.progress = t.progress;
       node.stagedThisFrame = false;
+      this.syncBlend(node, t);
       node.sideA.removeChildren();
       node.sideB.removeChildren();
       this.byLayer.set(t.fromLayerId, { node, side: "a" });
       this.byLayer.set(t.toLayerId, { node, side: "b" });
     }
+  }
+
+  /// The quad blends with the backdrop for both sides, moving from one mode to
+  /// the other with the transition so neither end of the window jumps.
+  private syncBlend(node: Node, t: ActiveTransition): void {
+    const from = this.blendModeOf(t.fromLayerId);
+    const to = this.blendModeOf(t.toLayerId);
+    if (from === "Normal" && to === "Normal") {
+      if (!node.blend) return;
+      node.mesh.filters = [];
+      node.blend.destroy();
+      node.blend = null;
+      return;
+    }
+    if (!node.blend) {
+      node.blend = new BlendFilter(this.renderer);
+      node.mesh.filters = [node.blend];
+    }
+    node.blend.sync(from, to, t.progress);
   }
 
   /// The offscreen container a diverted participant stages into this frame,
@@ -204,6 +229,7 @@ export class TransitionNodeManager {
       sideB: new Container(),
       mesh,
       progress: t.progress,
+      blend: null,
       stagedThisFrame: false,
     };
   }
@@ -220,6 +246,7 @@ export class TransitionNodeManager {
     node.sideB.destroy();
     const { geometry, shader } = node.mesh;
     node.mesh.destroy();
+    node.blend?.destroy();
     geometry.destroy();
     shader?.destroy();
     this.pool.release(node.rtA);

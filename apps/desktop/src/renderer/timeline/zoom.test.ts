@@ -36,19 +36,19 @@ describe("fitPxPerSec", () => {
 
 describe("steppedPxPerSec", () => {
   it("doubles in and halves out", () => {
-    expect(steppedPxPerSec(80, 1, 5)).toBe(80 * KEYBOARD_ZOOM_FACTOR);
-    expect(steppedPxPerSec(80, -1, 5)).toBe(80 / KEYBOARD_ZOOM_FACTOR);
+    expect(steppedPxPerSec(80, 1, 5, MAX_PX_PER_SEC)).toBe(80 * KEYBOARD_ZOOM_FACTOR);
+    expect(steppedPxPerSec(80, -1, 5, MAX_PX_PER_SEC)).toBe(80 / KEYBOARD_ZOOM_FACTOR);
   });
 
   it("stops at the fit-to-project bound on the way out", () => {
-    expect(steppedPxPerSec(30, -1, 20)).toBe(20);
+    expect(steppedPxPerSec(30, -1, 20, MAX_PX_PER_SEC)).toBe(20);
     // …and stays there, so the caller can skip the re-render.
-    expect(steppedPxPerSec(20, -1, 20)).toBe(20);
+    expect(steppedPxPerSec(20, -1, 20, MAX_PX_PER_SEC)).toBe(20);
   });
 
   it("stops at the hard ceiling on the way in", () => {
-    expect(steppedPxPerSec(MAX_PX_PER_SEC * 0.75, 1, 5)).toBe(MAX_PX_PER_SEC);
-    expect(steppedPxPerSec(MAX_PX_PER_SEC, 1, 5)).toBe(MAX_PX_PER_SEC);
+    expect(steppedPxPerSec(MAX_PX_PER_SEC * 0.75, 1, 5, MAX_PX_PER_SEC)).toBe(MAX_PX_PER_SEC);
+    expect(steppedPxPerSec(MAX_PX_PER_SEC, 1, 5, MAX_PX_PER_SEC)).toBe(MAX_PX_PER_SEC);
   });
 
   // Out then in from anywhere between the bounds lands where it started: the
@@ -56,7 +56,7 @@ describe("steppedPxPerSec", () => {
   // point and repeated presses can't drift the zoom off its rungs.
   it("round-trips exactly", () => {
     for (const start of [17, 80, 123.5, 999]) {
-      expect(steppedPxPerSec(steppedPxPerSec(start, -1, 1), 1, 1)).toBe(start);
+      expect(steppedPxPerSec(steppedPxPerSec(start, -1, 1, MAX_PX_PER_SEC), 1, 1, MAX_PX_PER_SEC)).toBe(start);
     }
   });
 });

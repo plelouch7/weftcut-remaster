@@ -1,8 +1,12 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { createContext, useCallback, useState, type ReactNode } from "react";
 import { ItemRetentionContext, type RetainItem } from "../hooks/useItemRetention";
 import { useTimelineScrollBlockPx } from "./hooks/useTimelineScrollBlockPx";
 import { timeWindow } from "./timelineWindow";
 import type { PaintWindow } from "./spanIndex";
+
+/// The time window the lane mounts items for. A clip wider than it mounts only
+/// the part of its strip inside; null, outside a lane, means the whole strip.
+export const PaintWindowContext = createContext<PaintWindow | null>(null);
 
 /// Only the rendered list follows scroll. The lane keeps its full geometry,
 /// hit targets and editing model even when nothing in it is mounted.
@@ -21,5 +25,9 @@ export function WindowedLane({ compositionId, viewportWidthPx, pxPerSec, childre
     return () => setHolds(prev => prev.filter(h => h !== hold));
   }, []);
   const view = timeWindow(left, viewportWidthPx, pxPerSec, holds.map(h => h.id));
-  return <ItemRetentionContext.Provider value={retain}>{children(view)}</ItemRetentionContext.Provider>;
+  return (
+    <ItemRetentionContext.Provider value={retain}>
+      <PaintWindowContext.Provider value={view}>{children(view)}</PaintWindowContext.Provider>
+    </ItemRetentionContext.Provider>
+  );
 }

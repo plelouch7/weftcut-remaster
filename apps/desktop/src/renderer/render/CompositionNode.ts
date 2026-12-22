@@ -23,6 +23,8 @@ import { layerRateNumber, contentAtUs } from '../layerTiming';
 
 import { CropFilter } from './CropFilter';
 import { cropPreview } from '../state/cropEditingStore';
+import type { BlendMode } from "../../shared/blendMode";
+import { BlendFilter } from "./blend/BlendFilter";
 import type { Sprite } from 'pixi.js';
 import { Container, Texture } from "pixi.js";
 import type { InjectedMotifFrames } from "./worker/motifStream";
@@ -524,6 +526,7 @@ export class CompositionNode {
   private lastPresentedRootUs: number | null = null;
   private disposed = false;
   private readonly cropFilters = new Map<string, CropFilter>();
+  private readonly blendFilters = new Map<string, BlendFilter>();
 
   constructor(init: CompositionNodeInit) {
     this.host = init.host;
@@ -562,6 +565,7 @@ export class CompositionNode {
   setComposition(composition: CompositionSummary, summary: ProjectSummary | null): void {
     const ids = new Set(composition.tracks.flatMap(t => t.layers.map(l => l.id)));
     for (const [id, filter] of this.cropFilters) if (!ids.has(id)) { filter.destroy(); this.cropFilters.delete(id); }
+    for (const id of this.blendFilters.keys()) if (!ids.has(id)) this.dropBlendFilter(id);
     this.composition = composition;
     this.summary = summary;
     this.layerById.clear();
@@ -706,6 +710,7 @@ export class CompositionNode {
         this.host.renderer!,
         this.width,
         this.height,
+        (id) => this.blendModeOf(id),
       )).beginFrame(activeTransitions);
     }
 
@@ -831,6 +836,16 @@ export class CompositionNode {
     if (this.transitionNodes?.hasNodes()) this.transitionNodes.beginFrame([]);
   }
 
+  private blendModeOf(layerId: string): BlendMode {
+    const params = this.layerById.get(layerId)?.params;
+    return (params && params.kind !== "Audio" && params.blend_mode) || "Normal";
+  }
+
+  private dropBlendFilter(layerId: string): void {
+    this.blendFilters.get(layerId)?.destroy();
+    this.blendFilters.delete(layerId);
+  }
+
   /// Per-frame "filter + addChild" tail for every visual layer kind. Applies
   /// the layer's resolved effect filters, then stages the node once it's ready.
   /// All six visual kinds — Group included — carry an EffectChain; `effects`
@@ -871,6 +886,16 @@ export class CompositionNode {
       const quad = this.transitionNodes!.takeQuadToStage(layer.id);
       if (quad) this.container.addChild(quad);
       return;
+    }
+    // Last, over the finished layer. A participant above is captured without
+    // it: its side has no backdrop, so the quad blends instead.
+    const blend = this.blendModeOf(layer.id);
+    if (blend === "Normal") {
+      this.dropBlendFilter(layer.id);
+    } else if (sprite.stageReady) {
+      let filter = this.blendFilters.get(layer.id);
+      if (!filter) { filter = new BlendFilter(this.host.renderer); this.blendFilters.set(layer.id, filter); }
+      sprite.displayObject.filters = [...(sprite.displayObject.filters ?? []), filter.sync(blend)];
     }
     // Skip not-yet-ready sprites. Sprite-backed kinds report stageReady false
     // while their texture is still the EMPTY placeholder — PixiJS v8's batched
@@ -1117,6 +1142,7 @@ export class CompositionNode {
     this.disposed = true;
     for (const f of this.cropFilters.values()) f.destroy();
     this.cropFilters.clear();
+    for (const id of this.blendFilters.keys()) this.dropBlendFilter(id);
     for (const [layerId, c] of this.clips) this.evictClip(layerId, c);
     this.clips.clear();
     for (const i of this.images.values()) { i.sprite.dispose(); i.effects.dispose(); }

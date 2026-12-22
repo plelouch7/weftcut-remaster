@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { CROP_MENU_COMMAND_IDS } from '../commands/cropCommands';
 import { useTranslation } from "react-i18next";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import type { TrackSummary, TransitionDirection } from "../ipc";
+import type { LinkSummary, TrackSummary, TransitionDirection } from "../ipc";
 import { moveSelectionToComposition } from "../commands/groupCommands";
 import {
   commandRegistryVersion,
@@ -46,6 +46,8 @@ import {
   type UngroupState,
 } from "./groupEligibility";
 import {
+  laneAudioOf,
+  unlinkedCounterpartOf,
   useLinkToggleState,
   type LinkToggleState,
 } from "./linkEligibility";
@@ -98,12 +100,15 @@ export const LAYER_MENU_COMMAND_IDS = [
   "rippleDeleteSelected",
   "---",
   "splitAtPlayhead",
+  "freezeFrame",
   "moveToNewTrack",
   "---",
   "toggleLinkSelected",
   "groupSelected",
   "addToGroup",
   "moveToComposition",
+  "---",
+  "askAgent",
 ] as const;
 
 /// The rows only a Group clip gets, appended when the right-clicked layer is
@@ -179,6 +184,7 @@ const UNGROUP_REASON: Record<Exclude<UngroupState, "ungroup">, string> = {
   locked: "quick_actions.ungroup_locked",
   not_plain_transform: "quick_actions.ungroup_not_plain_transform",
   not_plain_opacity: "quick_actions.ungroup_not_plain_opacity",
+  not_plain_blend_mode: "quick_actions.ungroup_not_plain_blend_mode",
   not_plain_effects: "quick_actions.ungroup_not_plain_effects",
   not_plain_time_map: "quick_actions.ungroup_not_plain_time_map",
 };
@@ -300,12 +306,14 @@ export function LayerContextMenu({
   layerId,
   layerKind,
   tracks,
+  links,
   transitionCut,
   onClose,
   onRename,
   onRenameGroup,
   onToggleEnabled,
   onSeparateAudio,
+  onLinkAudioVideo,
   onPrebakeNow,
   onMarkShotCuts,
   onAddTransition,
@@ -316,6 +324,7 @@ export function LayerContextMenu({
   layerKind: string;
   /// Live data from the owning timeline, including hidden lanes and siblings.
   tracks: readonly TrackSummary[];
+  links: readonly LinkSummary[];
   transitionCut: TransitionCut | null;
   onClose: () => void;
   onRename: (id: string) => void;
@@ -327,6 +336,7 @@ export function LayerContextMenu({
   /// expands nothing, and one call is one undo step however many it names.
   onToggleEnabled: (layerIds: string[], enabled: boolean) => void;
   onSeparateAudio: (id: string) => void;
+  onLinkAudioVideo: (layerIds: [string, string]) => void;
   onPrebakeNow: (id: string) => void;
   /// Materializes this clip's detected shot cuts as timeline markers. Layer-
   /// scoped like the two above — it takes the clicked clip's id, not the
@@ -366,6 +376,11 @@ export function LayerContextMenu({
   // reads the same two stores imperatively and is therefore re-read by the very
   // re-render that subscription causes.
   const addToGroup = useAddToGroupState();
+  // Offered on the picture half too: a combined A/V row reads as one clip, so
+  // the right-click lands on either half.
+  const separableAudioId =
+    layerKind === "Audio" ? layerId : laneAudioOf(layerId, tracks, links)?.id;
+  const counterpartId = unlinkedCounterpartOf(layerId, tracks, links)?.id;
   const linkToggle = useLinkToggleState();
   const linkLabel = t(
     linkToggle === "unlink"
@@ -586,16 +601,22 @@ export function LayerContextMenu({
                 : {})}
               onSelect={() => onToggleEnabled(enabledTargets, enableTargets)}
             />
-            {layerKind === "Audio" && (
-              <>
-                <MenuSeparator />
-                <MenuItem
-                  label={t("timeline.separate_audio", {
-                    defaultValue: "Separate audio to new track",
-                  })}
-                  onSelect={() => onSeparateAudio(layerId)}
-                />
-              </>
+            {(counterpartId !== undefined || separableAudioId !== undefined) && (
+              <MenuSeparator />
+            )}
+            {counterpartId !== undefined && (
+              <MenuItem
+                label={t("timeline.link_audio_video")}
+                onSelect={() => onLinkAudioVideo([layerId, counterpartId])}
+              />
+            )}
+            {separableAudioId !== undefined && (
+              <MenuItem
+                label={t("timeline.separate_audio", {
+                  defaultValue: "Separate audio to new track",
+                })}
+                onSelect={() => onSeparateAudio(separableAudioId)}
+              />
             )}
             {layerKind === "CompositionRef" && (
               <>

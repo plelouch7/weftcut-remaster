@@ -120,7 +120,7 @@ function alignFor(an: number): TextAlign {
 }
 
 /** Batch style applied to a caption track's Text layers. null/absent =
- *  "don't touch". `outline_width` 0 (or below) REMOVES the outline: a zero-width
+ *  "don't touch", except on `word_highlight`. `outline_width` 0 (or below) REMOVES the outline: a zero-width
  *  stroke is not a stroke, and storing it as `null` is the same absent style the
  *  Text tool writes and a shadowless cue carries — one representation of "none",
  *  so the renderer's `o ? stroke : nothing` gate and the Panel's seed read agree. */
@@ -129,6 +129,8 @@ export interface CaptionStylePatch {
   font_size_px?: number | null
   color?: Rgba | null
   outline_width?: number | null
+  /** Here `null` is a value: it turns the word highlight off. */
+  word_highlight?: Rgba | null
 }
 
 /** add_caption_track — lay the cues onto Caption tracks (one Text layer per
@@ -205,6 +207,8 @@ function restyleTextLayer(tp: TextParams, patch: CaptionStylePatch): void {
   if (patch.font_family !== undefined && patch.font_family !== null) tp.font.family = patch.font_family
   if (patch.font_size_px !== undefined && patch.font_size_px !== null) tp.font.size_px = patch.font_size_px
   if (patch.color !== undefined && patch.color !== null) tp.color = { mode: 'Static', value: patch.color }
+  if (patch.word_highlight === null) delete tp.word_highlight
+  else if (patch.word_highlight !== undefined) tp.word_highlight = patch.word_highlight
   if (patch.outline_width !== undefined && patch.outline_width !== null) {
     if (patch.outline_width <= 0) {
       tp.outline = null

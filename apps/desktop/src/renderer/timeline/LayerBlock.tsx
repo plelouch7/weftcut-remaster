@@ -37,6 +37,7 @@ import {
 } from "./geometry";
 import { AudioRegionBand } from "./AudioRegionBand";
 import { PauseBands } from "./PauseBands";
+import { ClipEnvelope, fadeParamsOf } from "./ClipEnvelope";
 import { ComputeJobBands } from "./ComputeJobBands";
 import { ReviewClipMarkLayer, ReviewGroupBadge, useLayerReviewTitle } from "./ReviewMarks";
 import { compUsFromSourceUs } from "./audioRegionGeometry";
@@ -772,6 +773,7 @@ export function LayerBlock({
   // positions stay consistent with `layerWidthPx` during a trim drag; the
   // actor re-bases keyframes on commit, so this is just the in-flight preview.
   const clipDurationUs = liveEnd - liveStart;
+  const fadeParams = fadeParamsOf(layer);
   const { diamonds, extrapMarks } = (() => {
     const none = {
       diamonds: [] as { id: string; x: number; glyph: string }[],
@@ -986,6 +988,7 @@ export function LayerBlock({
         layerWidthPx={layerWidthPx}
         layerHeightPx={sliceHeight}
         pxPerSec={pxPerSec}
+        startUs={Math.max(0, liveStart)}
       />
       {/* Review marks (ADR 0115): paint only, `pointer-events: none`, inside
           this box — no hit-testing or geometry of the clip changes with it. A
@@ -1033,6 +1036,19 @@ export function LayerBlock({
           tStartUs={layer.t_start_us}
           blockLoUs={liveStart}
           blockHiUs={liveEnd}
+        />
+      )}
+      {fadeParams !== null && !previewOnly && showLabel && sliceHeight >= uiPixels(UI_METRICS.timeline.envelopeMinHeight) && (
+        <ClipEnvelope
+          layerId={layer.id}
+          v={fadeParams}
+          widthPx={layerWidthPx}
+          heightPx={sliceHeight}
+          durationUs={clipDurationUs}
+          pxPerSec={pxPerSec}
+          interactive={isSelected && !locked && !bladeMode && !isDragging && !isPendingPlacement && armedRegion === null}
+          fpsNum={fpsNum}
+          fpsDen={fpsDen}
         />
       )}
       {/* A transcription or description reading this clip, over the window

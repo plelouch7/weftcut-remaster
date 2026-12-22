@@ -20,7 +20,7 @@ import {
 import { applyMoveLayersToComposition } from './moveToComposition'
 
 export interface GroupCreateResult { compositionId: Uuid; layerId: Uuid }
-export type GroupNotPlainReason = 'transform' | 'opacity' | 'effects'
+export type GroupNotPlainReason = 'transform' | 'opacity' | 'blend_mode' | 'effects'
 
 /** A blank label is no label: the renderer derives "Group N" from null, and a
  *  stored `''` would render as an empty name (same rule as `applyRenameTrack`). */
@@ -179,9 +179,8 @@ const ANIMATED_TRANSFORM_KEYS = ['scale_x', 'scale_y', 'rotation_deg', 'anchor_x
 function isStatic(a: Animated<number>, value: number): boolean { return a.mode === 'Static' && a.value === value }
 
 /** Why a Group layer is not plain, or null when it is. Plain = identity
- *  transform (including the `scale_linked` default), static opacity 1, no
- *  effects — exactly what ungroup could not carry onto the members. The stored
- *  `blend_mode` is not read: it is always Normal, since nothing writes it. */
+ *  transform (including the `scale_linked` default), static opacity 1, Normal
+ *  blend, no effects — exactly what ungroup could not carry onto the members. */
 export function groupNotPlainReason(layer: Layer, source: Pick<Composition, 'width' | 'height'>): GroupNotPlainReason | null {
   const pa = layer.params as CompositionRefParams
   const ident: Transform = defaultTransform()
@@ -190,6 +189,7 @@ export function groupNotPlainReason(layer: Layer, source: Pick<Composition, 'wid
     && pa.transform.scale_linked === ident.scale_linked
   if (!identity) return 'transform'
   if (!isStatic(pa.opacity, 1)) return 'opacity'
+  if (pa.blend_mode !== 'Normal') return 'blend_mode'
   if (layer.effects.length > 0) return 'effects'
   return null
 }
@@ -198,7 +198,7 @@ export function groupNotPlainReason(layer: Layer, source: Pick<Composition, 'wid
  *  layer `layerId` back into its composition's members, in the parent P.
  *
  *  Refused unless the Group layer is plain (`GroupNotPlain { reason }`): a
- *  transform, an opacity or an effect chain on the Group applies to the
+ *  transform, an opacity, a blend mode or an effect chain on the Group applies to the
  *  composite and has no per-member equivalent, so expanding would discard the
  *  user's work silently — the outcome ADR 0048 and the refusal-surfacing
  *  decision (docs/features.md) both forbid. Refusing names the reason instead.

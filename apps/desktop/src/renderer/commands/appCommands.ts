@@ -41,6 +41,8 @@ import {
 } from "../settings/appSettingsStore";
 import { useAgentActivity } from "../agent/activityStore";
 import { openTackCompose } from "../agent/tackCompose";
+import { openAgentTab } from "../agent/openAgentTab";
+import { focusAgentChatInput } from "../agent/ChatTab";
 import { linkOverrideOn } from "../state/linkOverrideStore";
 import { focusedPlayheadUs } from "../state/playheadProjection";
 import { hasMarkedRange } from "../state/rangeStore";
@@ -496,6 +498,11 @@ export function buildAppCommands(
     addTack: {
       run: openTackCompose,
       enabled: () => currentOpenComposition() !== null,
+    },
+    // The agent reads the selection and playhead itself (project://playhead),
+    // so the command only brings the chat's message box forward.
+    askAgent: {
+      run: () => { openAgentTab("chat"); focusAgentChatInput(); },
     },
     // `checked`, not `enabled`: the current value is always re-selectable, and
     // a greyed-out "Full" would say the mode is unavailable rather than

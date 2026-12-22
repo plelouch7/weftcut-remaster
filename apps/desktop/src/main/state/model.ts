@@ -1,4 +1,5 @@
 // apps/desktop/src/main/state/model.ts
+import type { BlendMode } from '../../shared/blendMode'
 import type { IdGen } from './ids'
 import type { DecodeRoute } from '../../shared/decode-route'
 import type { Animated } from '../../shared/keyframe'
@@ -24,10 +25,7 @@ export interface Rgba { r: number; g: number; b: number; a: number }
 export type ColorSpace = 'Bt709' | 'Bt601' | 'Bt2020' | 'SRgb'
 export type AudioRole = 'dialogue' | 'music' | 'sfx' | 'voiceover'
 export type TrackRole = 'ARoll' | 'BRoll' | 'AudioA' | 'AudioB' | 'Caption'
-/** Stored on every visual kind and always Normal: no renderer draws another
- *  mode and no surface writes one. Rendering, UI and MCP land together. */
-export type BlendMode =
-  | 'Normal' | 'Multiply' | 'Screen' | 'Overlay' | 'Darken' | 'Lighten' | 'Add' | 'Difference'
+export type { BlendMode } from '../../shared/blendMode'
 
 export type { EaseDir, Interpolation } from '../../shared/easing'
 /** The keyframe record (per-key tangents, segment class on the left key,
@@ -80,6 +78,9 @@ export interface TextParams {
   kind: 'Text'; content: string; font: FontSpec; color: Animated<Rgba>; align: TextAlign
   transform: Transform; opacity: Animated<number>; shadow: Shadow | null; outline: Outline | null
   intro: TextAnimPreset | null; outro: TextAnimPreset | null
+  /** Colour of the word being spoken (`shared/wordHighlight.ts`); absent = no
+   *  highlight, never null, so a text without one has a single stored form. */
+  word_highlight?: Rgba
   /** Layout box in composition px, LOCAL (pre-`scale`). Which fields are set IS
    *  the resize mode — no enum to contradict them: (null, null) auto width,
    *  (set, null) auto height (wraps), (set, set) fixed (wraps and shrinks to
@@ -94,6 +95,8 @@ export interface TextParams {
   /** Line leading; 0 = auto (the font's own metrics). */
   line_height: number
   letter_spacing: number
+  /** Absent = Normal, which is never stored: one form for the default. */
+  blend_mode?: BlendMode
   /** What the layer is for (`shared/graphicRole.ts`); null = untagged. A
    *  caption cue is always null — its identity is the caption track. */
   graphic_role: string | null
@@ -104,6 +107,8 @@ export interface MotifParams extends TimingFields {
   motif_id: string
   props: Record<string, unknown>
   src_in_us: TimeUs; transform: Transform; opacity: Animated<number>
+  /** Absent = Normal, as on Text. */
+  blend_mode?: BlendMode
   /** What the layer is for (`shared/graphicRole.ts`); born from the manifest's
    *  `graphic_role` unless the caller names one; null = untagged. */
   graphic_role: string | null
@@ -116,7 +121,11 @@ export interface AudioParams extends TimingFields {
   gain_db: Animated<number>; pan: Animated<number>
   fade_in_us: number; fade_out_us: number; mute: boolean; role: AudioRole
 }
-export interface ColorParams { kind: 'Color'; color: Animated<Rgba>; width: number; height: number }
+export interface ColorParams {
+  kind: 'Color'; color: Animated<Rgba>; width: number; height: number
+  /** Absent = Normal, as on Text. */
+  blend_mode?: BlendMode
+}
 /** A Group layer: a media-bearing layer whose SOURCE is another composition
  *  (ADR 0052 §4). `src_in_us`/`src_out_us` window the referenced composition's
  *  time exactly as VideoClip/Audio window their media, so the source duration is

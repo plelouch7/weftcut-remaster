@@ -39,6 +39,8 @@ import { nodeAtomicWriteIo, renameWithRetry, writeFileAtomic } from './atomicWri
 import { VLM_ENDPOINT_KEY_TAG, type VlmDescribeSettings } from '../shared/vlm-config.js'
 import { PLAYHEAD_READ_EVENT, PLAYHEAD_REPORT } from '../shared/editorPlayhead.js'
 import { stdioEntry } from '../shared/agentHosts.js'
+import { AGENT_CHAT_EVENT, AGENT_CHAT_SEND, AGENT_CHAT_STOP } from '../shared/agent-chat.js'
+import { createAgentChat } from './agent/agentChat.js'
 import { motifProtocolHandler, registerMotifProtocol } from './motif/protocol.js'
 import { installMotifCaptureSession } from './motif/captureSession.js'
 import { installPerformanceCalibration } from './performanceCalibration.js'
@@ -68,6 +70,7 @@ import { libraryRevisions, MotifTrust, TRUST_FILE } from './motif/trust.js'
 import { ProjectMotifStore, type MotifState } from './motif/projectStore.js'
 import { builtinAssetDir } from './motif/builtinAssets.js'
 import { createSecondary, actOnSecondary, secondaryExists, hardenWindow, restoreGeometry, rememberGeometry, quitWithEditor } from './windows.js'
+import { nativeLanguage } from './nativeLanguage.js'
 import { QUIT_SAVE_CHOICES, quitSaveDialog, settleQuitSave } from './quitSave.js'
 import { registerScreenPick } from './screenPick.js'
 import { registerRecording } from './recording.js'
@@ -540,16 +543,18 @@ async function warnIfElevatedWindows(win: BrowserWindow): Promise<void> {
   if (process.env['WEFTCUT_SUPPRESS_ELEVATION_NOTICE']) return
   if (!(await isElevatedWindows())) return
   if (win.isDestroyed()) return
-  const zh = app.getLocale().toLowerCase().startsWith('zh')
+  const lang = nativeLanguage(app.getLocale())
   await dialog.showMessageBox(win, {
     type: 'info',
     noLink: true,
     buttons: ['OK'],
-    title: zh ? '正在以管理员身份运行' : 'Running as administrator',
-    message: zh ? '拖放导入已被禁用' : 'Drag-and-drop import is disabled',
-    detail: zh
-      ? 'Windows 会阻止把文件从资源管理器拖放到以管理员身份运行的应用。要启用拖放,请以普通方式(不要"以管理员身份运行")重新启动 WeftCut。你仍可使用"导入媒体…"按钮导入。'
-      : 'Windows blocks dragging files from File Explorer into an app that runs as administrator. To enable drag-and-drop, relaunch WeftCut normally (not "Run as administrator"). You can still import with the "Import media…" button.',
+    title: { en: 'Running as administrator', zh: '正在以管理员身份运行', fr: 'Exécution en tant qu’administrateur' }[lang],
+    message: { en: 'Drag-and-drop import is disabled', zh: '拖放导入已被禁用', fr: 'L’import par glisser-déposer est désactivé' }[lang],
+    detail: {
+      zh: 'Windows 会阻止把文件从资源管理器拖放到以管理员身份运行的应用。要启用拖放,请以普通方式(不要"以管理员身份运行")重新启动 WeftCut。你仍可使用"导入媒体…"按钮导入。',
+      fr: 'Windows empêche de glisser des fichiers de l’Explorateur vers une application exécutée en tant qu’administrateur. Pour activer le glisser-déposer, relancez WeftCut normalement (sans « Exécuter en tant qu’administrateur »). Vous pouvez toujours importer avec le bouton « Importer des médias… ».',
+      en: 'Windows blocks dragging files from File Explorer into an app that runs as administrator. To enable drag-and-drop, relaunch WeftCut normally (not "Run as administrator"). You can still import with the "Import media…" button.',
+    }[lang],
   })
 }
 
@@ -751,25 +756,27 @@ void app.whenReady().then(async () => {
     },
     join: path.join,
     showUnavailableDialog: (unavailableRoot) => {
-      const zh = app.getLocale().toLowerCase().startsWith('zh')
+      const lang = nativeLanguage(app.getLocale())
       const idx = dialog.showMessageBoxSync({
         type: 'error',
         noLink: true,
-        buttons: zh ? ['重新选择…', '退出'] : ['Re-set…', 'Quit'],
+        buttons: { en: ['Re-set…', 'Quit'], zh: ['重新选择…', '退出'], fr: ['Choisir à nouveau…', 'Quitter'] }[lang],
         defaultId: 0,
         cancelId: 1,
-        title: zh ? '数据文件夹不可用' : 'Data folder unavailable',
-        message: zh ? 'WeftCut 无法访问已配置的数据文件夹' : "WeftCut can't reach its data folder",
-        detail: zh
-          ? `路径:\n${unavailableRoot}\n\n该磁盘可能未挂载、被删除或权限被撤销。请重新选择一个位置,或退出。`
-          : `Path:\n${unavailableRoot}\n\nThe drive may be unmounted, deleted, or its permission revoked. Choose a new location, or quit.`,
+        title: { en: 'Data folder unavailable', zh: '数据文件夹不可用', fr: 'Dossier de données indisponible' }[lang],
+        message: { en: "WeftCut can't reach its data folder", zh: 'WeftCut 无法访问已配置的数据文件夹', fr: 'WeftCut ne peut pas accéder à son dossier de données' }[lang],
+        detail: {
+          zh: `路径:\n${unavailableRoot}\n\n该磁盘可能未挂载、被删除或权限被撤销。请重新选择一个位置,或退出。`,
+          fr: `Chemin :\n${unavailableRoot}\n\nLe disque est peut-être démonté, supprimé, ou son accès révoqué. Choisissez un nouvel emplacement, ou quittez.`,
+          en: `Path:\n${unavailableRoot}\n\nThe drive may be unmounted, deleted, or its permission revoked. Choose a new location, or quit.`,
+        }[lang],
       })
       return idx === 0 ? 'reset' : 'quit'
     },
     pickDirectory: () => {
-      const zh = app.getLocale().toLowerCase().startsWith('zh')
+      const lang = nativeLanguage(app.getLocale())
       const picked = dialog.showOpenDialogSync({
-        title: zh ? '选择数据文件夹' : 'Choose a data folder',
+        title: { en: 'Choose a data folder', zh: '选择数据文件夹', fr: 'Choisir un dossier de données' }[lang],
         properties: ['openDirectory', 'createDirectory'],
       })
       return picked && picked.length > 0 ? picked[0] : null
@@ -1651,6 +1658,11 @@ void app.whenReady().then(async () => {
   }
   pruneDismissedNotices()
   const connectInfo = () => ({ cli_path: cliPath, skills })
+  const agentChat = createAgentChat({
+    cliPath,
+    workRoot: path.join(app.getPath('userData'), 'agent-chat'),
+    emit: (event) => emitToRenderer(AGENT_CHAT_EVENT, event),
+  })
   if (!app.isPackaged && cliPath) {
     console.log(`[mcp] stdio connect: ${JSON.stringify({ mcpServers: { weftcut: stdioEntry(cliPath) } })}`)
   }
@@ -1934,6 +1946,11 @@ void app.whenReady().then(async () => {
     if (channel.startsWith('companion_')) {
       if (_e.sender !== mainWindow?.webContents) throw new Error('The companion bridge requires the editor window');
       return companionHub!.handleInvoke(channel, args);
+    }
+    if (channel === AGENT_CHAT_SEND || channel === AGENT_CHAT_STOP) {
+      if (_e.sender !== mainWindow?.webContents) throw new Error('The agent chat requires the editor window');
+      if (channel === AGENT_CHAT_STOP) { agentChat.stop(); return null }
+      return agentChat.send({ engine: args?.engine, prompt: args?.prompt, session_id: args?.session_id ?? null });
     }
     if (channel === PLAYHEAD_REPORT) {
       if (_e.sender !== mainWindow?.webContents) throw new Error('The playhead report requires the editor window');
@@ -2567,9 +2584,9 @@ void app.whenReady().then(async () => {
   // relaunch (does NOT relaunch — the renderer times that via dataRoot:relaunch).
   // On failure: roll back the new root and return the error (data_root unchanged).
   ipcMain.handle('dataRoot:pickAndMigrate', async (): Promise<DataRootMigrateResult> => {
-    const zh = app.getLocale().toLowerCase().startsWith('zh')
+    const lang = nativeLanguage(app.getLocale())
     const picked = dialog.showOpenDialogSync(mainWindow!, {
-      title: zh ? '选择新的数据文件夹' : 'Choose a new data folder',
+      title: { en: 'Choose a new data folder', zh: '选择新的数据文件夹', fr: 'Choisir un nouveau dossier de données' }[lang],
       properties: ['openDirectory', 'createDirectory'],
     })
     if (!picked || picked.length === 0) return { ok: false, cancelled: true }
@@ -3207,7 +3224,7 @@ function finishQuitSave(): Promise<boolean> {
     save: () => host.shutdown(),
     unsaved: () => host.hasUnsavedEdits(),
     ask: async (error) => {
-      const options = quitSaveDialog(app.getLocale().toLowerCase().startsWith('zh'), error)
+      const options = quitSaveDialog(nativeLanguage(app.getLocale()), error)
       const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
       const { response } = await (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options))
       return QUIT_SAVE_CHOICES[response] ?? 'cancel'
@@ -3238,19 +3255,19 @@ function confirmQuit(): Promise<boolean> {
   const computing = computeJobs?.running() ?? 0;
   if (!exporting && computing === 0) return Promise.resolve(true);
   quitPrompt = (async () => {
-    const zh = app.getLocale().startsWith('zh');
+    const lang = nativeLanguage(app.getLocale());
     if (exporting) {
       const result = await dialog.showMessageBox({type:'question',
-        message:zh ? '导出尚未完成，是否取消并退出？' : 'An export is unfinished. Cancel it and quit?',
-        detail:zh ? '等待重试的导出也会被丢弃。' : 'Pending export results will be discarded.',
-        buttons:zh ? ['留在应用','取消导出并退出'] : ['Stay','Cancel export and quit'], defaultId:0,cancelId:0});
+        message:{ en: 'An export is unfinished. Cancel it and quit?', zh: '导出尚未完成，是否取消并退出？', fr: 'Un export n’est pas terminé. L’annuler et quitter ?' }[lang],
+        detail:{ en: 'Pending export results will be discarded.', zh: '等待重试的导出也会被丢弃。', fr: 'Les exports en attente d’un nouvel essai seront aussi abandonnés.' }[lang],
+        buttons:{ en: ['Stay','Cancel export and quit'], zh: ['留在应用','取消导出并退出'], fr: ['Rester','Annuler l’export et quitter'] }[lang], defaultId:0,cancelId:0});
       if (result.response !== 1) return false;
     }
     if (computing > 0) {
       const result = await dialog.showMessageBox({type:'question',
-        message:zh ? '转写或描述仍在进行，是否中止并退出？' : 'A transcription or description is still running. Stop it and quit?',
-        detail:zh ? `将取消 ${computing} 个任务，尚未返回的结果不会保留。` : `${computing} job(s) will be cancelled; results not returned yet are lost.`,
-        buttons:zh ? ['留在应用','中止并退出'] : ['Stay','Stop and quit'], defaultId:0,cancelId:0});
+        message:{ en: 'A transcription or description is still running. Stop it and quit?', zh: '转写或描述仍在进行，是否中止并退出？', fr: 'Une transcription ou une description est encore en cours. L’arrêter et quitter ?' }[lang],
+        detail:{ en: `${computing} job(s) will be cancelled; results not returned yet are lost.`, zh: `将取消 ${computing} 个任务，尚未返回的结果不会保留。`, fr: `Tâches annulées : ${computing} ; les résultats pas encore reçus seront perdus.` }[lang],
+        buttons:{ en: ['Stay','Stop and quit'], zh: ['留在应用','中止并退出'], fr: ['Rester','Arrêter et quitter'] }[lang], defaultId:0,cancelId:0});
       if (result.response !== 1) return false;
     }
     // Native children (ffmpeg, the engines) are reaped per job, not left to

@@ -8,6 +8,7 @@
 // (`src/main/state/summary.ts`) when a track is absent (x/y/rotation -> 0,
 // scale/opacity -> 1, text WHITE, color BLACK).
 import { textAnimationAt } from "../../shared/textAnimation";
+import { litWord } from "../../shared/wordHighlight";
 import type {
   ColorView,
   CompositionRefView,
@@ -64,6 +65,8 @@ export interface ResolvedTextView
   extends Omit<TextView, TransformTrackKey | "color" | "scale_linked">,
     ResolvedTransform {
   color: Rgba;
+  /// Index into `word_highlight.spans` of the word lit now; -1 = none yet.
+  lit_word?: number;
 }
 export interface ResolvedColorView extends Omit<ColorView, "color"> {
   color: Rgba;
@@ -121,6 +124,7 @@ export function resolveTextView(v: TextView, tInLayerUs: number, durUs?: number)
     ...resolveTransform(v, tInLayerUs),
     color: resolveAnimatedColor(v.color, tInLayerUs, WHITE),
   };
+  if (v.word_highlight) resolved.lit_word = litWord(v.word_highlight.spans, tInLayerUs);
   if ((v.intro || v.outro) && durUs !== undefined) {
     const chars = [...v.content].length;
     const a = textAnimationAt(v.intro, v.outro, tInLayerUs, durUs, v.font_size_px, chars);

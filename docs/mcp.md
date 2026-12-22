@@ -692,6 +692,8 @@ One line per tool with a near neighbour: why both exist (convention 6).
   keys and effects vs places new content from media, text or a Motif.
 - `trim_layer` vs `retime_layers`: a trim changes the source window and the
   span; a retime keeps the window and changes the rate, so the span follows.
+- `freeze_frame` vs `retime_layers`: holds one picture in room it opens vs
+  plays the whole source window slower.
 - `split_layer` vs `auto_split_by_shot`: cuts at the times given vs at the
   cached shot scan's boundaries.
 - `delete_layers { ripple: true }` vs `shift_layers` with a negative delta:
@@ -907,6 +909,8 @@ item the layer already plays; a refusal about a partner names its `link_id`
 and the `update_link { remove_layer_ids }` that repoints the layer alone,
 ADR 0192), `trim_layer`, `restack_layer` (anchored
 z-reorder, [features.md](features.md#track-placement)), `split_layer` (an array of cuts, one atomic edit),
+`freeze_frame` (cut, room on every track and a still in it,
+[features.md](features.md#freeze-frame)),
 `auto_split_by_shot` (the cached shot scan at `analyze_clip`'s defaults) — both
 split link partners in lockstep and answer `siblings: [{ layer_id, segments }]`
 for them — and `move_layers_to_composition`.
@@ -1556,7 +1560,7 @@ sentence is a standing cost.
   doc), or the moment-of-failure explanation (the error message).
 - **Gates**: `mcp.description-budget.test.ts` caps descriptions at 700 chars
   (≤ 17 allowlisted complex tools at 1100), nested property descriptions at
-  260, and the compact tools array at 158,000 UTF-8 bytes; it also refuses
+  260, and the compact tools array at 160,000 UTF-8 bytes; it also refuses
   `$schema`, `title`, `format` and `default: null` in schemas.
   `mcp.schema-semantics` pins enums and variants to the parsers and refuses
   a root-level branch or an arm that drops a sibling field.

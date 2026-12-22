@@ -8,6 +8,7 @@ import { keyTimeExact } from '../../../renderer/layerTiming'
 import { approximateTime, exactTime, subtractTime } from '../../../renderer/timeMapping'
 import { resolveAnimated, resolveAnimatedColor } from '../../../renderer/render/animated'
 import { textAnimationSpans } from '../../../shared/textAnimation'
+import { layerWordSpans } from '../summary'
 
 function keyAt(k: Keyframe<unknown>, offset: number): number {
   return approximateTime(subtractTime(keyTimeExact(k), exactTime(offset)))
@@ -100,12 +101,26 @@ function presets(l: Layer, offset: number, duration: number): unknown {
   return { entrance, exit }
 }
 
+/** The words lit over the interval, placed from its start: moving a word's time
+ *  changes only the stretches that show it. */
+function words(l: Layer, offset: number, duration: number): unknown {
+  const spans = layerWordSpans(l)
+  if (spans === null || l.params.kind !== 'Text') return null
+  const lit = spans.flatMap((w, i) => {
+    const next = spans[i + 1]?.start_us ?? Infinity
+    const shown = next > offset && (duration === 0 ? w.start_us <= offset : w.start_us < offset + duration)
+    return shown ? [{ from: w.from, to: w.to, start: Math.max(0, w.start_us - offset) }] : []
+  })
+  return { color: l.params.word_highlight, lit }
+}
+
 /** `media` is left to the item's identity, which reads a medium by its bytes
  *  (`signature.ts` `mediaIdentity`): a file imported again is another
  *  id playing the same picture. */
 export function playbackValues(l: Layer, offset: number, duration: number): unknown {
   const params = { ...l.params } as Record<string, unknown>
-  for (const key of ['media', 'src_in_us', 'src_out_us', 'content_window', 'source_phase', 'fade_in_us', 'fade_out_us', 'fade_phase', 'intro', 'outro', 'graphic_role', 'role']) delete params[key]
+  for (const key of ['media', 'src_in_us', 'src_out_us', 'content_window', 'source_phase', 'fade_in_us', 'fade_out_us', 'fade_phase', 'intro', 'outro', 'graphic_role', 'role', 'word_highlight']) delete params[key]
   const effects = l.effects.filter(e => e.enabled).map(e => ({ kind: e.kind, params: values(e.params, offset, duration) }))
-  return { params: values(params, offset, duration), effects, fades: fades(l, offset, duration), presets: presets(l, offset, duration) }
+  const lit = words(l, offset, duration)
+  return { params: values(params, offset, duration), effects, fades: fades(l, offset, duration), presets: presets(l, offset, duration), ...(lit ? { words: lit } : {}) }
 }

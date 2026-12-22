@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "WeftCut",
+  "mainBinaryName": "WeftCut",
+  "version": "../package.json",
+  "identifier": "dev.weftcut.desktop",
+  "build": {
+    "frontendDist": "../out/renderer"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null,
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "WeftCut",
+    "shortDescription": "WeftCut video editor",
+    "category": "Video",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "fileAssociations": [
+      { "ext": ["wcpr"], "name": "WeftCut.Project", "description": "WeftCut Project", "mimeType": "application/x-weftcut-project" },
+      { "ext": ["wcpk"], "name": "WeftCut.Pack", "description": "WeftCut Pack", "mimeType": "application/x-weftcut-pack" }
+    ],
+    "resources": {
+      "../stage/": "resources/"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "French", "SimpChinese"]
+      }
+    }
+  }
+}

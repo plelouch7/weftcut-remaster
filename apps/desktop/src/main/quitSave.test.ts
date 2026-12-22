@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { NativeLanguage } from './nativeLanguage'
 import { QUIT_SAVE_CHOICES, quitSaveDialog, settleQuitSave, type QuitSaveChoice } from './quitSave'
 
 /** A save that fails `failures` times, then succeeds; answers come from `answers`. */
@@ -55,13 +56,14 @@ describe('settleQuitSave', () => {
 })
 
 describe('quitSaveDialog', () => {
-  const LABELS: Record<'en' | 'zh', Record<QuitSaveChoice, string>> = {
+  const LABELS: Record<NativeLanguage, Record<QuitSaveChoice, string>> = {
     en: { retry: 'Retry', discard: 'Quit Without Saving', cancel: 'Cancel' },
     zh: { retry: '重试', discard: '不保存并退出', cancel: '取消' },
+    fr: { retry: 'Réessayer', discard: 'Quitter sans enregistrer', cancel: 'Annuler' },
   }
-  it.each([false, true])('offers the three choices in QUIT_SAVE_CHOICES order (zh: %s), Retry default, Cancel on Escape', (zh) => {
-    const labels = LABELS[zh ? 'zh' : 'en']
-    const d = quitSaveDialog(zh, new Error('EACCES: permission denied'))
+  it.each(['en', 'zh', 'fr'] as const)('offers the three choices in QUIT_SAVE_CHOICES order (%s), Retry default, Cancel on Escape', (lang) => {
+    const labels = LABELS[lang]
+    const d = quitSaveDialog(lang, new Error('EACCES: permission denied'))
     expect(d.buttons).toEqual(QUIT_SAVE_CHOICES.map(choice => labels[choice]))
     expect(d.buttons[d.defaultId]).toBe(labels.retry)
     expect(d.buttons[d.cancelId]).toBe(labels.cancel)

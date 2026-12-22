@@ -97,15 +97,37 @@ describe('update_layer_params — unknown keys are refused, naming the kind\'s s
     expect(p.outline).toEqual({ width: 3, color: { r: 255, g: 0, b: 0, a: 255 } })
   })
 
+  it('Text word_highlight sets the colour and null removes the field', () => {
+    const a = freshActor()
+    const id = textLayer(a)
+    const color = { r: 255, g: 214, b: 10, a: 255 }
+    ok(call(a, 'update_layer_params', { layer_id: id, patch: { kind: 'Text', word_highlight: color } }))
+    expect((layerOf(a, id).params as { word_highlight?: unknown }).word_highlight).toEqual(color)
+    ok(call(a, 'update_layer_params', { layer_id: id, patch: { kind: 'Text', word_highlight: null } }))
+    expect(layerOf(a, id).params).not.toHaveProperty('word_highlight')
+    expect(refusal(call(a, 'update_layer_params', { layer_id: id, patch: { kind: 'Text', word_highlight: '#fff' } }))).toContain('{r,g,b,a}')
+  })
+
   it('Motif and CompositionRef are kinds the parser knows', () => {
     expect(parseLayerParamsPatch({ kind: 'Motif', props: { title: 'x' } })).toEqual({ kind: 'Motif', props: { title: 'x' } })
     expect(parseLayerParamsPatch({ kind: 'CompositionRef', opacity: 0.5 })).toEqual({ kind: 'CompositionRef', opacity: 0.5 })
   })
 
-  it('refuses blend_mode on every kind: no layer takes one until a renderer draws it', () => {
-    for (const kind of ['CompositionRef', 'VideoClip', 'Text']) {
-      expect(() => parseLayerParamsPatch({ kind, blend_mode: 'Multiply' })).toThrow(/'blend_mode' is not a .* param.*every layer composites Normal/)
-    }
+  it('takes a blend_mode on every visual kind, refusing an unknown mode and an Audio layer', () => {
+    for (const kind of ['CompositionRef', 'VideoClip', 'ImageOverlay', 'Text', 'Motif', 'Color'])
+      expect(parseLayerParamsPatch({ kind, blend_mode: 'Multiply' })).toEqual({ kind, blend_mode: 'Multiply' })
+    expect(() => parseLayerParamsPatch({ kind: 'Color', blend_mode: 'Dissolve' })).toThrow(/blend_mode/)
+    expect(() => parseLayerParamsPatch({ kind: 'Audio', blend_mode: 'Multiply' })).toThrow(/'blend_mode' is not a/)
+  })
+
+  it('a refused patch leaves the blend mode alone, and Normal is stored as absence on a Color layer', () => {
+    const a = freshActor()
+    const id = colorLayer(a)
+    ok(call(a, 'update_layer_params', { layer_id: id, patch: { kind: 'Color', blend_mode: 'Multiply' } }))
+    refusal(call(a, 'update_layer_params', { layer_id: id, patch: { kind: 'Color', blend_mode: 'Screen', width: 0 } }))
+    expect(layerOf(a, id).params).toMatchObject({ blend_mode: 'Multiply' })
+    ok(call(a, 'update_layer_params', { layer_id: id, patch: { kind: 'Color', blend_mode: 'Normal' } }))
+    expect(layerOf(a, id).params).not.toHaveProperty('blend_mode')
   })
 
   it('a well-formed patch still applies', () => {

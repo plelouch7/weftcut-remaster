@@ -9,11 +9,13 @@ import type { Sprite, Matrix } from 'pixi.js';
 // covered the moment it is added to the table.
 import { Buffer, BufferUsage, GCSystem, type Filter, type UniformGroup } from "pixi.js";
 import { describe, expect, it, vi } from "vitest";
+import { BlendFilter } from "../../blend/BlendFilter";
 import { ChromaKeyFilter } from "./ChromaKeyFilter";
 import { HighlightsFilter } from "./HighlightsFilter";
 import { SharpenFilter } from "./SharpenFilter";
 
 const FILTERS: Array<{ name: string; make: () => Filter; resource: string }> = [
+  { name: "BlendFilter", make: () => new BlendFilter(undefined), resource: "blendUniforms" },
   { name: "ChromaKeyFilter", make: () => new ChromaKeyFilter(), resource: "chromaUniforms" },
   { name: "CropFilter", make: () => new CropFilter({} as Sprite), resource: "cropUniforms" },
   { name: "HighlightsFilter", make: () => new HighlightsFilter(), resource: "highlightsUniforms" },

@@ -47,6 +47,7 @@ export const HISTORY_SUMMARY = {
   // pause cut's entry. Its own label because "split by shots" would name a
   // detector the edit never ran.
   layerSplitAndRipple: { key: 'history.layer.split_and_ripple', text: 'Split clip and closed the gaps' },
+  layerFreezeFrame: { key: 'history.layer.freeze_frame', text: 'Froze frame' },
   // Delete start to playhead / Delete end from playhead
   // (docs/features.md#delete-start-or-end): a split and a ripple delete in one
   // entry, named for the part that went.

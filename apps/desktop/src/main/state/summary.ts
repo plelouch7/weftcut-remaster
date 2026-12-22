@@ -12,23 +12,28 @@ import type { MediaFiles } from './poolFiles'
 import { hasSourceWindow } from './mutations/helpers'
 import { snapFrameRound } from './snap'
 import type { DecodeRoute } from '../../shared/decode-route'
+import { CAPTION_TIMING_KEY, readCaptionTiming } from '../../shared/captionTiming'
+import type { BlendMode } from '../../shared/blendMode'
+import { wordSpans, type WordSpan } from '../../shared/wordHighlight'
 
 // ── per-kind view structs — the layer-params projection the renderer reads
 //    (renderer/ipc/index.ts declares the same shapes; keep the two in step) ──
-export interface VideoClipView extends TimingFields {
+/** A visual layer's blend mode; absent = Normal. */
+export interface BlendField { blend_mode?: BlendMode }
+export interface VideoClipView extends TimingFields, BlendField {
   kind: 'VideoClip'; media_id: string; media_label: string; src_in_us: number; src_out_us: number
   position?: PositionAnimation; path_progress?: Animated<number>; x: Animated<number>; y: Animated<number>; scale_x: Animated<number>; scale_y: Animated<number>; scale_linked: boolean; rotation_deg: Animated<number>; opacity: Animated<number>
   anchor_x: Animated<number>; anchor_y: Animated<number>
   crop: CropRect | null; speed: number; flip_h: boolean; flip_v: boolean; fade_in_us: number; fade_out_us: number
 }
-export interface ImageOverlayView extends TimingFields {
+export interface ImageOverlayView extends TimingFields, BlendField {
   kind: 'ImageOverlay'; media_id: string; media_label: string
   position?: PositionAnimation; path_progress?: Animated<number>; x: Animated<number>; y: Animated<number>; scale_x: Animated<number>; scale_y: Animated<number>; scale_linked: boolean; rotation_deg: Animated<number>; opacity: Animated<number>
   anchor_x: Animated<number>; anchor_y: Animated<number>
   fade_in_us: number; fade_out_us: number
   graphic_role: string | null
 }
-export interface TextView {
+export interface TextView extends BlendField {
   kind: 'Text'; content: string; font_family: string; font_size_px: number; weight: number; italic: boolean
   color: Animated<Rgba>; align: TextAlign; position?: PositionAnimation; path_progress?: Animated<number>; x: Animated<number>; y: Animated<number>; scale_x: Animated<number>; scale_y: Animated<number>; scale_linked: boolean; rotation_deg: Animated<number>; anchor_x: Animated<number>; anchor_y: Animated<number>
   opacity: Animated<number>; shadow: Shadow | null; outline: Outline | null
@@ -42,13 +47,16 @@ export interface TextView {
   /** Entrance and exit presets, played by the renderer from the layer's own
    *  start and end (`shared/textAnimation.ts`). */
   intro: TextAnimPreset | null; outro: TextAnimPreset | null
+  /** The word highlight with its words already timed: they come from the
+   *  layer's metadata and length, which the params alone do not carry. */
+  word_highlight?: { color: Rgba; spans: WordSpan[] }
 }
-export interface ColorView { kind: 'Color'; color: Animated<Rgba>; width: number; height: number }
+export interface ColorView extends BlendField { kind: 'Color'; color: Animated<Rgba>; width: number; height: number }
 export interface AudioView extends TimingFields {
   kind: 'Audio'; media_id: string; media_label: string; src_in_us: number; src_out_us: number
   gain_db: Animated<number>; pan: Animated<number>; fade_in_us: number; fade_out_us: number; mute: boolean; role: string
 }
-export interface MotifView extends TimingFields {
+export interface MotifView extends TimingFields, BlendField {
   kind: 'Motif'; motif_id: string
   position?: PositionAnimation; path_progress?: Animated<number>; x: Animated<number>; y: Animated<number>; scale_x: Animated<number>; scale_y: Animated<number>; scale_linked: boolean; rotation_deg: Animated<number>; opacity: Animated<number>
   anchor_x: Animated<number>; anchor_y: Animated<number>
@@ -62,7 +70,7 @@ export interface MotifView extends TimingFields {
 }
 /** A Group layer's projection. `composition_label` is the referenced
  *  composition's own label (null → the renderer derives "Group N"). */
-export interface CompositionRefView extends TimingFields {
+export interface CompositionRefView extends TimingFields, BlendField {
   kind: 'CompositionRef'; composition_id: string; composition_label: string | null
   src_in_us: number; src_out_us: number
   position?: PositionAnimation; path_progress?: Animated<number>; x: Animated<number>; y: Animated<number>; scale_x: Animated<number>; scale_y: Animated<number>; scale_linked: boolean; rotation_deg: Animated<number>; opacity: Animated<number>
@@ -270,6 +278,23 @@ function motifMediaKeys(props: Record<string, unknown>, pool: Record<Uuid, Media
     if (ref && item) (keys ??= {})[k] = mediaPictureKey(item.file_hash_blake3, ref)
   }
   return keys ? { media_keys: keys } : {}
+}
+
+/** A layer's words with the moment each lights, or null without a highlight. */
+export function layerWordSpans(l: Layer): WordSpan[] | null {
+  if (l.params.kind !== 'Text' || !l.params.word_highlight) return null
+  return wordSpans(l.params.content, l.t_end_us - l.t_start_us, readCaptionTiming(l.metadata[CAPTION_TIMING_KEY]))
+}
+function withWordHighlight(view: LayerParamsView, l: Layer): LayerParamsView {
+  const spans = layerWordSpans(l)
+  if (spans === null || view.kind !== 'Text' || l.params.kind !== 'Text') return view
+  return { ...view, word_highlight: { color: l.params.word_highlight!, spans } }
+}
+
+/** The view with its blend mode, left out when Normal. */
+function withBlend(view: LayerParamsView, params: LayerParams): LayerParamsView {
+  if (view.kind === 'Audio' || params.kind === 'Audio' || (params.blend_mode ?? 'Normal') === 'Normal') return view
+  return { ...view, blend_mode: params.blend_mode }
 }
 
 export function layerParamsView(params: LayerParams, pool: Record<Uuid, MediaItem>, compositions: Record<Uuid, Composition> = {}): LayerParamsView {
@@ -518,7 +543,7 @@ export function buildProjectSummary(
         layers: t.layers.map((l: Layer): LayerSummary => ({
           id: l.id, label: l.label, t_start_us: l.t_start_us, t_end_us: l.t_end_us, kind: layerKind(l.params),
           color_hint: layerColorHint(l), enabled: l.enabled, locked: l.locked,
-          params: layerParamsView(l.params, p.media_pool, p.compositions), effects: l.effects,
+          params: withBlend(withWordHighlight(layerParamsView(l.params, p.media_pool, p.compositions), l), l.params), effects: l.effects,
         })),
       })),
       markers,

@@ -186,7 +186,7 @@ the project's `view.json` ([data-model.md](data-model.md#viewjson-how-this-proje
 
 ## Internationalization
 
-The UI ships `en-US` (default) and `zh-CN` through i18next
+The UI ships `en-US` (default), `zh-CN` and `fr-FR` through i18next
 (`src/renderer/i18n/locales/*.ts`, registered in `i18n/index.ts`). Rust logs and
 MCP tool errors stay English. Actor refusals cross IPC as a `CommandError`
 tagged by its `error` field, which the renderer parses

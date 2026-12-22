@@ -1,3 +1,4 @@
+import { BLEND_MODES, type BlendMode } from '../../../shared/blendMode'
 import { sourceIn, sourceOut, layerRate, layerRateNumber, writeSourceWindow, padsWithSilence } from '../../../renderer/layerTiming'
 import { approximateTime, exactTime, subtractTime, addTime, multiplyTime, compareTime } from '../../../renderer/timeMapping'
 import { canonicalCrop, cropProblem, type CropRect } from '../../../shared/crop'
@@ -31,23 +32,19 @@ import { graphicRoleProblem } from '../../../shared/graphicRole'
  *  `null` is a value distinct from absent — see the `case 'Text'` merge — and
  *  `graphic_role` (Text, ImageOverlay, Motif) is another: null clears the tag. */
 export type LayerParamsPatch =
-  | { kind: 'Text'; content?: string; font_family?: string; font_size_px?: number; font_weight?: number; italic?: boolean; shadow?: Shadow | null; color?: Rgba; x?: number; y?: number; opacity?: number; rotation_deg?: number; anchor_x?: number; anchor_y?: number; align?: TextAlign; valign?: VAlign; box_w?: number | null; box_h?: number | null; line_height?: number; letter_spacing?: number; outline_width?: number; outline_color?: Rgba; graphic_role?: string | null; intro?: TextAnimPreset | null; outro?: TextAnimPreset | null }
-  | { kind: 'VideoClip'; media_id?: Uuid; crop?: CropRect | null; src_in_us?: number; src_out_us?: number; x?: number; y?: number; scale_x?: number; scale_y?: number; opacity?: number; rotation_deg?: number; anchor_x?: number; anchor_y?: number; flip_h?: boolean; flip_v?: boolean; fade_in_us?: number; fade_out_us?: number }
-  | { kind: 'ImageOverlay'; media_id?: Uuid; x?: number; y?: number; scale_x?: number; scale_y?: number; opacity?: number; rotation_deg?: number; anchor_x?: number; anchor_y?: number; fade_in_us?: number; fade_out_us?: number; graphic_role?: string | null }
-  | { kind: 'Motif'; x?: number; y?: number; scale_x?: number; scale_y?: number; opacity?: number; rotation_deg?: number; anchor_x?: number; anchor_y?: number; src_in_us?: number; motif_id?: string; props?: Record<string, unknown>; graphic_role?: string | null }
-  | { kind: 'Color'; color?: Rgba; width?: number; height?: number }
+  | { kind: 'Text'; content?: string; font_family?: string; font_size_px?: number; font_weight?: number; italic?: boolean; shadow?: Shadow | null; color?: Rgba; x?: number; y?: number; opacity?: number; rotation_deg?: number; anchor_x?: number; anchor_y?: number; align?: TextAlign; valign?: VAlign; box_w?: number | null; box_h?: number | null; line_height?: number; letter_spacing?: number; outline_width?: number; outline_color?: Rgba; graphic_role?: string | null; intro?: TextAnimPreset | null; outro?: TextAnimPreset | null; word_highlight?: Rgba | null; blend_mode?: BlendMode }
+  | { kind: 'VideoClip'; media_id?: Uuid; crop?: CropRect | null; src_in_us?: number; src_out_us?: number; x?: number; y?: number; scale_x?: number; scale_y?: number; opacity?: number; rotation_deg?: number; anchor_x?: number; anchor_y?: number; flip_h?: boolean; flip_v?: boolean; fade_in_us?: number; fade_out_us?: number; blend_mode?: BlendMode }
+  | { kind: 'ImageOverlay'; media_id?: Uuid; x?: number; y?: number; scale_x?: number; scale_y?: number; opacity?: number; rotation_deg?: number; anchor_x?: number; anchor_y?: number; fade_in_us?: number; fade_out_us?: number; graphic_role?: string | null; blend_mode?: BlendMode }
+  | { kind: 'Motif'; x?: number; y?: number; scale_x?: number; scale_y?: number; opacity?: number; rotation_deg?: number; anchor_x?: number; anchor_y?: number; src_in_us?: number; motif_id?: string; props?: Record<string, unknown>; graphic_role?: string | null; blend_mode?: BlendMode }
+  | { kind: 'Color'; color?: Rgba; width?: number; height?: number; blend_mode?: BlendMode }
   | { kind: 'Audio'; media_id?: Uuid; src_in_us?: number; src_out_us?: number; gain_db?: number; pan?: number; fade_in_us?: number; fade_out_us?: number; mute?: boolean; role?: AudioRole }
   /** A Group layer (ADR 0052 §4). The media-bearing set minus what v1 leaves
    *  out: no `speed` (AE's time-remap), no `crop`, no `flip_*`, no ref-level
    *  audio gain. `src_in_us`/`src_out_us` take NO upper bound here — overhang
    *  past the composition's duration is legal in state and clamped at the
    *  gesture (ADR 0052 §6), so this path can set the window a trim drag would
-   *  not.
-   *
-   *  No kind's patch writes `blend_mode`: every kind stores it, always Normal,
-   *  and no renderer draws another mode yet. Rendering, UI and MCP land
-   *  together when one does. */
-  | { kind: 'CompositionRef'; src_in_us?: number; src_out_us?: number; x?: number; y?: number; scale_x?: number; scale_y?: number; opacity?: number; rotation_deg?: number; anchor_x?: number; anchor_y?: number }
+   *  not. */
+  | { kind: 'CompositionRef'; src_in_us?: number; src_out_us?: number; x?: number; y?: number; scale_x?: number; scale_y?: number; opacity?: number; rotation_deg?: number; anchor_x?: number; anchor_y?: number; blend_mode?: BlendMode }
 
 const stat = <T>(value: T): Animated<T> => ({ mode: 'Static', value })
 
@@ -128,6 +125,15 @@ function writeWindow(layer: Layer, q: VideoClipParams | AudioParams | Compositio
 }
 
 export function applyParamsPatch(layer: Layer, patch: LayerParamsPatch): void {
+  mergeParams(layer, patch)
+  // After the merge: a refusal there leaves the mode as it was.
+  if (!('blend_mode' in patch) || patch.blend_mode === undefined || layer.params.kind === 'Audio') return
+  const p = layer.params
+  if (patch.blend_mode === 'Normal' && (p.kind === 'Text' || p.kind === 'Motif' || p.kind === 'Color')) delete p.blend_mode
+  else p.blend_mode = patch.blend_mode
+}
+
+function mergeParams(layer: Layer, patch: LayerParamsPatch): void {
   const p = layer.params
   if ('transform' in p && p.transform.position.mode === 'Path' && ('x' in patch || 'y' in patch)) throw new CommandFailure({ error:'InvalidArgument',field:'position',detail:'This layer follows a path. Translate or edit its path, or explicitly bake to XY.' })
   if (p.kind !== patch.kind) {
@@ -138,6 +144,9 @@ export function applyParamsPatch(layer: Layer, patch: LayerParamsPatch): void {
     const problem = graphicRoleProblem(patch.graphic_role)
     if (problem) throw new CommandFailure({ error: 'InvalidArgument', field: 'graphic_role', detail: problem })
   }
+  const blend = 'blend_mode' in patch ? patch.blend_mode : undefined
+  if (blend !== undefined && !BLEND_MODES.includes(blend))
+    throw new CommandFailure({ error: 'InvalidArgument', field: 'blend_mode', detail: `blend_mode must be one of ${BLEND_MODES.join(', ')} — got ${JSON.stringify(blend)}` })
   // The presets are directional: FadeOut does not enter and Typewriter does
   // not leave (`shared/textAnimation.ts`).
   if (patch.kind === 'Text') {
@@ -289,6 +298,8 @@ export function applyParamsPatch(layer: Layer, patch: LayerParamsPatch): void {
       if (patch.graphic_role !== undefined) t.graphic_role = patch.graphic_role
       if (patch.intro !== undefined) t.intro = patch.intro
       if (patch.outro !== undefined) t.outro = patch.outro
+      if (patch.word_highlight === null) delete t.word_highlight
+      else if (patch.word_highlight !== undefined) t.word_highlight = patch.word_highlight
       return
     }
     case 'VideoClip': {

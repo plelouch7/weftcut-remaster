@@ -62,8 +62,12 @@ const PROPERTY_DESCRIPTION_CAP = 260
  *
  *  The 2026-11 surface cutover took the catalog from 124 tools at about
  *  157,000 B to 98 tools at 148,294 B. The cap stays where it was, about 6.5 %
- *  above that: the new size plus 10 % (163,123 B) would raise it. */
-const CATALOG_BYTE_BUDGET = 158_000
+ *  above that: the new size plus 10 % (163,123 B) would raise it.
+ *
+ *  Raised by 1,000 B for `blend_mode`, whose enum of modes sits in all six
+ *  visual variants of `update_layer_params`, and by 1,000 B for the
+ *  `freeze_frame` tool. */
+const CATALOG_BYTE_BUDGET = 160_000
 
 function compact(v: unknown): string { return JSON.stringify(v) }
 

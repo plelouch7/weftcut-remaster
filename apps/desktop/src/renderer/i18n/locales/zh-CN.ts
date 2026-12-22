@@ -624,6 +624,8 @@ const zhCN: Resources = {
     ungroup_not_plain_opacity:
       "先将组的不透明度恢复为 1——解组无法将它传给组内片段",
     ungroup_not_plain_time_map: '请先将组的播放速率重置为 1×，再取消分组。',
+    ungroup_not_plain_blend_mode:
+      "请先将组的混合模式重置为“正常”——取消分组无法将其带到组内片段上",
     ungroup_not_plain_effects:
       "先移除组上的效果——解组无法将它们传给组内片段",
     // 波纹删除。这里只有两条：其余的理由都是规划器返回的拒绝，句子来自
@@ -923,6 +925,7 @@ const zhCN: Resources = {
     ripple_delete_selected: "波纹删除",
     copy_selected: "复制选中的片段",
     paste_at_playhead: "在播放头粘贴片段",
+    freeze_frame: "定格画面",
     split_at_playhead: "在播放头切割",
     delete_start_to_playhead: "删除开头至播放头",
     delete_end_from_playhead: "删除播放头至结尾",
@@ -937,6 +940,7 @@ const zhCN: Resources = {
     toggle_tacks_shown: "切换批注",
     toggle_changes_shown: "切换变更",
     add_tack: "新建批注…",
+    ask_agent: "问助手…",
     // 带前缀，不像设置里的单选那样只写"完整"/"1/2"：这些标签同时出现在搜索面板里，
     // 只写"1/2"根本说不清改的是什么。
     playback_resolution_full: "播放分辨率：完整",
@@ -1161,6 +1165,7 @@ const zhCN: Resources = {
       "此处没有 A/B 轨内容。将片段拖到 $t(tracks.roles.a-roll) 或 $t(tracks.roles.b-roll)，或按 {{key}} 切换到全轨显示。",
     mode_ab_roll_hint: "A/B Roll，其余轨道已隐藏。点击显示全部。",
     mode_all_tracks_hint: "全轨显示，未隐藏任何轨道。点击切回 A/B Roll。",
+    link_audio_video: "链接音频与视频",
     separate_audio: "将音频分离到新轨道",
     resize_track_hint: "拖动以调整该轨道高度",
     track_mute_hint: "静音 {{name}} 的音频（影响导出）",
@@ -1228,6 +1233,10 @@ const zhCN: Resources = {
     bake_dot_ready: "已烘焙",
     bake_dot_error: "预烘焙失败",
     audio_slipped: "音频相对视频偏移 {{offset}}",
+    fade_in_handle: "拖动以设置淡入",
+    fade_out_handle: "拖动以设置淡出",
+    gain_line_hint: "上下拖动以调整音量（按住 Shift 微调）。按住 {{mod}} 点击可添加关键帧。",
+    overview_hint: "拖动窗口可滚动，拖动两端可缩放，双击可显示全部。",
     // 剪切点菜单里的转场行（右键落在相邻可视片段剪切点的容差范围内时显示）
     // 及其子菜单的各行；其中的交叉溶解用 `transitions.kind_crossfade`。
     add_transition_submenu: "添加转场",
@@ -1385,6 +1394,7 @@ const zhCN: Resources = {
   "tab_activity": "活动",
   "tab_tacks": "批注",
   "tab_changes": "变更",
+  "tab_chat": "对话",
   "show_changes": "在时间线上显示其变更",
   "highlight_active": "时间线正在显示此次调用的变更 · {{count}}",
   "highlight_reverted": "时间线正在显示此次调用的变更 · {{count}}（已回退）",
@@ -1454,6 +1464,7 @@ const zhCN: Resources = {
     "move_layers": "移动片段",
     "retime_layers": "时间重映射",
     "trim_layer": "修剪片段",
+    "freeze_frame": "定格画面",
     "split_layer": "分割片段",
     "shift_layers": "整体移动片段",
     "restack_layer": "重排片段叠放顺序",
@@ -1505,6 +1516,20 @@ const zhCN: Resources = {
     "delete_motif": "从项目移除 Motif"
   }
 },
+  agent_chat: {
+    engine: "助手",
+    engine_claude_hint: "Claude Code，使用你的 Claude 账户",
+    engine_codex_hint: "OpenAI Codex（GPT），使用你的 ChatGPT 账户",
+    empty: "让 {{name}} 编辑这个项目。",
+    empty_hint: "助手通过 WeftCut 的工具工作：剪切、移动、字幕、效果、导出。说“这里”或“选中的”，它会读取你在时间线上的位置。每次编辑都可以撤销。",
+    placeholder: "问 {{name}}…（{{keys}} 发送）",
+    send: "发送",
+    stop: "停止",
+    new: "新对话",
+    new_hint: "开始新对话",
+    working: "{{name}} 正在处理…",
+    error: "错误",
+  },
   // Tacks (ADR 0115): agent review marks. English says Tack; Chinese says
   // 批注 everywhere and never shows "Tack" (not 标注, not 备注).
   tacks: {
@@ -1817,6 +1842,7 @@ const zhCN: Resources = {
     // 读起来是"为什么闭合不了"。每条只说对哪个片段做什么。
     ripple_inside_hole: "无法闭合间隙：先删掉或移开 {{layer}}。",
     ripple_collision: "无法闭合间隙：先移开 {{blocking}}。",
+    shift_link_straddles: "无法在此处腾出空间：先取消 {{link}} 的链接。",
     ripple_link_straddles: "无法闭合间隙：先取消 {{link}} 的链接。",
     ripple_locked_layer: "无法闭合间隙：先解锁 {{layer}}。",
     // 渲染端选中的区间，到达通道时已经不是间隙（docs/features.md#ripple-delete）：
@@ -2701,6 +2727,17 @@ const zhCN: Resources = {
     fade_out: "淡出",
     fade_in_duration: "淡入时长",
     fade_out_duration: "淡出时长",
+    blend_mode: "混合模式",
+    blend_modes: {
+      Normal: "正常",
+      Darken: "变暗",
+      Multiply: "正片叠底",
+      Lighten: "变亮",
+      Screen: "滤色",
+      Add: "相加",
+      Overlay: "叠加",
+      Difference: "差值",
+    },
     flip_h: "水平翻转",
     flip_v: "垂直翻转",
     width: "宽度",
@@ -2758,6 +2795,8 @@ const zhCN: Resources = {
     size_label: "字号",
     outline_label: "描边",
     color_label: "颜色",
+    word_highlight: "逐字高亮",
+    word_highlight_color: "高亮颜色",
     outline_width: "描边宽度（px），0 为无描边",
     seek_to: "跳到 {{timecode}} 的字幕",
     count_one: "{{count}} 条字幕",
@@ -3279,6 +3318,7 @@ const zhCN: Resources = {
       delete_multi: "批量删除片段",
       ripple_delete: "波纹删除片段",
       split_and_ripple: "分割片段并闭合间隙",
+      freeze_frame: "已定格画面",
       delete_start: "删除片段开头",
       delete_end: "删除片段结尾",
       update: "修改片段",

@@ -94,7 +94,7 @@ export function startDiagnostics(): void {
     checkSender(e)
     return {
       available: store?.available ?? false,
-      environment: `WeftCut ${version} (${String(environment.commit).slice(0, 12)}) | Electron ${process.versions.electron} | ${process.platform} ${process.arch} ${os.release()} | ${environment.logicalCores} cores | ${environment.totalMemoryMiB} MiB RAM`,
+      environment: `WeftCut ${version} (${String(environment.commit).slice(0, 12)}) | ${process.versions.electron ? `Electron ${process.versions.electron}` : 'Tauri'} | ${process.platform} ${process.arch} ${os.release()} | ${environment.logicalCores} cores | ${environment.totalMemoryMiB} MiB RAM`,
       previousSession: dismissed ? null : store?.previous ?? null,
     } satisfies DiagnosticSummary
   })

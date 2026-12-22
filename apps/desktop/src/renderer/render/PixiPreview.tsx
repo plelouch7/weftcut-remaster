@@ -576,6 +576,9 @@ export const PixiPreview = forwardRef<PixiPreviewHandle, Props>(function PixiPre
               // through the composition size — a fitted or throttled preview
               // would hand the eyedropper a buffer the coordinates don't index.
               resolution: 1,
+              // The canvas's own background: a blended layer reads what is
+              // under it, so over a clear frame it would pick another colour.
+              clearColor: [0, 0, 0, 1] as [number, number, number, number],
             };
             // Restore the ordinary scene before the async GPU readback yields.
             if (tap) {

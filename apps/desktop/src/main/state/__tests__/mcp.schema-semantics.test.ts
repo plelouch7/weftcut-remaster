@@ -88,6 +88,8 @@ describe('update_layer_params advertises one variant per kind, from the table th
         if (k === 'valign') probe[k] = 'Top'
         if (k === 'role') probe[k] = 'music'
         if (k === 'graphic_role') probe[k] = 'title'
+        if (k === 'word_highlight') probe[k] = { r: 0, g: 0, b: 0, a: 255 }
+        if (k === 'blend_mode') probe[k] = 'Screen'
         if (k === 'intro') probe[k] = 'FadeIn'
         if (k === 'outro') probe[k] = 'FadeOut'
         if (k === 'media_id') probe[k] = '00000000-0000-7000-8000-000000000001'
@@ -207,6 +209,8 @@ describe('null arms are advertised only where null means something omission does
     // null repairs a folder whose files make no package: it has no revision.
     'update_motif_files.expected_revision',
     'update_layer_params.patch.intro', 'update_layer_params.patch.outro',
+    // null turns the word highlight off.
+    'update_layer_params.patch.word_highlight',
     'update_effect.patch.params.*',
     // null selects the untagged Text and Motif layers.
     'restyle_to_taste.graphic_role',

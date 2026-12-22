@@ -34,6 +34,8 @@ const NICE_STEPS_SEC = [
   0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600,
 ] as const;
 const NICE_STEPS_FRAMES = [1, 2, 5, 10, 30] as const;
+// Steps inside one frame, for the zooms where a frame outgrows the lane.
+const NICE_STEPS_SUBFRAME_US = [500, 1_000, 2_000, 5_000, 10_000, 20_000] as const;
 const SUBDIVISIONS = 5;
 const US_PER_SEC = 1_000_000;
 
@@ -41,8 +43,8 @@ export type RulerMode = "second" | "frame";
 
 /// One painted tick.
 export interface RulerTick {
-  /// Frame index in frame mode, minor-step index in second mode. Also the
-  /// React key.
+  /// Frame index in frame mode (fractional between two frames), minor-step
+  /// index in second mode. Also the React key.
   frame: number;
   /// Left offset (px) at the current zoom, in row coordinates (x = 0 is time 0).
   xPx: number;
@@ -53,7 +55,7 @@ export interface RulerTick {
   tUs: number;
   isMajor: boolean;
   /// Major ticks only: SMPTE `HH:MM:SS:FF` in frame mode, `mm:ss[.cs]` in
-  /// second mode.
+  /// second mode. Between two frames, the time past the frame: `+2 ms`.
   label?: string;
 }
 
@@ -150,6 +152,11 @@ export function computeRulerModel(input: RulerModelInput): RulerModel {
       lastFrame,
       Math.max(first, frameIndexCeil(endUs, fpsNum, fpsDen)),
     );
+    const spacingPx = UI_METRICS.timeline.rulerMajorSpacingFrameMode * (input.uiScale ?? 1);
+    // Worth drawing once a frame holds at least two steps.
+    const subUs = NICE_STEPS_SUBFRAME_US.find(
+      (us) => (us / US_PER_SEC) * pxPerSec >= spacingPx && us * 2 <= approxDurUs,
+    );
     const ticks: RulerTick[] = [];
     for (let f = first; f <= last; f++) {
       const tUs = timeUsAtFrame(f, fpsNum, fpsDen);
@@ -161,6 +168,23 @@ export function computeRulerModel(input: RulerModelInput): RulerModel {
         isMajor,
         ...(isMajor ? { label: formatTimecode(tUs, fpsNum, fpsDen) } : {}),
       });
+      if (subUs === undefined || f === last) continue;
+      const minorUs = subUs / SUBDIVISIONS;
+      const nextUs = timeUsAtFrame(f + 1, fpsNum, fpsDen);
+      const firstStep = Math.max(1, Math.floor((startUs - tUs) / minorUs));
+      for (let k = firstStep; tUs + k * minorUs < Math.min(nextUs, endUs + minorUs); k++) {
+        const stepUs = tUs + k * minorUs;
+        const major = k % SUBDIVISIONS === 0;
+        // The next frame's timecode needs the room.
+        const labelled = major && ((nextUs - stepUs) / US_PER_SEC) * pxPerSec >= spacingPx;
+        ticks.push({
+          frame: f + (stepUs - tUs) / (nextUs - tUs),
+          xPx: (stepUs / US_PER_SEC) * pxPerSec,
+          tUs: stepUs,
+          isMajor: major,
+          ...(labelled ? { label: `+${(k * minorUs) / 1000} ms` } : {}),
+        });
+      }
     }
     return { mode: "frame", ticks, majorSec: 0, strideFrames: stride };
   }

@@ -15,6 +15,7 @@ import { escapeFocus, useReviewFocus } from './reviewFocus'
 import { RangeBar } from './RangeBar'
 import { TacksTab } from './TacksTab'
 import { ChangesTab } from './ChangesTab'
+import { ChatTab } from './ChatTab'
 import { clearActivityChanges, showActivityChanges, useActivityHighlightHost, useChangesTabBadge, useReview } from './reviewStore'
 import { buildActivitySections, type ActivityRow } from './activityRows'
 import { sessionSectionKey, sessionSectionOpenByDefault } from './expansion'
@@ -212,7 +213,7 @@ export function AgentPanel({ editor = false, onScreen = true }: { editor?: boole
           facts={facts} onSettings={() => setSettings(true)} />
       </span>}
     </div>
-    {tab === 'tacks' ? <TacksTab editor={editor} /> : tab === 'changes' ? <ChangesTab editor={editor} /> : <>
+    {tab === 'chat' ? <ChatTab /> : tab === 'tacks' ? <TacksTab editor={editor} /> : tab === 'changes' ? <ChangesTab editor={editor} /> : <>
     {!editor && <div className="agent-activity-toolbar" role="group" aria-label={t('agent_panel.filter')}>
       {(['all', 'errors'] as const).map(value => <button type="button" key={value} aria-pressed={filter === value} onClick={() => useAgentActivity.setState({ filter: value })}>{t(`agent_panel.filter_${value}`)}</button>)}</div>}
     {shown?.status === 'ready' && <div className="agent-activity-highlight" role="status"><AppIcon icon={Highlighter} size="label" aria-hidden />

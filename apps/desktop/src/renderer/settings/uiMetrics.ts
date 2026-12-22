@@ -45,6 +45,16 @@ export const UI_METRICS = {
     headerColumn: 160,
     /** Track row height; per-track drags are persisted in baseline units. */
     trackHeight: { default: 56, min: 24, max: 200 },
+    /** The overview strip above the ruler. */
+    overviewHeight: 20,
+    /** Least width of its window: both ends and a grip between them. */
+    overviewWindowMin: 24,
+    /** The square in a selected clip's top corner that drags its fade. */
+    fadeHandle: 9,
+    /** Grab height of the gain line, drawn 1 px. */
+    gainLineGrab: 7,
+    /** Shortest clip band that draws its fades and gain line. */
+    envelopeMinHeight: 18,
     /** Pointer distance from a layer's left/right edge that trims instead of moves. */
     trimEdgeZone: 6,
     /** Narrowest layer chip whose edges trim: two edge zones and a move grip

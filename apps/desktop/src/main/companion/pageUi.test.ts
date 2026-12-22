@@ -89,13 +89,14 @@ describe('recordCall', () => {
 
 describe('strings', () => {
   it('carry the same keys in every language', () => {
-    expect(Object.keys(STRINGS.zh).sort()).toEqual(Object.keys(STRINGS.en).sort())
+    for (const table of [STRINGS.zh, STRINGS.fr]) expect(Object.keys(table).sort()).toEqual(Object.keys(STRINGS.en).sort())
   })
 
-  it('follow the app language, English for anything but Chinese', () => {
+  it('follow the app language, English for any it does not speak', () => {
     expect(stringsFor('zh-CN')).toBe(STRINGS.zh)
     expect(stringsFor('en-US')).toBe(STRINGS.en)
-    expect(stringsFor('fr-FR')).toBe(STRINGS.en)
+    expect(stringsFor('fr-FR')).toBe(STRINGS.fr)
+    expect(stringsFor('de-DE')).toBe(STRINGS.en)
     expect(stringsFor(undefined)).toBe(STRINGS.en)
   })
 })
