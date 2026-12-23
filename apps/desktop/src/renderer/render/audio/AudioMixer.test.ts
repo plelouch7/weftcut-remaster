@@ -249,8 +249,8 @@ describe("AudioMixer Role bus wiring", () => {
 
 describe("AudioMixer dispose racing the conform open", () => {
   it("a dispose during the conform fetch must not resurrect the mixer", async () => {
-    // A dispose landing inside `openSource`'s in-flight window must not
-    // resurrect the mixer — see `AudioMixer.openSource`.
+    // A dispose landing inside `loadSource`'s in-flight window must not
+    // resurrect the mixer — see `AudioMixer.loadSource`.
     let releaseOpen!: () => void;
     conform.openGate = new Promise<void>((r) => { releaseOpen = r; });
     const { ctx, mixer } = createMixer();

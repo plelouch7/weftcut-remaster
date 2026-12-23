@@ -287,6 +287,21 @@ describe("session-owned preview audio transport", () => {
     engine.dispose();
   });
 
+  it("reopens on Play a source whose speculative open failed after the error", async () => {
+    reads.failOpen = true;
+    const { engine } = setup();
+    engine.play(); await settle();
+    expect(engine.snapshot().phase).toBe("error");
+    // Any project update preloads again, and fails unseen.
+    const opens = reads.opens.length;
+    engine.refresh(); await settle();
+    expect(reads.opens.length).toBeGreaterThan(opens);
+    reads.failOpen = false;
+    engine.play(); await settle();
+    expect(engine.snapshot().phase).toBe("playing");
+    engine.dispose();
+  });
+
   it("keeps preparing while a conform is missing, then starts when it arrives", async () => {
     const { engine, source, summary } = setup();
     source.url = null;

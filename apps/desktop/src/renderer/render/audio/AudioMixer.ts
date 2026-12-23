@@ -77,13 +77,15 @@ export class AudioMixer {
   private panChannels = 0;
 
   private source: ConformSource | null = null;
-  private sourcePending = false;
   private readFailedWarned = false;
-  /// Latched by `dispose()`. `openSource`'s continuation checks it — the
+  /// Latched by `dispose()`. `loadSource`'s continuation checks it — the
   /// conform fetch can outlive the layer that asked for it.
   private disposed = false;
   private readonly sourceAbort = new AbortController();
-  private readonly ready: Promise<void>;
+  private readonly conformUrl: string;
+  /// The open under way or done. Null after a failed one, so the next
+  /// `prepare` opens again: a kept rejection would outlive its cause.
+  private ready: Promise<void> | null = null;
   private prepared = new Map<number, PreparedChunk>();
   private preparationEpoch = 0;
 
@@ -132,20 +134,22 @@ export class AudioMixer {
     this.panEnv = { stepUs: 10_000, spanUs: 0, values: [0] };
     this.deriveFromView();
 
-    this.ready = this.openSource(init.conformUrl);
+    this.conformUrl = init.conformUrl;
     // The session observes preparation errors. Avoid an unhandled rejection
     // when a speculative source open fails before prepare() is called.
-    void this.ready.catch(() => {});
+    void this.openSource().catch(() => {});
   }
 
-  private async openSource(url: string): Promise<void> {
-    if (this.sourcePending) return;
-    this.sourcePending = true;
+  private openSource(): Promise<void> {
+    return this.ready ??= this.loadSource();
+  }
+
+  private async loadSource(): Promise<void> {
     try {
       const release = await acquireRenderResources(12);
       if (this.disposed) { release(); return; }
       this.releaseResources = release;
-      const source = await ConformSource.open(url, this.sourceAbort.signal);
+      const source = await ConformSource.open(this.conformUrl, this.sourceAbort.signal);
       // A dispose that landed during the fetch already severed this mixer's
       // graph and nulled `source` — assigning here would resurrect it:
       // `installPanGraph` rebuilds and reconnects a fresh pan graph (leaked
@@ -157,9 +161,8 @@ export class AudioMixer {
       this.deriveFromView();
     } catch (error) {
       this.releaseResources?.(); this.releaseResources = null;
+      this.ready = null;
       throw error;
-    } finally {
-      this.sourcePending = false;
     }
   }
 
@@ -169,7 +172,7 @@ export class AudioMixer {
   /// genuine source failures still reject. Cancellation is not a device error.
   async prepare(masterUs: number, lookaheadUs?: number): Promise<boolean> {
     const epoch = this.preparationEpoch;
-    try { await this.ready; } catch (error) {
+    try { await this.openSource(); } catch (error) {
       if (this.disposed || epoch !== this.preparationEpoch) return false;
       throw error;
     }
