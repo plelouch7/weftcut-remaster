@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { FaceIndexEntry } from '../../shared/fonts/types'
 import type { Manifest } from '../../shared/motifs/catalog'
 import type { Layer, LayerParams, Project } from '../state/model'
-import type { Coverage } from './sfnt'
-import { fontUseKey, fontUses, type FontUsesInput } from './uses'
+import { fontUseKey, fontUses, hasGlyph, type Coverage, type FontUsesInput } from './uses'
 
 /** A catalog face drawing the code points of `chars` (inclusive ranges). */
 function face(sha: string, family: string, over: Partial<FaceIndexEntry> = {}): FaceIndexEntry {
@@ -237,6 +236,13 @@ describe('uncarried: what a copy of the folder lacks', () => {
     const result = await uses(project([[motif('card', {}, 'M1')]]), [face('display', 'Display')], { display: 'abc' }, { motifManifest: () => manifest })
     expect(result.uncarried).toEqual([{ family: 'Display', weight: null, italic: null, layer_ids: ['M1'] }])
   })
+})
+
+it('hasGlyph finds the code points of each inclusive range and none between', () => {
+  const coverage = { ranges: Uint32Array.of(0x41, 0x43, 0x61, 0x61, 0x1f600, 0x1f602) }
+  const probes = [0x40, 0x41, 0x42, 0x43, 0x44, 0x60, 0x61, 0x62, 0x1f5ff, 0x1f600, 0x1f602, 0x1f603]
+  expect(probes.filter(cp => hasGlyph(coverage, cp))).toEqual([0x41, 0x42, 0x43, 0x61, 0x1f600, 0x1f602])
+  expect(hasGlyph({ ranges: new Uint32Array() }, 0x41)).toBe(false)
 })
 
 describe('fontUseKey', () => {

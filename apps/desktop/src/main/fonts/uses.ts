@@ -15,7 +15,23 @@ import type { Manifest } from '../../shared/motifs/catalog'
 import { motifFontSlots } from '../../shared/motifs/fontProps'
 import { eachLayer, type MotifParams, type Project, type TextParams } from '../state/model'
 import { fontFamilyKey } from '../state/excludedFonts'
-import { hasGlyph, type Coverage } from './sfnt'
+
+/** Code points a face maps to a glyph other than .notdef, as sorted, merged,
+ *  inclusive `[start, end]` pairs. */
+export interface Coverage { ranges: Uint32Array }
+
+export function hasGlyph(coverage: Coverage, codePoint: number): boolean {
+  const r = coverage.ranges
+  let lo = 0
+  let hi = r.length / 2 - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (codePoint < (r[mid * 2] as number)) hi = mid - 1
+    else if (codePoint > (r[mid * 2 + 1] as number)) lo = mid + 1
+    else return true
+  }
+  return false
+}
 
 /** A family the layers in `layer_ids` ask for that is absent: from this
  *  machine (`FontUses.missing`) or from the project folder

@@ -31,6 +31,7 @@ mod content_download;
 mod d3d;
 mod data_root;
 mod events;
+mod fonts;
 #[cfg(windows)]
 mod gpu_hardware;
 mod guard;

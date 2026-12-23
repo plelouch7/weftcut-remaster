@@ -10,13 +10,12 @@ import type { FaceIndexEntry, FontCopyProgress, ProjectFontsView } from '../../s
 import { fontFamilyKey, normalizeExcludedFonts } from '../state/excludedFonts'
 import type { Project } from '../state/model'
 import type { FontCatalog } from './catalog'
-import { readFaces, readIdentity } from './sfnt'
 import { asksCatalogFamily, fontUseKey, fontUses, type MissingFontUse, type MotifFontManifest } from './uses'
 
 export const FONTS_DIR = 'Fonts'
 
-/** The files the catalog indexes in `Fonts/`; its twin is `FONT_FILE` in
- *  ./catalog.ts. */
+/** The files the catalog indexes in `Fonts/`; its twin is `is_font_file` in
+ *  native/src/fonts/catalog.rs. */
 const FONT_FILE = /\.(ttf|otf|ttc|otc)$/i
 
 /** Quiet window after the last change to what the project draws before the
@@ -34,7 +33,6 @@ const PART = /^\..*\.part$/
 export interface ProjectFontsFs {
   mkdir(dir: string, opts: { recursive: true }): Promise<unknown>
   readdir(dir: string): Promise<string[]>
-  readFile(p: string): Promise<Buffer>
   readFile(p: string, encoding: 'utf8'): Promise<string>
   writeFile(p: string, data: Uint8Array | string): Promise<void>
   rename(from: string, to: string): Promise<void>
@@ -54,7 +52,7 @@ export interface FontLogEntry {
 }
 
 export interface ProjectFontStoreDeps {
-  catalog: Pick<FontCatalog, 'index' | 'faceFile' | 'faceBytes' | 'faceCoverage' | 'setProjectDir' | 'rescanProject'>
+  catalog: Pick<FontCatalog, 'index' | 'faceFile' | 'faceBytes' | 'faceCoverage' | 'fileFamilies' | 'setProjectDir' | 'rescanProject'>
   fs: ProjectFontsFs
   join: (...parts: string[]) => string
   basename: (p: string) => string
@@ -353,9 +351,7 @@ export class ProjectFontStore {
     for (const name of await this.#readdir(fontsDir)) {
       if (name.startsWith('.') || !FONT_FILE.test(name)) continue
       const file = this.#deps.join(fontsDir, name)
-      let bytes: Buffer
-      try { bytes = await this.#deps.fs.readFile(file) } catch { continue }
-      if (readFaces(bytes).some(face => readIdentity(face)?.families.some(f => fontFamilyKey(f) === key))) out.push(file)
+      if ((await this.#deps.catalog.fileFamilies(file)).some(f => fontFamilyKey(f) === key)) out.push(file)
     }
     return out
   }

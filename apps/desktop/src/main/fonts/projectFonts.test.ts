@@ -7,8 +7,7 @@ import type { Layer, LayerParams, Project } from '../state/model'
 import { portabilityReport } from '../state/portability'
 import { FontCatalog } from './catalog'
 import { ProjectFontStore, USE_DEBOUNCE_MS, type FontLogEntry, type ProjectFontsFs } from './projectFonts'
-import { readFaces } from './sfnt'
-import { cmapFormat12, cmapTable, faceTables, font, ttc } from './testing/syntheticFonts'
+import { fakeFont, fakeFonts, type FakeFace } from './testing/fakeFonts'
 import type { MotifFontManifest } from './uses'
 
 let root: string
@@ -28,11 +27,10 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true })
 })
 
-/** A face drawing a–z. */
-const latin = () => cmapTable([{ platform: 3, encoding: 10, data: cmapFormat12([{ start: 0x61, end: 0x7a, glyph: 1 }]) }])
+const LATIN = 'abcdefghijklmnopqrstuvwxyz'
 
-function installFont(name: string, spec: Parameters<typeof font>[0]): void {
-  fs.writeFileSync(path.join(systemDir, name), font({ cmap: latin(), ...spec }))
+function installFont(name: string, ...faces: Omit<FakeFace, 'chars'>[]): void {
+  fs.writeFileSync(path.join(systemDir, name), fakeFont(...faces.map(face => ({ chars: LATIN, ...face }))))
 }
 
 const fontsDir = () => path.join(projectDir, 'Fonts')
@@ -55,10 +53,10 @@ function motifLayer(id: string, props: Record<string, unknown>): Layer {
   return { id, label: null, t_start_us: 0, t_end_us: 1, enabled: true, locked: false, metadata: {}, params, effects: [] }
 }
 
-/** The store over a real catalog and folder, its file calls, trash and
+/** The store over a real folder and the catalog's fake addon, its file calls, trash and
  *  exclusion writes recorded in one list. */
 async function harness(layers: Layer[], excluded: string[] = [], manifest: MotifFontManifest = () => null, { scanned = true } = {}) {
-  const catalog = new FontCatalog({ systemDirs: [systemDir] })
+  const catalog = new FontCatalog({ systemDirs: [systemDir], recordFile: path.join(root, 'font-records.json'), generation: 'test' }, fakeFonts)
   if (scanned) await catalog.scanSystem()
   const calls: string[] = []
   const logs: FontLogEntry[] = []
@@ -68,7 +66,7 @@ async function harness(layers: Layer[], excluded: string[] = [], manifest: Motif
   const recorded: ProjectFontsFs = {
     mkdir: (d, o) => fs.promises.mkdir(d, o),
     readdir: (d) => fs.promises.readdir(d),
-    readFile: ((p: string, e?: 'utf8') => (e ? fs.promises.readFile(p, e) : fs.promises.readFile(p))) as ProjectFontsFs['readFile'],
+    readFile: (p, e) => fs.promises.readFile(p, e),
     stat: (p) => fs.promises.stat(p),
     rm: async (p, o) => { calls.push(`rm ${name(p)}`); await fs.promises.rm(p, o) },
     writeFile: async (p, data) => {
@@ -114,14 +112,11 @@ describe('copying into Fonts/', () => {
   })
 
   it('extracts each collection face of the family to a standalone file', async () => {
-    fs.writeFileSync(path.join(systemDir, 'Pair.ttc'), ttc([
-      faceTables({ family: 'Pair', weight: 400, cmap: latin() }),
-      faceTables({ family: 'Pair', weight: 700, cmap: latin() }),
-    ]))
+    installFont('Pair.ttc', { family: 'Pair', weight: 400 }, { family: 'Pair', weight: 700 })
     const h = await harness([textLayer('a', 'Pair', 700)])
     await h.open()
     expect(inFonts()).toEqual(['Pair-400.ttf', 'Pair-700.ttf'])
-    for (const name of inFonts()) expect(readFaces(fs.readFileSync(path.join(fontsDir(), name))).map(f => f.ttcIndex)).toEqual([null])
+    expect(h.catalog.index().faces.filter(f => f.source === 'project').map(f => [f.weight, f.ttcIndex])).toEqual([[400, null], [700, null]])
   })
 
   it('deletes a .part an earlier session left when the folder opens', async () => {
@@ -206,7 +201,7 @@ describe('Fonts/ changed on disk', () => {
     await h.open()
     expect(h.store.missing().map(m => m.family)).toEqual(['Gone'])
     fs.mkdirSync(fontsDir())
-    fs.writeFileSync(path.join(fontsDir(), 'Gone-Regular.ttf'), font({ family: 'Gone', cmap: latin() }))
+    fs.writeFileSync(path.join(fontsDir(), 'Gone-Regular.ttf'), fakeFont({ family: 'Gone', chars: LATIN }))
     await h.store.rescan()
     await h.store.settled()
     expect(h.store.missing()).toEqual([])
@@ -214,7 +209,7 @@ describe('Fonts/ changed on disk', () => {
 
   it('a family only Fonts/ held is missing once its file is gone, and the log says so', async () => {
     fs.mkdirSync(fontsDir())
-    fs.writeFileSync(path.join(fontsDir(), 'Carried-Regular.ttf'), font({ family: 'Carried', cmap: latin() }))
+    fs.writeFileSync(path.join(fontsDir(), 'Carried-Regular.ttf'), fakeFont({ family: 'Carried', chars: LATIN }))
     const h = await harness([textLayer('a', 'Carried')])
     await h.open()
     expect(h.store.missing()).toEqual([])

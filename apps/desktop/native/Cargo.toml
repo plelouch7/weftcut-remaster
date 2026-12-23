@@ -84,7 +84,8 @@ base64 = "0.23"
 # HTTP client for Whisper / Deepgram / future cloud providers. Pin rustls
 # explicitly to avoid pulling in a native-tls stack (single TLS backend).
 reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls", "socks", "stream"] }
-# SHA-256 of downloaded content (`content_download`), already built for rustls.
+# SHA-256 of downloaded content and of font files (a face's key in projects).
+# Already in the graph through rustls.
 ring = "0.17"
 # The cloud-provider traits (`Transcriber`, `Synthesizer`) need `dyn`-compatible
 # async methods. Native async-fn-in-trait isn't dyn-safe yet on stable;

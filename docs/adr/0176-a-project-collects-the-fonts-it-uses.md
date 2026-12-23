@@ -72,7 +72,7 @@ them as they stand, so it does parse font files a folder brings.
 - **No trust gate on `Fonts/`.** A received folder's fonts are untrusted
   bytes, but they never run: main reads only table directories, names,
   weights and coverage, with readers that skip what they cannot read
-  (`main/fonts/sfnt.ts`), and glyph data is used only inside Chromium, where
+  (`native/src/fonts/sfnt.rs`), and glyph data is used only inside Chromium, where
   every load path (`FontFace` from bytes, in the page and in the export
   Worker, and `url()` on a Motif's origin) passes the OpenType Sanitizer,
   which refuses a malformed font. A refused face is skipped and the next
