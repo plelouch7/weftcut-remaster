@@ -931,8 +931,8 @@ impl Backend {
                 ser(crate::commands::prefs::log_emit(self, a.input).await)
             }
             "log_dir_path" => ser(crate::commands::prefs::log_dir_path(self).await),
-            // App-managed content (ADR 0039): stateless tar extraction
-            // (bzip2 or gzip) for the main-process downloader. Main-only —
+            // App-managed content (ADR 0039): stateless archive extraction
+            // for the main-process downloader. Main-only —
             // router.ts never classifies it, so the renderer cannot reach it.
             "content_extract_archive" => {
                 #[derive(serde::Deserialize)]
@@ -943,7 +943,7 @@ impl Backend {
                 }
                 let a: ExtractArchiveArgs =
                     serde_json::from_str(args).map_err(|e| e.to_string())?;
-                ser(crate::commands::content::extract_tar(a.archive_path, a.dest_dir).await)
+                ser(crate::commands::content::extract_archive(a.archive_path, a.dest_dir).await)
             }
             // Packed projects (ADR 0178). Main-only like content extraction:
             // main picks the files and the allowed top-level names. A run is

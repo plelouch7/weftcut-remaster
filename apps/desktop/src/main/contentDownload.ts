@@ -1,9 +1,9 @@
 // The app-managed content downloader: stream → verify → install for catalog
 // items (src/shared/content-catalog.ts), plus the install-status derivation
 // `content:list` reports. Every side effect goes through injected deps (fs,
-// http, zip) — no shell imports and no direct node:fs — so the whole
+// http, extraction) — no shell imports and no direct node:fs — so the whole
 // lifecycle is unit-testable in-memory (the dataRootMigration.ts discipline).
-// The production adapters (the shell's net.fetch, node:fs, fflate) are built at
+// The production adapters (the shell's net.fetch, node:fs, the addon) are built at
 // the call site in src/main/index.ts.
 //
 // Layout it owns:
@@ -53,7 +53,6 @@ export interface ContentFs {
   /** UTF-8 file contents, or null when it does not exist. */
   readText(path: string): string | null;
   writeText(path: string, text: string): void;
-  writeBytes(path: string, data: Uint8Array): void;
   /** Stream a file's bytes — the resume path re-hashes the prefix through it. */
   readChunks(path: string): AsyncIterable<Uint8Array>;
   /** `append` continues an existing file; `truncate` (the default) starts over. */
@@ -84,27 +83,16 @@ export interface ContentHttp {
   ): Promise<ContentHttpResponse>;
 }
 
-export interface ZipEntry {
-  /** Entry path as recorded in the archive (zip convention: "/" separators). */
-  path: string;
-  data: Uint8Array;
-}
-
 export interface ContentDeps {
   fs: ContentFs;
   http: ContentHttp;
-  /** Read every file entry of a zip on disk (fflate in production). */
-  readZipEntries(archivePath: string): Promise<readonly ZipEntry[]>;
   /**
-   * Unpack a bzip2- or gzip-compressed tar into a directory (the Rust
-   * `content_extract_archive` command in production — ADR 0039). Unlike
-   * the zip lane, whose entries flow through this module's guard, tar
-   * traversal containment lives in the extractor itself (the `tar` crate
-   * refuses entries escaping the dest); the adapter must throw on refusal.
-   * It also preserves the entry modes and symlinks the Linux runtimes need
-   * to start at all — the zip lane, whose payloads are Windows-only, does not.
+   * Unpack an archive into a directory (the Rust `content_extract_archive`
+   * command in production — ADR 0039). The extractor tells the formats apart
+   * and contains traversal: it must throw on an entry that leaves the
+   * directory.
    */
-  extractTar(archivePath: string, destDir: string): Promise<void>;
+  extractArchive(archivePath: string, destDir: string): Promise<void>;
   /**
    * Platform finishing step over the staged payload, after it is fully laid
    * out and before it is renamed into place — so a throw here leaves no
@@ -129,10 +117,6 @@ export interface ContentDeps {
  *  IS discarded first: its bytes are provably wrong, so resuming them would
  *  fail the same way forever. */
 class IntegrityError extends Error {}
-
-/** A zip entry tried to escape the staging dir — never retried: the payload
- *  hash already matched, so re-downloading yields the same hostile archive. */
-class ZipSlipError extends Error {}
 
 /** The stream went silent past the stall budget. A transfer failure like any
  *  other (retried, resumed) — its own class only so the message names the cause. */
@@ -208,24 +192,6 @@ export function itemStatus(
     entryPath: entryAbsPath(deps, item, artifact),
     installDir: installDir(deps, item),
   };
-}
-
-/**
- * Reject archive entries that would write outside the staging dir. Paths are
- * normalized ("\" → "/") before the check so a Windows-authored archive still
- * extracts, while absolute, drive-lettered, or `..`-traversing entries throw.
- * Returns the safe "/"-separated segments.
- */
-function guardedEntrySegments(entryPath: string): string[] {
-  const normalized = entryPath.replace(/\\/g, "/");
-  if (/^([a-zA-Z]:)?\//.test(normalized)) {
-    throw new ZipSlipError(`absolute zip entry path: ${entryPath}`);
-  }
-  const segments = normalized.split("/").filter((s) => s.length > 0);
-  if (segments.some((s) => s === "..")) {
-    throw new ZipSlipError(`traversal in zip entry path: ${entryPath}`);
-  }
-  return segments;
 }
 
 // ---------------------------------------------------------------------------
@@ -359,7 +325,7 @@ export async function downloadItem(
       }
       const message = e instanceof Error ? e.message : String(e);
       // Transfer-stage failures (network, stall, size, sha) retry; post-verify
-      // failures (extraction, install, zip-slip) are local and never do.
+      // failures (extraction, install) are local and never do.
       if (attempt < MAX_ATTEMPTS && !installStageReached(e)) {
         await sleep(RETRY_BACKOFF_MS[attempt - 1] ?? 0);
         continue;
@@ -385,7 +351,7 @@ class InstallStageError extends Error {
   }
 }
 function installStageReached(e: unknown): boolean {
-  return e instanceof InstallStageError || e instanceof ZipSlipError;
+  return e instanceof InstallStageError;
 }
 
 /**
@@ -554,35 +520,19 @@ async function installVerified(
   try {
     deps.fs.rm(stagingDir);
     deps.fs.mkdirp(stagingDir);
-    if (artifact.archive === "zip") {
-      const entries = await deps.readZipEntries(partialPath);
-      for (const entry of entries) {
-        // Directory entries carry no payload; their files mkdirp their own
-        // parents below.
-        if (entry.path.endsWith("/")) continue;
-        const segments = guardedEntrySegments(entry.path);
-        if (segments.length === 0) continue;
-        if (segments.length > 1) {
-          deps.fs.mkdirp(deps.join(stagingDir, ...segments.slice(0, -1)));
-        }
-        deps.fs.writeBytes(deps.join(stagingDir, ...segments), entry.data);
-      }
-      deps.fs.rm(partialPath);
-    } else if (artifact.archive === "tar.bz2" || artifact.archive === "tar.gz") {
-      // Traversal containment lives in the extractor (see ContentDeps).
-      await deps.extractTar(partialPath, stagingDir);
-      deps.fs.rm(partialPath);
-    } else {
+    if (artifact.archive === "none") {
       deps.fs.rename(
         partialPath,
         deps.join(stagingDir, ...artifact.entryPath.split("/")),
       );
+    } else {
+      await deps.extractArchive(partialPath, stagingDir);
+      deps.fs.rm(partialPath);
     }
     await deps.sealInstall?.(stagingDir);
     finishInstall(deps, item, artifact, stagingDir, finalDir);
     return entryAbsPath(deps, item, artifact);
   } catch (e) {
-    if (e instanceof ZipSlipError) throw e;
     throw new InstallStageError(e);
   }
 }

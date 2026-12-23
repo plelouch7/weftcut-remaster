@@ -56,11 +56,11 @@ Paraformer model publish only tar.bz2; the model hangs off the rolling
   install is renamed into place (`sealInstall`, `main/contentSign.ts`). Valid
   upstream signatures are left alone. Downloads go through `net.fetch` +
   `node:fs`, so no quarantine attribute is set and Gatekeeper is not involved.
-- **Tar archives extract in Rust** (`content_extract_archive`), gzip or bzip2
+- **Archives extract in Rust** (`content_extract_archive`), zip, gzip or bzip2
   sniffed from magic bytes after the SHA check. The tar lane preserves modes
   and symlinks (a flattened Linux runtime passes the status check and fails to
-  start); `tar`'s `unpack` containment is the traversal guard. Zip stays in
-  main (fflate) for Windows payloads.
+  start); `tar`'s `unpack` containment is the traversal guard. The zip lane, for
+  Windows payloads, checks each entry's path itself.
 - **Coverage invariant**: an engine's items are offered on a platform all
   together or not at all, so no row installs half an engine
   (`content-catalog.test.ts`).

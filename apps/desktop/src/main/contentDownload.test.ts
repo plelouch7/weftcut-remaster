@@ -1,12 +1,11 @@
 import { createHash } from "node:crypto";
-import { posix } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type {
   ContentArtifact,
   ContentDownloadProgress,
   ContentItem,
 } from "../shared/content-download";
-import type { ContentDeps, ContentFs, ZipEntry } from "./contentDownload";
+import type { ContentDeps, ContentFs } from "./contentDownload";
 import {
   downloadItem,
   itemStatus,
@@ -26,7 +25,12 @@ import { MAX_ATTEMPTS } from "../shared/tuning";
 // In-memory fs: paths are joined with "/" and stored flat; directories are
 // implicit (mkdirp tracked only so rm can be checked against real behavior).
 
-function memFs(): ContentFs & { files: Map<string, Uint8Array> } {
+type MemFs = ContentFs & {
+  files: Map<string, Uint8Array>;
+  writeBytes(path: string, data: Uint8Array): void;
+};
+
+function memFs(): MemFs {
   const files = new Map<string, Uint8Array>();
   const under = (prefix: string) => (p: string) =>
     p === prefix || p.startsWith(prefix + "/");
@@ -165,17 +169,17 @@ function rangeServer(data: Uint8Array): Scripted {
 }
 
 // One deps bundle per test: scripted http (one answer per fetch, in order),
-// optional zip entries, optional scripted tar extraction (entries the fake
+// optional scripted extraction (entries the fake
 // extractor "unpacks"). `requests` records the range start of every fetch so a
 // test can assert WHERE a retry resumed from; `signals` the abort signal each
 // fetch was handed.
 function makeDeps(opts: {
-  fs?: ContentFs;
+  fs?: MemFs;
   responses: Scripted[];
-  zipEntries?: readonly ZipEntry[];
-  tarEntries?: readonly ZipEntry[] | Error;
+  entries?: readonly { path: string; data: Uint8Array }[] | Error;
   stallMs?: number;
 }): ContentDeps & {
+  fs: MemFs;
   fetches: number;
   requests: Array<number | undefined>;
   signals: AbortSignal[];
@@ -214,11 +218,10 @@ function makeDeps(opts: {
     // Retries never sleep in tests; the stall budget is per-test.
     sleep: async () => {},
     ...(opts.stallMs !== undefined ? { stallMs: opts.stallMs } : {}),
-    readZipEntries: async () => opts.zipEntries ?? [],
-    extractTar: async (archivePath: string, destDir: string) => {
+    extractArchive: async (archivePath: string, destDir: string) => {
       bundle.extractCalls.push([archivePath, destDir]);
-      if (opts.tarEntries instanceof Error) throw opts.tarEntries;
-      for (const entry of opts.tarEntries ?? []) {
+      if (opts.entries instanceof Error) throw opts.entries;
+      for (const entry of opts.entries ?? []) {
         fs.writeBytes(`${destDir}/${entry.path}`, entry.data);
       }
     },
@@ -247,26 +250,6 @@ function rawItem(payload = PAYLOAD): ContentItem {
         archive: "none",
         entryPath: "model.bin",
         fields: { model: "model.bin" },
-      },
-    },
-  };
-}
-
-function zipItem(archiveBytes: Uint8Array): ContentItem {
-  return {
-    id: "test-runtime",
-    kind: "speech-runtime",
-    version: "1.0.0",
-    labelKey: "x",
-    license: { name: "MIT", upstreamUrl: "https://example.com" },
-    platforms: {
-      "win32-x64": {
-        url: "https://example.com/runtime.zip",
-        sha256: sha256(archiveBytes),
-        bytes: archiveBytes.byteLength,
-        archive: "zip",
-        entryPath: "Release/tool.exe",
-        fields: { binary: "Release/tool.exe" },
       },
     },
   };
@@ -415,7 +398,7 @@ describe("downloadItem — resume (a transfer failure never throws bytes away)",
     version,
   });
   function seedPartial(
-    deps: ContentDeps,
+    deps: ContentDeps & { fs: MemFs },
     bytes: Uint8Array,
     meta: ReturnType<typeof metaFor> = metaFor(PAYLOAD),
   ): void {
@@ -556,83 +539,10 @@ describe("downloadItem — resume (a transfer failure never throws bytes away)",
   });
 });
 
-describe("downloadItem — zip extraction", () => {
-  const archive = new TextEncoder().encode("zip-archive-stand-in");
-
-  it("extracts entries into the version dir and resolves the entry path", async () => {
-    const deps = makeDeps({
-      responses: [archive],
-      zipEntries: [
-        { path: "Release/", data: new Uint8Array() },
-        { path: "Release/tool.exe", data: new TextEncoder().encode("exe") },
-        { path: "Release/dep.dll", data: new TextEncoder().encode("dll") },
-      ],
-    });
-    const result = await downloadItem(deps, zipItem(archive), "win32-x64", noProgress, live());
-    expect(result).toEqual({
-      ok: true,
-      entryPath: "root/downloads/test-runtime/1.0.0/Release/tool.exe",
-    });
-    expect(
-      deps.fs.statBytes("root/downloads/test-runtime/1.0.0/Release/dep.dll"),
-    ).toBe(3);
-  });
-
-  it("a traversal entry aborts the install without retrying (the payload already hashed clean)", async () => {
-    const fs = memFs();
-    const written: string[] = [];
-    const writeBytes = fs.writeBytes;
-    fs.writeBytes = (path, data) => {
-      written.push(path);
-      writeBytes(path, data);
-    };
-    const deps = makeDeps({
-      fs,
-      responses: [archive, archive, archive],
-      zipEntries: [
-        { path: "../outside.exe", data: new TextEncoder().encode("bad") },
-      ],
-    });
-    const result = await downloadItem(deps, zipItem(archive), "win32-x64", noProgress, live());
-    expect(result.ok).toBe(false);
-    expect(deps.fetches).toBe(1);
-    // Nothing escaped, not even for a moment: no write ever resolved outside staging.
-    const staging = "root/downloads/test-runtime/.staging-1.0.0/";
-    expect(written.map((p) => posix.normalize(p)).filter((p) => !p.startsWith(staging))).toEqual([]);
-    expect(
-      deps.fs.statBytes("root/downloads/test-runtime/1.0.0/manifest.json"),
-    ).toBeNull();
-  });
-
-  it("an absolute entry path is rejected the same way", async () => {
-    const deps = makeDeps({
-      responses: [archive],
-      zipEntries: [{ path: "C:/evil.exe", data: new Uint8Array([1]) }],
-    });
-    const result = await downloadItem(deps, zipItem(archive), "win32-x64", noProgress, live());
-    expect(result.ok).toBe(false);
-    expect(deps.fetches).toBe(1);
-  });
-
-  it("backslash-authored entries extract normalized instead of failing", async () => {
-    const deps = makeDeps({
-      responses: [archive],
-      zipEntries: [
-        { path: "Release\\tool.exe", data: new TextEncoder().encode("exe") },
-      ],
-    });
-    const result = await downloadItem(deps, zipItem(archive), "win32-x64", noProgress, live());
-    expect(result.ok).toBe(true);
-    expect(
-      deps.fs.statBytes("root/downloads/test-runtime/1.0.0/Release/tool.exe"),
-    ).toBe(3);
-  });
-});
-
-describe("downloadItem — tar extraction (delegated to the injected extractor)", () => {
+describe("downloadItem — archive extraction (delegated to the injected extractor)", () => {
   const archive = new TextEncoder().encode("tar-bz2-archive-stand-in");
 
-  function tarItem(compression: "tar.bz2" | "tar.gz" = "tar.bz2"): ContentItem {
+  function tarItem(compression: ContentArtifact["archive"] = "tar.bz2"): ContentItem {
     return {
       id: "test-tarball",
       kind: "speech-runtime",
@@ -655,7 +565,7 @@ describe("downloadItem — tar extraction (delegated to the injected extractor)"
   it("extracts via the adapter into staging and installs atomically", async () => {
     const deps = makeDeps({
       responses: [archive],
-      tarEntries: [
+      entries: [
         { path: "bundle/bin/tool.exe", data: new TextEncoder().encode("exe") },
         { path: "bundle/tokens.txt", data: new TextEncoder().encode("a b") },
       ],
@@ -680,16 +590,16 @@ describe("downloadItem — tar extraction (delegated to the injected extractor)"
     ).toBeNull();
   });
 
-  it("a gzip tarball takes the same lane — the extractor sniffs, the catalog just says tar", async () => {
+  it.each(["tar.gz", "zip"] as const)("a %s takes the same lane — the extractor sniffs", async (archiveKind) => {
     const deps = makeDeps({
       responses: [archive],
-      tarEntries: [
+      entries: [
         { path: "bundle/bin/tool.exe", data: new TextEncoder().encode("elf") },
       ],
     });
     const result = await downloadItem(
       deps,
-      tarItem("tar.gz"),
+      tarItem(archiveKind),
       "win32-x64",
       noProgress,
       live(),
@@ -704,7 +614,7 @@ describe("downloadItem — tar extraction (delegated to the injected extractor)"
   it("the seal step runs on the fully staged payload, before the manifest exists", async () => {
     const deps = makeDeps({
       responses: [archive],
-      tarEntries: [
+      entries: [
         { path: "bundle/bin/tool.exe", data: new TextEncoder().encode("macho") },
       ],
     });
@@ -726,7 +636,7 @@ describe("downloadItem — tar extraction (delegated to the injected extractor)"
   it("a seal failure fails the install without retrying and leaves no manifest", async () => {
     const deps = makeDeps({
       responses: [archive, archive, archive],
-      tarEntries: [
+      entries: [
         { path: "bundle/bin/tool.exe", data: new TextEncoder().encode("macho") },
       ],
     });
@@ -745,7 +655,7 @@ describe("downloadItem — tar extraction (delegated to the injected extractor)"
   it("an extractor refusal (hostile archive) fails without retrying", async () => {
     const deps = makeDeps({
       responses: [archive, archive, archive],
-      tarEntries: new Error("archive entry escapes the destination: ../x"),
+      entries: new Error("archive entry escapes the destination: ../x"),
     });
     const result = await downloadItem(deps, tarItem(), "win32-x64", noProgress, live());
     expect(result.ok).toBe(false);

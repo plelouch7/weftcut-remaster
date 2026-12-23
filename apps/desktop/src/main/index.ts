@@ -2575,7 +2575,6 @@ void app.whenReady().then(async () => {
         try { return fs.readFileSync(p, 'utf8') } catch { return null }
       },
       writeText: (p, t) => { fs.writeFileSync(p, t, 'utf8') },
-      writeBytes: (p, data) => { fs.writeFileSync(p, data) },
       // Large chunks: this is the resume prefix re-hash, a sequential pass over
       // up to a few GB that should be disk-bound, not call-bound.
       readChunks: (p) => fs.createReadStream(p, { highWaterMark: 4 << 20 }),
@@ -2617,16 +2616,9 @@ void app.whenReady().then(async () => {
         }
       },
     },
-    readZipEntries: async (archivePath) => {
-      const { unzipSync } = await import('fflate')
-      const raw = fs.readFileSync(archivePath)
-      const entries = unzipSync(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength))
-      return Object.entries(entries).map(([p, data]) => ({ path: p, data }))
-    },
-    // Rust stateless compute (ADR 0039) — native bzip2/gzip for archives up to
-    // the 234 MB model one; the tar crate's unpack containment is the traversal
-    // guard, and its unpack is what carries modes and symlinks across.
-    extractTar: async (archivePath, destDir) => {
+    // Rust stateless compute (ADR 0039), off this thread: the archives reach
+    // 234 MB.
+    extractArchive: async (archivePath, destDir) => {
       await backend!.invoke('content_extract_archive', JSON.stringify({ archivePath, destDir }))
     },
     // macOS only (ADR 0039): Apple Silicon SIGKILLs code whose signature does

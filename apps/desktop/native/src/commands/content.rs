@@ -1,5 +1,5 @@
 //! App-managed content helpers (ADR 0039). One stateless compute
-//! command: extract a downloaded tar archive into a staging directory. The
+//! command: extract a downloaded archive into a staging directory. The
 //! caller (the TypeScript downloader in main, which owns the whole
 //! download → verify → install lifecycle) has already SHA-256-verified the
 //! archive; this is purely the decompression half, in Rust because native
@@ -7,30 +7,30 @@
 //! archive.
 
 use std::fs::File;
-use std::io::{BufReader, Cursor, Read};
-use std::path::Path;
+use std::io::{BufReader, Cursor, Read, Seek};
+use std::path::{Path, PathBuf};
 
-/// Leading bytes that tell the two compressions apart. The caller pins a
+/// Leading bytes that tell the three formats apart. The caller pins a
 /// `sha256` per artifact, so the bytes here are always exactly the artifact the
 /// catalog named: sniffing decides which decoder to build, it does not decide
 /// whether to trust the payload.
 const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 const BZIP2_MAGIC: [u8; 3] = *b"BZh";
+const ZIP_MAGIC: [u8; 3] = *b"PK\x03";
 
-/// Unpack `archive_path` (a bzip2- or gzip-compressed tar) into `dest_dir`,
+/// Unpack `archive_path` (a zip, or a bzip2- or gzip-compressed tar) into `dest_dir`,
 /// creating it first. Returns the number of file entries written.
 ///
-/// Path-traversal safety is the `tar` crate's `unpack` containment: an entry
+/// For a tar, path-traversal safety is the `tar` crate's `unpack` containment: an entry
 /// whose path would land outside `dest_dir` (absolute, or `..`-traversing)
 /// makes the whole unpack fail rather than write outside — pinned by the
-/// traversal test below, mirroring the TypeScript zip-slip guard on the zip
-/// lane.
+/// traversal test below. A zip has its own guard, [`zip_entry_path`].
 ///
 /// `unpack_in` is also what makes the Linux runtimes usable: it applies each
 /// entry's mode (the executable bit) and recreates symlinks, both of which the
 /// whisper.cpp / llama.cpp Linux tarballs depend on — their binaries resolve
 /// `libwhisper.so.1` and friends through `$ORIGIN` links.
-pub async fn extract_tar(archive_path: String, dest_dir: String) -> Result<u32, String> {
+pub async fn extract_archive(archive_path: String, dest_dir: String) -> Result<u32, String> {
     let resources = crate::resources::interactive(128).await?;
     // Decompression is CPU-bound for seconds — keep it off the async runtime.
     tokio::task::spawn_blocking(move || {
@@ -42,6 +42,12 @@ pub async fn extract_tar(archive_path: String, dest_dir: String) -> Result<u32, 
         reader
             .read_exact(&mut magic)
             .map_err(|e| format!("read {archive_path}: {e}"))?;
+        if magic == ZIP_MAGIC {
+            reader
+                .rewind()
+                .map_err(|e| format!("read {archive_path}: {e}"))?;
+            return extract_zip(reader, Path::new(&dest_dir));
+        }
         // The sniffed bytes are part of the stream both decoders expect, so
         // they go back in front of it rather than being seeked over.
         let stream = Cursor::new(magic).chain(reader);
@@ -86,10 +92,118 @@ pub async fn extract_tar(archive_path: String, dest_dir: String) -> Result<u32, 
     .map_err(|e| format!("extraction task failed: {e}"))?
 }
 
+/// The Windows runtimes. Modes and symlinks are not carried across: those
+/// payloads have none.
+fn extract_zip(reader: impl Read + Seek, dest_dir: &Path) -> Result<u32, String> {
+    let mut archive = zip::ZipArchive::new(reader).map_err(|e| format!("read archive: {e}"))?;
+    let mut written = 0;
+    for index in 0..archive.len() {
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|e| format!("read entry: {e}"))?;
+        let name = entry
+            .name()
+            .map_err(|e| format!("entry path: {e}"))?
+            .into_owned();
+        let path = zip_entry_path(&name)
+            .ok_or_else(|| format!("archive entry escapes the destination: {name}"))?;
+        if name.ends_with(['/', '\\']) {
+            continue;
+        }
+        let path = dest_dir.join(path);
+        let unpacked = (|| {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::io::copy(&mut entry, &mut File::create(&path)?)
+        })();
+        unpacked.map_err(|e| format!("unpack {name}: {e}"))?;
+        written += 1;
+    }
+    Ok(written)
+}
+
+/// Where an entry goes below the destination; `None` for one that would leave
+/// it. Both separators count, since an archive made on Windows may hold `\`.
+/// A `:` is a drive or an NTFS stream, neither of which a payload has.
+fn zip_entry_path(name: &str) -> Option<PathBuf> {
+    let name = name.replace('\\', "/");
+    if name.starts_with('/') || name.contains([':', '\0']) {
+        return None;
+    }
+    let mut path = PathBuf::new();
+    for segment in name.split('/').filter(|s| !matches!(*s, "" | ".")) {
+        if segment == ".." {
+            return None;
+        }
+        path.push(segment);
+    }
+    (!path.as_os_str().is_empty()).then_some(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
+
+    fn write_zip(dir: &Path, entries: &[(&str, &[u8])]) -> String {
+        let archive_path = dir.join("fixture.zip");
+        let mut zip = zip::ZipWriter::new(File::create(&archive_path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, data) in entries {
+            zip.start_file(*name, options).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        zip.finish().unwrap();
+        archive_path.to_string_lossy().into_owned()
+    }
+
+    #[tokio::test]
+    async fn a_zip_extracts_through_the_same_command() {
+        let tmp = tempfile::tempdir().unwrap();
+        let exe = b"exe-bytes".repeat(1000);
+        let archive = write_zip(
+            tmp.path(),
+            &[
+                ("Release/", b"".as_slice()),
+                ("Release/tool.exe", exe.as_slice()),
+                ("Release\\dep.dll", b"dll".as_slice()),
+            ],
+        );
+        let dest = tmp.path().join("out");
+        let n = extract_archive(archive, dest.to_string_lossy().into_owned())
+            .await
+            .unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(std::fs::read(dest.join("Release/tool.exe")).unwrap(), exe);
+        assert_eq!(
+            std::fs::read(dest.join("Release").join("dep.dll")).unwrap(),
+            b"dll"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_zip_entry_that_leaves_the_destination_fails_the_extraction() {
+        for name in [
+            "../escape.txt",
+            "a/../../escape.txt",
+            "..\\escape.txt",
+            "/escape.txt",
+            "C:/escape.txt",
+            "C:escape.txt",
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let archive = write_zip(tmp.path(), &[(name, b"pwn".as_slice())]);
+            let dest = tmp.path().join("out");
+            let err = extract_archive(archive, dest.to_string_lossy().into_owned())
+                .await
+                .unwrap_err();
+            assert!(err.contains("escapes the destination"), "{name}: {err}");
+            assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 0, "{name}");
+            assert!(!tmp.path().join("escape.txt").exists(), "{name}");
+        }
+    }
 
     /// Build a .tar.bz2 on disk from (path, contents) pairs.
     fn write_archive(dir: &Path, entries: &[(&str, &[u8])]) -> String {
@@ -149,7 +263,7 @@ mod tests {
             ],
         );
         let dest = tmp.path().join("out");
-        let n = extract_tar(archive, dest.to_string_lossy().into_owned())
+        let n = extract_archive(archive, dest.to_string_lossy().into_owned())
             .await
             .unwrap();
         assert_eq!(n, 2);
@@ -187,7 +301,7 @@ mod tests {
         builder.into_inner().unwrap().finish().unwrap();
 
         let dest = tmp.path().join("out");
-        let result = extract_tar(
+        let result = extract_archive(
             archive_path.to_string_lossy().into_owned(),
             dest.to_string_lossy().into_owned(),
         )
@@ -203,7 +317,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let archive = write_gz_runtime_archive(tmp.path());
         let dest = tmp.path().join("out");
-        let n = extract_tar(archive, dest.to_string_lossy().into_owned())
+        let n = extract_archive(archive, dest.to_string_lossy().into_owned())
             .await
             .unwrap();
         assert_eq!(n, 2);
@@ -222,7 +336,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let archive = write_gz_runtime_archive(tmp.path());
         let dest = tmp.path().join("out");
-        extract_tar(archive, dest.to_string_lossy().into_owned())
+        extract_archive(archive, dest.to_string_lossy().into_owned())
             .await
             .unwrap();
         let mode = std::fs::metadata(dest.join("runtime/cli"))
@@ -244,7 +358,7 @@ mod tests {
             .write_all(b"this is not bzip2 data")
             .unwrap();
         let dest = tmp.path().join("out");
-        let err = extract_tar(
+        let err = extract_archive(
             bad.to_string_lossy().into_owned(),
             dest.to_string_lossy().into_owned(),
         )
@@ -270,7 +384,7 @@ mod tests {
             f.write_all(&[0xa5; 1024]).unwrap();
             drop(f);
             let dest = tmp.path().join("out");
-            let err = extract_tar(
+            let err = extract_archive(
                 bad.to_string_lossy().into_owned(),
                 dest.to_string_lossy().into_owned(),
             )
