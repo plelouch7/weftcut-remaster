@@ -24,6 +24,9 @@ mod audio;
 mod cache;
 mod commands;
 mod compute_jobs;
+// Shares the HTTP client the `speech` feature brings in.
+#[cfg(feature = "speech")]
+mod content_download;
 #[cfg(windows)]
 mod d3d;
 mod events;

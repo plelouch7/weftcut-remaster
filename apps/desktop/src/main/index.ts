@@ -24,7 +24,7 @@ import { createRequire } from 'node:module'
 import { execFile } from 'node:child_process'
 import { MONITOR_ACTION_IDS, type ActionId } from '../shared/shortcutDefs.js'
 import { RecordingShortcuts } from './systemShortcuts.js'
-import { app, globalShortcut, BrowserWindow, dialog, ipcMain, MessageChannelMain, nativeImage, net, Notification, screen, session, shell, utilityProcess } from '#shell'
+import { app, globalShortcut, BrowserWindow, dialog, ipcMain, MessageChannelMain, nativeImage, Notification, screen, session, shell, utilityProcess } from '#shell'
 import { createHash } from 'node:crypto'
 import { MotifCovers } from './motif/covers.js'
 import { BITMAP_CANVAS_RUNTIME_SOURCE } from './motif/bitmapCanvasRuntime.js'
@@ -126,7 +126,7 @@ import { MODEL_EVENTS, isCloudBackend, speechModelLanguages, type ModelUseReques
 import { stalledEncoderLimitMs } from './exportE2EStall.js'
 
 const require_ = createRequire(import.meta.url)
-const { Backend, jobsConfigureQuickProxies, guardProcess, releaseProcess, writeSynced } = require_('@weftcut/core') as typeof import('@weftcut/core')
+const { Backend, jobsConfigureQuickProxies, guardProcess, releaseProcess, writeSynced, ContentDownload, contentInstallState, contentSweepPartials } = require_('@weftcut/core') as typeof import('@weftcut/core')
 
 let backend: import('@weftcut/core').Backend | null = null
 // E2E builds only (exportE2EStall.ts). A production build folds the flag to
@@ -2533,11 +2533,7 @@ void app.whenReady().then(async () => {
   })
 
   // App-managed content downloads (ADR 0039) — driven by the model
-  // feature (models:* below), never by the renderer directly. The lifecycle
-  // itself is pure + DI (contentDownload.ts); these deps bind it to node:fs,
-  // fflate, and the shell's net.fetch — Chromium's network stack, which honors the
-  // system proxy configuration (incl. SOCKS) that the ureq-based sidecar
-  // downloader documented in docs/setup.md cannot.
+  // feature (models:* below), never by the renderer directly.
   const codesign = (args: string[]): Promise<void> => new Promise((resolve, reject) => {
     execFile('/usr/bin/codesign', args, (err, _stdout, stderr) => {
       if (err) reject(new Error(`codesign ${args.join(' ')}: ${String(stderr).trim() || err.message}`))
@@ -2561,74 +2557,7 @@ void app.whenReady().then(async () => {
     sign: (paths) => codesign(['--force', '--sign', '-', ...paths]),
   }
   const contentDeps: ContentDeps = {
-    fs: {
-      mkdirp: (d) => { fs.mkdirSync(d, { recursive: true }) },
-      rm: (p) => { fs.rmSync(p, { recursive: true, force: true }) },
-      rename: (from, to) => { fs.renameSync(from, to) },
-      statBytes: (p) => {
-        try { const s = fs.statSync(p); return s.isFile() ? s.size : null } catch { return null }
-      },
-      listDir: (d) => {
-        try { return fs.readdirSync(d) } catch { return [] }
-      },
-      readText: (p) => {
-        try { return fs.readFileSync(p, 'utf8') } catch { return null }
-      },
-      writeText: (p, t) => { fs.writeFileSync(p, t, 'utf8') },
-      writeBytes: (p, data) => { fs.writeFileSync(p, data) },
-      // Large chunks: this is the resume prefix re-hash, a sequential pass over
-      // up to a few GB that should be disk-bound, not call-bound.
-      readChunks: (p) => fs.createReadStream(p, { highWaterMark: 4 << 20 }),
-      openWrite: (p, mode) => {
-        const fd = fs.openSync(p, mode === 'append' ? 'a' : 'w')
-        return {
-          write: (c: Uint8Array) => { fs.writeSync(fd, c) },
-          close: () => { fs.closeSync(fd) },
-        }
-      },
-    },
-    http: {
-      get: async (url, signal, opts) => {
-        const headers: Record<string, string> = {}
-        if (opts?.rangeStart) headers['Range'] = `bytes=${opts.rangeStart}-`
-        const res = await net.fetch(url, { signal, headers })
-        if (!res.ok || !res.body) {
-          // A status the downloader rules on (416 → discard the partial,
-          // anything else → transfer failure). Whatever body came with it is
-          // irrelevant — release the connection and hand back the status.
-          void res.body?.cancel().catch(() => {})
-          return { status: res.status, stream: (async function* () {})() }
-        }
-        const reader = res.body.getReader()
-        // Manual reader loop instead of relying on ReadableStream's async
-        // iterability — the shell's fetch Response body is a web stream whose
-        // asyncIterator support varies by version; getReader() does not.
-        return {
-          status: res.status,
-          stream: {
-            async *[Symbol.asyncIterator]() {
-              for (;;) {
-                const { done, value } = await reader.read()
-                if (done) return
-                yield value
-              }
-            },
-          },
-        }
-      },
-    },
-    readZipEntries: async (archivePath) => {
-      const { unzipSync } = await import('fflate')
-      const raw = fs.readFileSync(archivePath)
-      const entries = unzipSync(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength))
-      return Object.entries(entries).map(([p, data]) => ({ path: p, data }))
-    },
-    // Rust stateless compute (ADR 0039) — native bzip2/gzip for archives up to
-    // the 234 MB model one; the tar crate's unpack containment is the traversal
-    // guard, and its unpack is what carries modes and symlinks across.
-    extractTar: async (archivePath, destDir) => {
-      await backend!.invoke('content_extract_archive', JSON.stringify({ archivePath, destDir }))
-    },
+    core: { ContentDownload, contentInstallState, contentSweepPartials },
     // macOS only (ADR 0039): Apple Silicon SIGKILLs code whose signature does
     // not cover its bytes, and the upstream sherpa-onnx osx-arm64 tarball
     // ships its libonnxruntime that way — re-sign what fails to verify, ad hoc,
@@ -2636,10 +2565,8 @@ void app.whenReady().then(async () => {
     ...(process.platform === 'darwin' ? { sealInstall: async (dir: string) => {
       await resignInvalidMachO(macContentSignDeps, dir)
     } } : {}),
-    join: path.join,
     downloadsDir: dataRoot.downloadsDir,
     partialDir: path.join(dataRoot.cacheDir, 'content-partial'),
-    now: () => new Date().toISOString(),
   }
   const contentPlatform = contentPlatformKey(process.platform, process.arch)
   // Leftovers from a previous run: partials the catalog still vouches for stay

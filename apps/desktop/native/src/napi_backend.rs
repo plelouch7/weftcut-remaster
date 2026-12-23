@@ -931,9 +931,10 @@ impl Backend {
                 ser(crate::commands::prefs::log_emit(self, a.input).await)
             }
             "log_dir_path" => ser(crate::commands::prefs::log_dir_path(self).await),
-            // App-managed content (ADR 0039): stateless tar extraction
-            // (bzip2 or gzip) for the main-process downloader. Main-only —
-            // router.ts never classifies it, so the renderer cannot reach it.
+            // Tar extraction alone (ADR 0039), as `content_download` runs it:
+            // `e2e/specs/resource-memory.spec.ts` drives it under the memory
+            // governor. Main-only: router.ts never classifies it, so the
+            // renderer cannot reach it.
             "content_extract_archive" => {
                 #[derive(serde::Deserialize)]
                 #[serde(rename_all = "camelCase")]

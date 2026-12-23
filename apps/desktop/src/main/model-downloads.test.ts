@@ -4,7 +4,6 @@ import os from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createModelDownloads } from "./model-downloads";
 import { beginModelUse, assertModelsIdle } from "./model-usage";
-import type { ContentDeps } from "./contentDownload";
 import type { ModelProfile } from "../shared/inference-models";
 
 const roots: string[] = [];
@@ -17,8 +16,7 @@ function setup() {
     if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("Test path escaped");
     fs.rmSync(target, { recursive: true, force: true });
   });
-  const content = { downloadsDir: downloads, partialDir: partials, join: path.join, fs: { rm } } as unknown as ContentDeps;
-  return { root, downloads, partials, rm, storage: createModelDownloads(content) };
+  return { root, downloads, partials, rm, storage: createModelDownloads({ downloadsDir: downloads, partialDir: partials }, rm) };
 }
 afterEach(() => {
   for (const root of roots.splice(0)) {
@@ -55,7 +53,7 @@ describe("managed model download ownership", () => {
     const { root, downloads, partials, rm } = setup();
     const linked = path.join(root, "linked-downloads");
     fs.symlinkSync(downloads, linked, process.platform === "win32" ? "junction" : "dir");
-    const storage = createModelDownloads({ downloadsDir: linked, partialDir: partials, join: path.join, fs: { rm } } as unknown as ContentDeps);
+    const storage = createModelDownloads({ downloadsDir: linked, partialDir: partials }, rm);
     fs.writeFileSync(path.join(partials, "whisper-model-base.part"), "123");
     expect(storage.downloadedBytes("whisper-model-base")).toBe(3);
     expect(storage.referencesContent(profile(path.join(linked, "whisper-cpp-runtime", "v1", "run")), "whisper-cpp-runtime")).toBe(true);

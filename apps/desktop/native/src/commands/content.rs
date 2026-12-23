@@ -1,10 +1,6 @@
-//! App-managed content helpers (ADR 0039). One stateless compute
-//! command: extract a downloaded tar archive into a staging directory. The
-//! caller (the TypeScript downloader in main, which owns the whole
-//! download → verify → install lifecycle) has already SHA-256-verified the
-//! archive; this is purely the decompression half, in Rust because native
-//! bzip2 is an order of magnitude faster than a JS decoder on a 234 MB model
-//! archive.
+//! Tar extraction for app-managed content (ADR 0039). The caller
+//! (`crate::content_download`) has already SHA-256-verified the archive; this
+//! is purely the decompression half.
 
 use std::fs::File;
 use std::io::{BufReader, Cursor, Read};
@@ -23,7 +19,7 @@ const BZIP2_MAGIC: [u8; 3] = *b"BZh";
 /// Path-traversal safety is the `tar` crate's `unpack` containment: an entry
 /// whose path would land outside `dest_dir` (absolute, or `..`-traversing)
 /// makes the whole unpack fail rather than write outside — pinned by the
-/// traversal test below, mirroring the TypeScript zip-slip guard on the zip
+/// traversal test below, mirroring `contained_path` on the zip
 /// lane.
 ///
 /// `unpack_in` is also what makes the Linux runtimes usable: it applies each

@@ -10,10 +10,7 @@
 // EXT_MIME is the one table here that is not a number: main and the renderer
 // must agree on it, and neither process can import the other's module.
 
-// ─── Content downloads and diagnostics (main) ───────────────────────────────
-
-/** Fetches a content download makes before its transfer failure is reported. */
-export const MAX_ATTEMPTS = 3
+// ─── Diagnostics (main) ─────────────────────────────────────────────────────
 
 /** A diagnostics session's events log rotates to `events.previous.jsonl` past
  *  this size, and the export bundle skips a larger file. */

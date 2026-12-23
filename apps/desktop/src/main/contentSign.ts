@@ -14,7 +14,7 @@
 // the downloaded archive — re-signing happens after verification, to bytes
 // already known to be the pinned artifact, and only rewrites their signature.
 //
-// Pure + DI like contentDownload.ts: the production adapter (node:fs walk +
+// Pure + DI: the production adapter (node:fs walk +
 // /usr/bin/codesign) is built at the call site in src/main/index.ts, and only
 // on darwin.
 

@@ -4,7 +4,7 @@
 // order (bandwidth-friendly, and what the Settings UX always showed); each run
 // is a `downloadItem` call (contentDownload.ts), which already resumes.
 //
-// Pure + DI like the downloader: the catalog, the install check, the download
+// Pure + DI: the catalog, the install check, the download
 // function, and every sink (renderer broadcast, autofill, LogBus, persistence)
 // are injected, so the sequencing rules are unit-testable with a scripted
 // download. The shell binding lives in src/main/index.ts.
@@ -18,7 +18,7 @@ import type {
 } from "../shared/content-download";
 
 /** Per-item lifecycle notifications — the LogBus op's raw material. `progress`
- *  is un-throttled (download phase only); the sink throttles for the log. */
+ *  comes with every download tick; the sink throttles for the log. */
 export type ContentQueueItemEvent =
   | { kind: "started" }
   | { kind: "progress"; ratio: number }
@@ -218,10 +218,6 @@ export class ContentQueue {
       case "extract":
         entry.state = "extracting";
         break;
-      case "done":
-      case "error":
-        // finish() owns the terminal transition (it has the result).
-        return;
     }
     if (p.phase === "download") {
       if (p.totalBytes > 0) {

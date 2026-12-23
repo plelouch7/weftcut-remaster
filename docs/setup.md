@@ -86,8 +86,8 @@ to `ffmpeg-sidecar`'s `auto_download`, which uses `ureq` and fails behind a
 SOCKS proxy (`ALL_PROXY=socks5h://...`): install ffmpeg (`winget install -e --id
 Gyan.FFmpeg`, `brew install ffmpeg`) or clear the proxy variables. Linux never
 auto-downloads; run `npm run ffmpeg:fetch --workspace apps/desktop` or install
-the distro package. Model downloads run in the host process and do not read the
-system proxy settings.
+the distro package. Model downloads follow the proxy variables, SOCKS
+included, and do not read the system proxy settings.
 
 ## Packaging and icons
 

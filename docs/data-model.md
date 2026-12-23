@@ -867,7 +867,7 @@ renderer's `fs:*` allow-list.
 Downloads are speech engines, models and the Qwen3-VL set
 ([ADR 0039](adr/0039-local-engines-are-pinned-upstream-artifacts.md)). Catalog:
 `src/shared/content-catalog.ts` (pinned URL, SHA-256, size); lifecycle
-`src/main/contentDownload.ts`; one-at-a-time queue `src/main/contentQueue.ts`.
+`native/src/content_download.rs`; one-at-a-time queue `src/main/contentQueue.ts`.
 Partials (`cache/content-partial/<itemId>.part` + `.part.json` naming the
 artifact) resume from their size; the queue persists in
 `cache/content-queue.json`. A transfer failure never discards a partial: up to 3

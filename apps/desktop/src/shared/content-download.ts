@@ -114,14 +114,13 @@ export type ContentItemStatus =
 /// One progress tick from the downloader while an item is in flight. `resume`
 /// is the re-hash of bytes a previous attempt already landed (a resumed
 /// transfer reads its prefix once before appending), `verify` the post-stream
-/// hash comparison, `extract` the archive-unpacking stage.
+/// hash comparison, `extract` the archive-unpacking stage. The end of a run is
+/// its result, never a tick.
 export interface ContentDownloadProgress {
   itemId: string;
-  phase: "resume" | "download" | "verify" | "extract" | "done" | "error";
+  phase: "resume" | "download" | "verify" | "extract";
   receivedBytes: number;
   totalBytes: number;
-  /// Present on phase "error" only.
-  error?: string;
 }
 
 /// Terminal result of one item's download run. Mirrors DataRootMigrateResult:

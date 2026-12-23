@@ -2,7 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { CONTENT_CATALOG } from "../shared/content-catalog";
 import type { ModelProfile } from "../shared/inference-models";
-import { removePartial, type ContentDeps } from "./contentDownload";
+import type { ContentDeps } from "./contentDownload";
 
 function within(root: string, file: string): boolean {
   const relative = path.relative(root, file);
@@ -20,7 +20,10 @@ function real(file: string): string {
   }
 }
 
-export function createModelDownloads(content: ContentDeps) {
+export function createModelDownloads(
+  content: Pick<ContentDeps, "downloadsDir" | "partialDir">,
+  rm = (target: string) => fs.rmSync(target, { recursive: true, force: true }),
+) {
   const root = path.resolve(content.downloadsDir);
   const directory = (id: string) => {
     if (!CONTENT_CATALOG.some(item => item.id === id)) throw new Error("Unknown content");
@@ -46,8 +49,9 @@ export function createModelDownloads(content: ContentDeps) {
       const target = directory(id);
       const partial = path.resolve(content.partialDir, `${id}.part`);
       if (!within(path.resolve(content.partialDir), partial)) throw new Error("Unsafe partial path");
-      content.fs.rm(target);
-      removePartial(content, id);
+      rm(target);
+      rm(partial);
+      rm(`${partial}.json`);
     },
   };
 }
