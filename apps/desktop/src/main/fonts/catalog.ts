@@ -2,7 +2,7 @@
 // directories and in the open project's `Fonts/`, keyed by face, not family.
 // Owns scanning, the index the renderer reads, and the bytes of one face.
 // Matching a request to a face is ../../shared/fonts/resolve.ts. Free of
-// Electron so it runs under unit tests. Not part of the cross-OS determinism
+// the shell so it runs under unit tests. Not part of the cross-OS determinism
 // contract for system faces: different machines, different files.
 
 import { createHash } from 'node:crypto'
@@ -38,7 +38,7 @@ const FONT_FILE = /\.(ttf|otf|ttc|otc)$/i
 /** The directories the system scan walks. In E2E builds only,
  *  `WEFTCUT_E2E_FONT_DIRS` (a `path.delimiter` list) replaces the platform
  *  directories, so a spec controls which fonts count as installed. A
- *  production build folds the flag to '0' (electron.vite.config.ts). */
+ *  production build folds the flag to '0' (scripts/build-app.mjs). */
 export function systemFontDirs(): string[] {
   const e2eDirs = process.env.WEFTCUT_E2E_BUILD === '1' ? process.env.WEFTCUT_E2E_FONT_DIRS : undefined
   if (e2eDirs) return e2eDirs.split(path.delimiter).filter(Boolean)

@@ -14,13 +14,13 @@ import { fileURLToPath } from 'node:url'
 
 /** The artifact a green pull-request run uploads for the tree it tested. */
 export const MARKER_PREFIX = 'ci-tested-tree-'
-export const WORKFLOW_PATH = '.github/workflows/electron-ci.yml'
+export const WORKFLOW_PATH = '.github/workflows/ci.yml'
 
 /**
- * The electron-ci pull-request run that tested `sha`'s tree, or null.
+ * The ci.yml pull-request run that tested `sha`'s tree, or null.
  *
  * Any run can upload an artifact of any name, a fork's included, so the name is
- * only where to look. A marker counts when its run is electron-ci on a pull
+ * only where to look. A marker counts when its run is ci.yml on a pull
  * request and tested the head of the pull request this commit merged. Such a
  * run executed the workflow in that head, so a workflow edited to forge a
  * marker is part of what lands on main.
@@ -39,7 +39,7 @@ export async function findTestedRun(api, repo, sha) {
     const run = await api(`repos/${repo}/actions/runs/${a.workflow_run.id}`)
     if (run.path === WORKFLOW_PATH && run.event === 'pull_request') return { tree, run, why: null }
   }
-  return { tree, run: null, why: artifacts.length ? 'no marker from this pull request\'s electron-ci run' : 'no pull-request run tested this tree' }
+  return { tree, run: null, why: artifacts.length ? 'no marker from this pull request\'s ci.yml run' : 'no pull-request run tested this tree' }
 }
 
 function args(argv) {

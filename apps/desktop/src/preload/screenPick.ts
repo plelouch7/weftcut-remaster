@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer } from '#shell/preload';
 import type { ScreenPickOverlayApi } from '../shared/screenPick';
 
 const api: ScreenPickOverlayApi = {

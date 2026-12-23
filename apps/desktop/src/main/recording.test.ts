@@ -21,7 +21,7 @@ const mock = vi.hoisted(() => ({
   access: 'granted',
   ask: vi.fn(),
 }));
-vi.mock('electron', async () => {
+vi.mock('#shell', async () => {
   const { EventEmitter } = await import('node:events');
   class Contents extends EventEmitter {
     mainFrame = {}; send = vi.fn();
@@ -67,7 +67,7 @@ vi.mock('./windows', () => ({
   markInternalWindow: (w: unknown) => mock.internal.add(w),
   hardenWindow: () => {},
 }));
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow } from '#shell';
 import { finishArguments, finishAudioArguments, namedRecordingFileName, numberMonitors, registerRecording, recordingFileName } from './recording';
 
 const listed = () => [

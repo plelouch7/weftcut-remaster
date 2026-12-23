@@ -48,7 +48,7 @@ export type WinAction = 'show' | 'hide' | 'close' | 'center' | 'focus'
 
 export type NotificationOpts = { title?: string; body?: string }
 
-/// Process-tree resource snapshot derived from Electron's app.getAppMetrics().
+/// Process-tree resource snapshot derived from the shell's app.getAppMetrics().
 /// Covers the whole app process tree (main + renderers + GPU + utility), not
 /// the host machine. See src/main/metrics.ts for the CPU-normalization landmine.
 export type SystemStats = {
@@ -56,7 +56,7 @@ export type SystemStats = {
   cpu_percent: number
   /// Summed resident memory (working set) of the process tree, in bytes.
   rss_bytes: number
-  /// Number of processes in the Electron tree.
+  /// Number of processes in the app's tree.
   process_count: number
   /// Logical core count — context for cpu_percent.
   logical_cores: number
@@ -80,18 +80,16 @@ export type AppNoticeCode =
 
 /// Version identity for the About dialog, pulled by the renderer (the bundle
 /// has no package.json access). `app` is app.getVersion(); the rest are
-/// process.versions / process platform tags used by bug reports.
+/// platform tags used by bug reports.
 export type AppVersions = {
   app: string
   previousApp?: string
-  electron: string
-  chrome: string
   platform: string
   arch: string
 }
 
 /// The source's resolved colour as `previewGpu.open` carries it, in the shape
-/// of Electron's `ColorSpace`. Native picks its NV12→RGBA conversion from
+/// of the shell's `ColorSpace`. Native picks its NV12→RGBA conversion from
 /// `matrix` and `range`; the slot textures themselves are imported as sRGB
 /// passthrough (main/frameCarrier/sharedTextureImport.ts).
 export type PreviewGpuColorSpace = {
@@ -249,7 +247,6 @@ import type {
   DataRootMigrateResult,
   DataRootPendingCleanup,
 } from './data-root'
-import type { MenuProjection } from './menu'
 
 /// What a Motif cold start deleted from the project's frame cache.
 export interface MotifColdStartResult { files: number; bytes: number }
@@ -268,11 +265,6 @@ export interface WeftcutApi {
   performanceResources: {
     info(refresh?: boolean): Promise<import('./performance-budgets').PerformanceResourceInfo>;
     probe(): Promise<import('./hardware-diagnostics').HardwareAccelerationDiagnostics>;
-  }
-  performanceCalibration: {
-    status(): Promise<import('./playback-calibration').CalibrationSnapshot>
-    start(): Promise<import('./playback-calibration').CalibrationSnapshot>
-    cancel(): Promise<import('./playback-calibration').CalibrationSnapshot>
   }
   colorPick: import('./screenPick').ScreenPickApi
   recording: import('./recording').RecordingApi
@@ -361,12 +353,6 @@ export interface WeftcutApi {
     /// host (main/motif/coldStart.ts).
     motifColdStart(dir: string): Promise<MotifColdStartResult>
   }
-  /// macOS native application menu. The renderer pushes what the CURRENT
-  /// surface can run — labels resolved through i18next, accelerators from the
-  /// effective keybindings — and main rebuilds the menu from it (src/shared/
-  /// menu.ts). A no-op off macOS, where no application menu exists at all.
-  /// Chosen items come back as the `menu:action` event.
-  menu: { sync(projection: MenuProjection): Promise<void> }
   /// Open a path or URL in the OS default handler (file manager / browser), or
   /// reveal a file in the file manager (selected on Windows / macOS; Linux
   /// opens the containing folder — see main/openPath.ts).

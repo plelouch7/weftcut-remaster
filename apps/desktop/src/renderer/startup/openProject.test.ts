@@ -20,7 +20,7 @@ import { openProject, openProjectFile, openProjectFromEditor } from "./openProje
 import { useComputeJobNoticeStore } from "../compute/computeJobNotices";
 
 const t = i18n.t.bind(i18n);
-/** An IPC rejection as the renderer receives it: Electron prefixes the message. */
+/** An IPC rejection as the renderer receives it: the shell prefixes the message. */
 const ipcError = (error: Error) => new Error(`Error invoking remote method 'backend:invoke': ${error.name}: ${error.message}`);
 const inspected = { name: "Example", folder_name: "Example", files: 3, bytes: 300 };
 const opened = vi.fn();

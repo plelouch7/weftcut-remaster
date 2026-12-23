@@ -226,10 +226,8 @@ export function MediaDropZone({ children }: { children: React.ReactNode }) {
         depth.current = 0;
         setActive(false);
         // Path resolution + import are handled in the preload's own `wireFileDrop`
-        // window-level drop listener: there the dropped File objects are still
-        // native-backed so `webUtils.getPathForFile` returns the real path (across
-        // the contextBridge it returns '' — electron#44600). This handler only
-        // clears the drop-highlight; it intentionally does no path work.
+        // window-level drop listener, the only side that can learn a File's path.
+        // This handler only clears the drop-highlight; it intentionally does no path work.
       }}
     >
       {children}

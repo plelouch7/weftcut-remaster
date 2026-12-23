@@ -2,7 +2,7 @@
 //
 // What the app settles when the OS ends the session under it: a Windows
 // shutdown, restart or sign-out. Owns the order and what a failed step costs;
-// index.ts owns the Electron side (the window event, the stores behind `deps`).
+// index.ts owns the shell side (the window event, the stores behind `deps`).
 // The quit a user asks for is quitSave.ts and the `before-quit` teardown.
 
 export interface SessionEndDeps {
@@ -27,9 +27,9 @@ const reasonOf = (error: unknown): string => error instanceof Error ? (error.sta
  *  reported only when edits could not be written.
  *
  *  LANDMINE: nothing here may be awaited. On Windows the session end raises no
- *  `before-quit`, `will-quit` or `quit`, and Electron terminates the process as
+ *  `before-quit`, `will-quit` or `quit`, and the shell terminates the process as
  *  the window's `session-end` listeners return, without Node's `exit`. See
- *  docs/notes/electron-chromium-behavior.md § A Windows session end skips every
+ *  docs/notes/chromium-behavior.md § A Windows session end skips every
  *  quit event. */
 export function endSession(reasons: readonly string[], deps: SessionEndDeps): void {
   const { diagnostics } = deps

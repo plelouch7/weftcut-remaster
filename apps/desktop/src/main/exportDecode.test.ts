@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WebContents } from 'electron'
+import type { WebContents } from '#shell'
 import type { DecodeMsg, NativeDecode } from '@weftcut/native-decode'
 import type { CarrierPort } from './frameCarrier/decodeSessionHost'
 const resources = vi.hoisted(() => ({ reserve: vi.fn() }))

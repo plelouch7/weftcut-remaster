@@ -1,4 +1,4 @@
-import { BrowserWindow, type Session } from 'electron'
+import { BrowserWindow } from '#shell'
 import { MotifFrameSkippedError, OffscreenFrames, type MotifOsrFrame } from './offscreenFrames.js'
 import type { MotifMarkerReader } from './native.js'
 import { BITMAP_CANVAS_RUNTIME_SOURCE } from './bitmapCanvasRuntime.js'
@@ -17,8 +17,6 @@ export type CapturePhase = 'loadMs' | 'readyMs' | 'setupMs' | 'renderMs' | 'outp
 export interface CaptureHostEnv {
   /// The clock-takeover runtime, injected into every document of the window.
   runtime: string
-  /// The capture partition (./captureSession.ts).
-  session: Session
   /// Read only on a texture host.
   markerReader: Pick<MotifMarkerReader, 'read'> | null
   tuning: Pick<MotifTuning, 'framesInFlight' | 'captureFrameRate' | 'stallNudgeMs'>
@@ -120,7 +118,7 @@ export class CaptureHost implements PooledHost {
   /// Builds the host of one Motif. The shell page, which runs no scripts of
   /// its own, is the window's only top-level navigation: a bitmap host paints
   /// real alpha only for a window's first document
-  /// (docs/notes/electron-chromium-behavior.md#a-bitmap-osr-window-paints-alpha-only-for-its-first-document),
+  /// (docs/notes/chromium-behavior.md#a-bitmap-osr-window-paints-alpha-only-for-its-first-document),
   /// so another Motif gets a new window, and another content version only a
   /// new document in the shell's frame (`swap`). The runtime is
   /// registered once the shell has loaded, and the shell then loads the Motif
@@ -136,19 +134,12 @@ export class CaptureHost implements PooledHost {
     // Sized to the capture before its document loads: the macOS bitmap host
     // drops a new document's first commit while the window and the page's
     // emulated size differ
-    // (docs/notes/electron-chromium-behavior.md#macos-offscreen-bitmap-host-drops-the-first-commit-when-window-and-emulation-sizes-differ).
+    // (docs/notes/chromium-behavior.md#macos-offscreen-bitmap-host-drops-the-first-commit-when-window-and-emulation-sizes-differ).
     const win = new BrowserWindow({
       show: false,
-      width, height: surfaceHeight, useContentSize: true,
-      // The capture host renders untrusted, user-authored Motif content, so it runs
-      // at the same isolation baseline as every other window: OS sandbox on, no Node,
-      // context isolation, web security. Its session refuses the network and every
-      // permission in the browser process (env.session), under the per-document
-      // CSP served by `motif://`; see docs/security.md.
-      transparent: true,
+      width, height: surfaceHeight,
       webPreferences: {
-        offscreen: texture ? { useSharedTexture: true } : true, contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
-        session: env.session,
+        offscreen: texture ? { useSharedTexture: true } : true,
         // A frame may otherwise draw before its images decode, and the frame id
         // proves only the commit, not that its images are in it.
         additionalArguments: ['--disable-checker-imaging'],
@@ -159,17 +150,10 @@ export class CaptureHost implements PooledHost {
     // Before the awaits, per its same-tick contract.
     markInternalWindow(win)
     const frames = new OffscreenFrames(win.webContents, texture ? env.markerReader : null, MOTIF_DEADLINES.captureCommandMs, env.tuning.stallNudgeMs)
-    // Navigation lockdown for the untrusted Motif page: deny every `window.open`
-    // OUTRIGHT (allowExternalOpen:false — a Motif must not be able to pop the user's
-    // browser) and block any page-initiated navigation off the app's content. The
-    // main-process `loadURL` calls below are programmatic and don't trip will-navigate.
-    hardenWindow(win, { allowExternalOpen: false })
+    // The Motif is untrusted: the shell denies its window the network, every
+    // permission and any navigation off its own origin (src-tauri/src/capture.rs).
+    hardenWindow(win)
     const host = new CaptureHost(key, win, frames, env, { width, height }, pin)
-    // hardenWindow guards the top frame; the Motif runs in the shell's frame,
-    // which goes only to the version the host shows.
-    win.webContents.on('will-frame-navigate', event => {
-      if (!event.isMainFrame && event.url !== host.frameUrl) event.preventDefault()
-    })
     // A CDP init that throws mid-build must not orphan the window.
     try {
       win.webContents.debugger.attach('1.3')
@@ -325,7 +309,7 @@ export class CaptureHost implements PooledHost {
    * served from `pin`'s revision: the shell's frame loads its page, and the
    * next step waits for it to be ready as at build. The window, its shell and
    * the frame ids stay; a frame navigation keeps a bitmap host's alpha
-   * (docs/notes/electron-chromium-behavior.md#a-bitmap-osr-window-paints-alpha-only-for-its-first-document).
+   * (docs/notes/chromium-behavior.md#a-bitmap-osr-window-paints-alpha-only-for-its-first-document).
    * The caller drained the frames in flight. False, with the host retired:
    * the frame did not load, or `key` is not this host's Motif and lane. */
   async swap(key: HostKey, pin: PinnedPackage | null): Promise<boolean> {

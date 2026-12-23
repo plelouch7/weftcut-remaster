@@ -1,10 +1,10 @@
 // Recognising a client config written for the JS stdio shim of 0.7.x and
 // earlier. Such a config starts `<app> <userData>/cli/weftcut-mcp.cjs` with
-// ELECTRON_RUN_AS_NODE=1. A packaged app does not run as Node (its RunAsNode
-// fuse is off), so it boots as itself with that path in argv; `entry.ts` then
+// an environment that made the app run as Node. It no longer does, so it boots
+// as itself with that path in argv; `entry.ts` then
 // prints the refusal below and opens nothing. See ADR 0165.
 //
-// Electron-free, so the unit runner can load it.
+// Shell-free, so the unit runner can load it.
 import path from 'node:path'
 import { LEGACY_SHIM_NAME, cliBinaryName } from './cliInstall.js'
 

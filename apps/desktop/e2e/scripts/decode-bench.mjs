@@ -1,7 +1,7 @@
 // decode-bench orchestrator. LOCAL-ONLY (GPU-dependent; meaningless on
 // headless CI). Launches the real E2E-built app per (fixture × run), drives
 // window.__weftcutTest.decodeBenchRun, samples per-process CPU
-// (app.getAppMetrics) and GPU engine utilization (typeperf) during the
+// (App.metrics) and GPU engine utilization (typeperf) during the
 // throughput measuring phase, and writes an informative JSON report — the
 // exit code never encodes "slow", only harness/self-check failure.
 //
@@ -13,15 +13,15 @@
 // counters are machine-wide.
 import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { _electron as electron } from "@playwright/test";
+import { App, APP_EXE } from "../lib/app.mjs";
 import { BENCH_MATRIX, benchFixturePath } from "./gen-decode-bench-fixtures.mjs";
 import { parsePoolSize, parseThrottleMs, SWEEP_POOL_SIZES } from "./bench-cli.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(HERE, "../..");
-const MAIN = path.join(DESKTOP, "out/main/index.js");
 const RESULTS_DIR = path.join(DESKTOP, "e2e/bench-results");
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
@@ -50,12 +50,18 @@ if (STRATEGY === "native-copyback" && !["nvdec", "vaapi", "videotoolbox"].includ
   console.error(`[decode-bench] invalid --hw-lane '${HW_LANE}' (expected nvdec|vaapi|videotoolbox)`);
   process.exit(1);
 }
-// Env for every electron.launch; see `HW_LANE` above for what the pin means.
-const launchEnv = {
-  ...process.env,
-  WEFTCUT_SUPPRESS_ELEVATION_NOTICE: "1",
-  ...(STRATEGY === "native-copyback" ? { WEFTCUT_FORCE_HW_LANE: HW_LANE } : {}),
-};
+/// One app on a profile of its own; see `HW_LANE` above for what the pin means.
+async function launch() {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "weftcut-decode-bench-"));
+  const app = await App.launch({
+    userDataDir, env: STRATEGY === "native-copyback" ? { WEFTCUT_FORCE_HW_LANE: HW_LANE } : {},
+  });
+  const close = async () => {
+    await app.close().catch(() => {});
+    fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  };
+  return { app, close };
+}
 const POOL_SWEEP = process.argv.includes("--pool-sweep");
 const poolSizeParsed = parsePoolSize(arg("pool-size", undefined));
 if (!poolSizeParsed.ok) {
@@ -80,8 +86,8 @@ if (fixtures.length === 0) {
   console.error(`[decode-bench] no fixtures matching '${fixtureArg}' on disk — run gen-decode-bench-fixtures.mjs first`);
   process.exit(1);
 }
-if (!fs.existsSync(MAIN)) {
-  console.error("[decode-bench] out/main/index.js missing — run `VITE_WEFTCUT_E2E=1 npm run build` in apps/desktop first");
+if (!fs.existsSync(APP_EXE)) {
+  console.error("[decode-bench] no built app — run `npm run build:e2e` in apps/desktop first");
   process.exit(1);
 }
 
@@ -168,10 +174,7 @@ function startNvdecSampler() {
 
 // ── One app session: run the scenario list for one fixture ─────────────────
 async function runSession(fixture, wantScenarios, poolSize, throttleMs) {
-  const app = await electron.launch({
-    args: [MAIN],
-    env: launchEnv,
-  });
+  const { app, close } = await launch();
   const page = await app.firstWindow({ timeout: 60_000 });
   await page.waitForLoadState("domcontentloaded");
   await page.waitForFunction(
@@ -212,7 +215,7 @@ async function runSession(fixture, wantScenarios, poolSize, throttleMs) {
       const nvdec = startNvdecSampler();
       const metricSamples = [];
       const metricsTimer = setInterval(() => {
-        void app.evaluate(({ app: a }) => a.getAppMetrics()).then((m) => metricSamples.push(m)).catch(() => {});
+        void app.metrics().then((m) => metricSamples.push(m)).catch(() => {});
       }, 500);
       // A rejection of resultP (target crash / disconnect) must still tear down
       // the interval and the sampler children — otherwise the interval keeps the
@@ -250,34 +253,30 @@ async function runSession(fixture, wantScenarios, poolSize, throttleMs) {
       };
     }
   } finally {
-    await app.close().catch(() => {});
+    await close();
   }
   return out;
 }
 
 // ── Environment block ────────────────────────────────────────────────────────
 async function envBlock() {
-  const app = await electron.launch({ args: [MAIN], env: launchEnv });
+  const { app, close } = await launch();
   try {
-    // Wait for the app to be ready before the first main-process evaluate.
-    // Evaluating immediately after launch races the main context's startup and
-    // fails with "Execution context was destroyed" — mirror runSession's
-    // readiness gate (firstWindow + domcontentloaded).
     const w = await app.firstWindow({ timeout: 60_000 });
     await w.waitForLoadState("domcontentloaded").catch(() => {});
-    const versions = await app.evaluate(() => process.versions);
-    const gpu = await app.evaluate(({ app: a }) => a.getGPUInfo("basic"));
+    const chrome = await w.evaluate(() => navigator.userAgent.match(/Edg\/(\S+)/)?.[1]);
+    const { gpu } = await (await app.devtools()).send("SystemInfo.getInfo");
     let ffmpeg = "unknown";
     try { ffmpeg = execSync("ffmpeg -version", { encoding: "utf8" }).split("\n")[0]; } catch {}
     let sha = "unknown";
     try { sha = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim(); } catch {}
     return {
-      electron: versions.electron, chrome: versions.chrome,
-      gpu: gpu?.gpuDevice?.map((d) => `${d.vendorId?.toString(16)}:${d.deviceId?.toString(16)}`) ?? [],
+      webview2: chrome,
+      gpu: gpu.devices.map((d) => `${d.vendorId.toString(16)}:${d.deviceId.toString(16)}`),
       ffmpeg, gitSha: sha, platform: `${process.platform} ${process.arch}`, date: new Date().toISOString(),
     };
   } finally {
-    await app.close().catch(() => {});
+    await close();
   }
 }
 

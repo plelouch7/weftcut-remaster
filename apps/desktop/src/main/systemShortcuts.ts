@@ -1,7 +1,7 @@
-import type { GlobalShortcut } from 'electron'
+import type { GlobalShortcut } from '#shell'
 import type { KeybindingsMap } from '../shared/keybindings'
 import { ACTION_DEFS } from '../shared/shortcutDefs'
-import { toElectronAccelerator } from '../shared/chords'
+import { toAccelerator } from '../shared/chords'
 
 type Registry = Pick<GlobalShortcut, 'register' | 'unregister'>
 
@@ -17,7 +17,7 @@ export class RecordingShortcuts {
 
   private keys(overrides: KeybindingsMap): string[] {
     return (overrides.stopRecording ?? ACTION_DEFS.stopRecording.defaultKeys)
-      .map(key => toElectronAccelerator(key, process.platform === 'darwin')).filter((key): key is string => key !== null)
+      .map(key => toAccelerator(key, process.platform === 'darwin')).filter((key): key is string => key !== null)
   }
 
   private acquire(key: string): boolean {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { sharedTexture, type WebContents } from 'electron'
+import { sharedTexture, type WebContents } from '#shell'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -12,7 +12,7 @@ import { createGpuBufferBudget } from '../gpuBufferBudget'
 import type { MotifReadUnavailable, MotifTextureFrame, MotifUploadTiming } from '../../shared/motifs/frameTransport'
 import type { MotifPoolSpec } from './native'
 
-vi.mock('electron', () => ({ sharedTexture: {
+vi.mock('#shell', () => ({ sharedTexture: {
   importSharedTexture: vi.fn(({ allReferencesReleased }: { allReferencesReleased: () => void }) => ({ release: allReferencesReleased })),
   sendSharedTexture: vi.fn(async () => {}),
 } }))
@@ -160,7 +160,7 @@ describe('Motif GPU leases', () => {
     expect(buffers.snapshot().used_bytes).toBe(0)
   })
 
-  it('keeps retired Motif textures in the shared budget until Electron releases their references', async () => {
+  it('keeps retired Motif textures in the shared budget until the shell releases their references', async () => {
     const { owner, buffers, transport } = fixture()
     let finalReference!: () => void
     vi.mocked(sharedTexture.importSharedTexture).mockImplementationOnce(({ allReferencesReleased }) => {
@@ -326,7 +326,7 @@ describe('Motif GPU leases', () => {
     }
   })
 
-  it('keeps retired allocations in the budget until Electron releases all references', async () => {
+  it('keeps retired allocations in the budget until the shell releases all references', async () => {
     let releaseReferences!: () => void
     vi.mocked(sharedTexture.importSharedTexture).mockImplementationOnce((options) => {
       releaseReferences = options.allReferencesReleased!

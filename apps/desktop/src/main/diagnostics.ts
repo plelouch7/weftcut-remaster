@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from '#shell'
+import { app, BrowserWindow, dialog, ipcMain } from '#shell'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -34,12 +35,10 @@ export function recordProjectDiagnostic(payload: unknown): void {
 }
 
 export function startDiagnostics(): void {
-  // Bare `electron out/main/index.js` reports Electron's version from
-  // app.getVersion(), so carry the application's identity in every build.
   const version = process.env.WEFTCUT_BUILD_VERSION ?? app.getVersion()
   environment = {
     app: version, commit: process.env.WEFTCUT_BUILD_COMMIT ?? 'unknown',
-    electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node,
+    node: process.versions.node,
     platform: process.platform, arch: process.arch, osRelease: os.release(),
     cpu: os.cpus()[0]?.model ?? 'unknown', logicalCores: os.cpus().length,
     totalMemoryMiB: Math.round(os.totalmem() / 1048576), packaged: app.isPackaged,
@@ -57,11 +56,11 @@ export function startDiagnostics(): void {
       original(...args)
     }
   }
-  // Observe without changing Node/Electron's fatal-error behavior.
+  // Observe without changing Node's fatal-error behavior.
   process.on('uncaughtExceptionMonitor', (error, origin) => {
     store?.failure(origin, error.stack ?? error.message)
   })
-  app.on('web-contents-created', (_event, contents) => {
+  app.on('web-contents-created', (_event, contents: WebContents) => {
     contents.on('render-process-gone', (_e, details) => {
       if (details.reason !== 'clean-exit') store?.failure('render-process-gone',
         rendererGoneMessage(details, contents.id === ownerId ? 'editor' : contents.getType(), contents.getURL()))
@@ -87,14 +86,14 @@ export function startDiagnostics(): void {
     } catch { recordDiagnostic('hardware', 'GPU information unavailable') }
   })
 
-  const checkSender = (e: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => {
+  const checkSender = (e: IpcMainInvokeEvent | IpcMainEvent) => {
     if (e.sender.id !== ownerId || e.senderFrame !== e.sender.mainFrame) throw new Error('Diagnostics require the main window')
   }
   ipcMain.handle('diagnostics:summary', e => {
     checkSender(e)
     return {
       available: store?.available ?? false,
-      environment: `WeftCut ${version} (${String(environment.commit).slice(0, 12)}) | ${process.versions.electron ? `Electron ${process.versions.electron}` : 'Tauri'} | ${process.platform} ${process.arch} ${os.release()} | ${environment.logicalCores} cores | ${environment.totalMemoryMiB} MiB RAM`,
+      environment: `WeftCut ${version} (${String(environment.commit).slice(0, 12)}) | Tauri | ${process.platform} ${process.arch} ${os.release()} | ${environment.logicalCores} cores | ${environment.totalMemoryMiB} MiB RAM`,
       previousSession: dismissed ? null : store?.previous ?? null,
     } satisfies DiagnosticSummary
   })

@@ -15,7 +15,7 @@ const FIXED_WAIT = /\bwaitForTimeout\(\s*[\d_]+\s*\)|\bsetTimeout\(\s*\w+\s*,\s*
 
 /** The E2E specs with their helpers, and the unit tests. */
 const SCOPES = [
-  { directory: 'e2e/electron', test: name => name.endsWith('.ts') },
+  { directory: 'e2e/specs', test: name => name.endsWith('.ts') },
   { directory: 'src', test: name => /\.(test|spec)\.tsx?$/.test(name) },
 ]
 

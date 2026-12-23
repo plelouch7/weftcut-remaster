@@ -1,7 +1,8 @@
+import type { WebContents } from '#shell'
 import { admitExport } from './exportAdmission';
 import type { ExportPlanRequest } from '../shared/export-resources';
 import { tryExportPlan, waitForResourceChange, releaseResourceId, decoderResourceMiB, queueExport } from './resources';
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain } from '#shell';
 import { resourceAllocation } from '../shared/resource-policy';
 import type { ResourceStatus } from '../shared/resource-policy';
 import { reserveResources, createMemoryPressure, MEMORY_SAMPLE_TTL_MS, resourceSnapshot, setResourceActivity, processTreeMemory, noteProcessMemory, type ResourceMemorySample } from './resources';
@@ -17,7 +18,7 @@ export function resolveExportFinalization(senderId: number, token: unknown): num
 
 /** Owner-scoped renderer leases. Reload/renderer death returns every outstanding
  * lease. A sender cannot release another window's allocation. */
-export function installResourceIpc(onDiagnostic?: (snapshot: { status: ResourceStatus; allocation: ReturnType<typeof resourceAllocation> }) => void, exportResources?: { prepare(sender: Electron.WebContents): void; retire(sender: Electron.WebContents, id: number): void }) {
+export function installResourceIpc(onDiagnostic?: (snapshot: { status: ResourceStatus; allocation: ReturnType<typeof resourceAllocation> }) => void, exportResources?: { prepare(sender: WebContents): void; retire(sender: WebContents, id: number): void }) {
   const owners = new Map<number, { releases: Map<string, () => void>; pending: Map<string, AbortController>; playing: boolean }>();
   const pressure = createMemoryPressure();
   let quitting = false;
@@ -32,7 +33,7 @@ export function installResourceIpc(onDiagnostic?: (snapshot: { status: ResourceS
       if (!contents.isDestroyed()) contents.send('evt:resources:changed', { renderers: Math.max(1, owners.size), pressure: status.pressure });
     }
   };
-  const ownerFor = (sender: Electron.WebContents) => {
+  const ownerFor = (sender: WebContents) => {
     let owner = owners.get(sender.id);
     if (owner) return owner;
     owner = { releases: new Map(), pending: new Map(), playing: false };

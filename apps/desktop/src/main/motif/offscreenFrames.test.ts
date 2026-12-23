@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import type { WebContents } from 'electron'
+import type { WebContents } from '#shell'
 import { describe, expect, it, vi } from 'vitest'
 import { FRAME_MARKER_PIXELS, FRAME_MARKER_READ_PIXELS, frameMarkerBits, frameWitnessBits } from '../../shared/motifs/frameMarker'
 import { MotifFrameSkippedError, OffscreenFrames } from './offscreenFrames'

@@ -91,13 +91,13 @@ function runHangCommand(mainPid) {
   })
 }
 
-/** Capture ownership while the leader is alive. Electron is detached on POSIX;
+/** Capture ownership while the leader is alive. A detached leader on POSIX has a group of its own:
  * its isolated group survives leader exit while children still hold pipes.
  * `ffmpegGraceMs` is for this module's own tests, which need a grace long
  * enough to tell from an early end. */
 export function ownProcessTree(child, { ffmpegGraceMs = FFMPEG_GRACE_MS } = {}) {
   // Keep output flowing even when no caller prints it. A full pipe can block
-  // Electron/native work and then prevent the same process from quitting.
+  // the app and then prevent the same process from quitting.
   child.stdout?.resume()
   child.stderr?.resume()
   const pid = child.pid
@@ -121,7 +121,7 @@ export function ownProcessTree(child, { ffmpegGraceMs = FFMPEG_GRACE_MS } = {}) 
   }
   // A SIGKILLed VideoToolbox encoder can wedge the next export on the macOS CI
   // VM (docs/notes/macos-runner-videotoolbox-kill-2026-10-31.md), so owned
-  // ffmpeg/ffprobe get SIGTERM and a short grace first. Never Electron: its
+  // ffmpeg/ffprobe get SIGTERM and a short grace first. Never the shell: its
   // SIGTERM runs the quit path and the "export unfinished" dialog. The wait is
   // synchronous so force() stays usable from 'exit' handlers, and our worker
   // cannot reap the leader (freeing its PID for reuse) during it.
@@ -146,8 +146,8 @@ export function ownProcessTree(child, { ffmpegGraceMs = FFMPEG_GRACE_MS } = {}) 
     child.once('close', () => {
       closed = true
       // Native FFmpeg children have separate stdio. They do not delay 'close'
-      // but can still run after Electron exits, contaminating the next test.
-      // Electron's exit gave them stdin EOF; let them end before the kill.
+      // but can still run after the shell exits, contaminating the next test.
+      // The shell's exit gave them stdin EOF; let them end before the kill.
       try {
         stopFfmpeg()
         killOwnedGroup()
@@ -160,9 +160,7 @@ export function ownProcessTree(child, { ffmpegGraceMs = FFMPEG_GRACE_MS } = {}) 
      * `{ report, mainPid }`; `mainPid` is null once the main process is gone.
      * Playwright's close needs the leader gone AND its stdio pipes shut, so a
      * main process stuck in its own teardown and a helper keeping a dead
-     * one's pipes read the same from outside. On Windows Playwright starts
-     * Electron through a shell: the leader is cmd.exe and the main process
-     * its child. Read this before force(): afterwards all are gone. */
+     * one's pipes read the same from outside. Read this before force(): afterwards all are gone. */
     evidence() {
       if (!pid) return { report: 'leader: never started', mainPid: null }
       const { rows, failure } = processCommands()
@@ -174,16 +172,12 @@ export function ownProcessTree(child, { ffmpegGraceMs = FFMPEG_GRACE_MS } = {}) 
       // The leader's own exit, apart from 'close': that one also waits for the pipes.
       const running = child.exitCode === null && child.signalCode === null
       const state = running ? 'still running' : `exited (${child.signalCode ?? `code ${child.exitCode}`}), its stdio ${closed ? 'closed' : 'still open'}`
-      const shell = process.platform === 'win32' && /(^|[\\/"])cmd(\.exe)?(["\s]|$)/i.test(rows.find(row => row.pid === pid)?.command ?? '')
-      const main = shell ? rows.find(row => row.ppid === pid && !/\bconhost(\.exe)?\b/i.test(row.command))?.pid ?? null : pid
-      const lines = shell
-        ? [`shell ${pid}: ${state}`, main ? `main process ${main}: still running` : 'main process: gone']
-        : [`main process ${pid}: ${state}`]
-      const left = rows.filter(row => row.pid !== pid && row.pid !== main && (owned.has(row.pid) || family.includes(row.pid)))
+      const lines = [`main process ${pid}: ${state}`]
+      const left = rows.filter(row => row.pid !== pid && (owned.has(row.pid) || family.includes(row.pid)))
       for (const row of left) lines.push(`  left ${row.pid} (parent ${row.ppid}): ${brief(row.command)}`)
       if (failure) lines.push(`  left: unknown, ${failure}`)
       else if (left.length === 0) lines.push('  left: no other process')
-      return { report: lines.join('\n'), mainPid: shell ? main : running ? pid : null }
+      return { report: lines.join('\n'), mainPid: running ? pid : null }
     },
     force() {
       if (!pid || closed) return
@@ -217,7 +211,7 @@ export async function closeProcessTree(owner, gracefulClose, timeoutMs = CLOSE_L
     await Promise.race([
       Promise.resolve().then(gracefulClose),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Electron graceful close timed out; terminated its test-owned process tree')), timeoutMs)
+        timer = setTimeout(() => reject(new Error('App graceful close timed out; terminated its test-owned process tree')), timeoutMs)
       }),
     ])
   } catch (error) {
@@ -241,24 +235,24 @@ export async function closeProcessTree(owner, gracefulClose, timeoutMs = CLOSE_L
  * a tree) leaves the app it started running without a parent: the cleanup
  * `ownProcessTree` sets up ran in the process that died.
  *
- * A stranded app is a main process with `electron`, one of the paths this
- * checkout's Electron resolves to, as its image, Playwright's Electron
- * `loader` on its command line, and its parent gone. Its children still have a
- * parent (the main), so each main is killed as a tree. The loader is what
- * tells a test's app from the same Electron started by hand. Never matched: an
- * installed WeftCut, `weftcut mcp`, another checkout's app, a live run's app.
+ * A stranded app is a process whose image is `exe`, the app this checkout
+ * builds, with `profile`, how a test's profile argument begins, on its command
+ * line, and its parent gone. Its children still have a parent (the app), so
+ * each app is killed as a tree. The profile is what tells a test's app from
+ * the same build started by hand. Never matched: an installed WeftCut,
+ * `weftcut mcp`, another checkout's app, a live run's app.
  *
  * Returns the PIDs it stopped, or the reason no process list could be read. */
-export function stopStrandedTestApps({ electron, loader, list = processCommands, kill = killTree }) {
+export function stopStrandedTestApps({ exe, profile, list = processCommands, kill = killTree }) {
   const { rows, failure } = list()
   if (failure) return { stopped: [], failure }
   // Windows paths ignore case.
   const lower = text => text.toLowerCase()
-  const images = new Set(electron.map(lower))
-  const marker = lower(loader)
+  const image = lower(exe)
+  const marker = lower(profile)
   const byPid = new Map(rows.map(row => [row.pid, row]))
   const stopped = rows.filter(row => {
-    if (!row.path || !images.has(lower(row.path)) || !lower(row.command).includes(marker)) return false
+    if (!row.path || lower(row.path) !== image || !lower(row.command).includes(marker)) return false
     const parent = byPid.get(row.ppid)
     // A process started after this one holds a reused PID, not its parent.
     return !parent || (parent.created !== null && row.created !== null && parent.created > row.created)

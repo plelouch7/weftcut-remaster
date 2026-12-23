@@ -27,7 +27,7 @@ interface Dependencies {
   exit(code: number): void
 }
 
-/** The Motif reader utility process (ADR 0154), without Electron. Main owns
+/** The Motif reader utility process (ADR 0154), without the shell. Main owns
  * the raster root and generation; requests name `(hash, frame, div)` only and
  * are checked like `MotifFrameStore` addresses before any path is built. */
 export function createMotifReaderHost(deps: Dependencies) {

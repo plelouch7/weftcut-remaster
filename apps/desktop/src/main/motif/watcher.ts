@@ -36,11 +36,10 @@ export interface MotifWatcher { close(): void }
 
 /** The canonical long-name spelling of `dir`, the one to watch.
  *  Windows reports events under the long name, and libuv (1.52+, so Node
- *  24.20+ and Electron 44+) asserts that every reported path starts with the
+ *  24.20+) asserts that every reported path starts with the
  *  directory it was handed: an 8.3 short-name root (`C:\Users\RUNNER~1\...`,
  *  which is what os.tmpdir() yields on GitHub's Windows runners) fails that
- *  check — an assert-abort of the whole process on Node builds, mangled
- *  relative paths on Electron's assert-free build. realpathSync.native is the
+ *  check and aborts the whole process. realpathSync.native is the
  *  one fs API that returns the long name. */
 function canonicalDir(dir: string): string {
   try { return realpathSync.native(dir) } catch { return dir }

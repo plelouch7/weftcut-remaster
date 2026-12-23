@@ -111,7 +111,7 @@ export class MotifReaderService {
     const child = this.child
     this.child = null
     this.spawned = false
-    // Even before 'spawn': Electron queues a message for a child still launching.
+    // Even before 'spawn': the shell queues a message for a child still launching.
     try { child?.postMessage({ type: 'stop' } satisfies MotifReaderControl) } catch { /* already gone */ }
   }
 

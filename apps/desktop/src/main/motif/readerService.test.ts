@@ -1,3 +1,4 @@
+import type { WebContents, WebFrameMain } from '#shell'
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MotifReaderService, type MotifReaderWorkspace } from './readerService'
@@ -237,8 +238,8 @@ describe('MotifReaderService', () => {
     const f = fixture()
     const track = createMotifConsumers(owner => f.service.retire(owner))
     const owner = new Contents()
-    const frame = { detached: false } as Electron.WebFrameMain
-    const asContents = owner as unknown as Electron.WebContents
+    const frame = { detached: false } as WebFrameMain
+    const asContents = owner as unknown as WebContents
     const connect = () => { track(asContents, frame); f.service.connect(owner) }
 
     connect()

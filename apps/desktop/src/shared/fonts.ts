@@ -1,5 +1,5 @@
 // The bundled font family string, in one place. Lives in src/shared/ because
-// both processes mint it: the Electron main process stamps it onto new Text and
+// both processes mint it: the main process stamps it onto new Text and
 // caption layers (state/mutations/add.ts, state/mutations/captions.ts) and the
 // renderer registers the matching bytes and renders with it
 // (render/fonts/registry.ts). Main must not import from

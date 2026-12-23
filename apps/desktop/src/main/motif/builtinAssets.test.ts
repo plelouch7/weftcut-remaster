@@ -1,9 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { contentTypeFor } from "./builtinAssets";
 
-// The real `electron` package, required without its binary (the unit CI job
-// installs none), downloads that binary on the spot.
-vi.mock("electron", () => ({ app: { isPackaged: false } }));
+// `#shell` cannot load under the unit runner.
+vi.mock("#shell", () => ({ app: { isPackaged: false } }));
 
 describe("contentTypeFor", () => {
   it("maps known extensions and defaults to octet-stream", () => {

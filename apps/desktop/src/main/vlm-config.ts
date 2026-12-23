@@ -1,5 +1,5 @@
 // VLM (video-understanding) backend config persisted at <userData>/vlm_config.json,
-// owned by the Electron main process. Twin of src/main/speech-config.ts.
+// owned by the main process. Twin of src/main/speech-config.ts.
 //
 // NON-secret ONLY: the preferred engine + each local engine's binary/model/mmproj
 // paths (+ device) + the endpoint URL/model + the two describe run params. The endpoint's optional API key is a

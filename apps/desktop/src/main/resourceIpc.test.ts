@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   listeners: new Map<string, (...args: any[]) => any>(),
   plan: vi.fn(), wait: vi.fn(), releaseId: vi.fn(), queue: vi.fn(), leave: vi.fn(), quit: [] as (() => void)[], reserve: vi.fn(), activity: vi.fn(), memory: vi.fn(), windows: vi.fn(() => [] as any[]),
 }));
-vi.mock('electron', () => ({
+vi.mock('#shell', () => ({
   ipcMain: { handle: (name: string, fn: any) => mocks.handles.set(name, fn), on: (name: string, fn: any) => mocks.listeners.set(name, fn) },
   BrowserWindow: { getAllWindows: mocks.windows }, app: { once: (_: string, fn: () => void) => mocks.quit.push(fn) },
 }));

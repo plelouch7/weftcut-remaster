@@ -1,16 +1,14 @@
-// Process-tree resource snapshot, derived from Electron's own per-process
-// metrics (app.getAppMetrics()). Electron already tracks the whole app tree
+// Process-tree resource snapshot, derived from the shell's own per-process
+// metrics (app.getAppMetrics()). The shell already tracks the whole app tree
 // (Browser/main + renderers + GPU + utility/export-worker), so this needs no
 // system-info crate and no Rust round-trip — the metrics live in main.
 //
-// Kept electron-free (operates on the plain metric array) so it's unit-testable
+// Kept shell-free (operates on the plain metric array) so it's unit-testable
 // without launching a BrowserWindow.
 //
 // LANDMINE: getAppMetrics().cpu.percentCPUUsage is ALREADY whole-machine
-// normalized on Electron 42 (probed on a 16-core box: one fully-busy core read
-// 6.0% ≈ 100/16). So cpu_percent is the plain SUM across processes, 0–100 of
-// the whole machine — do NOT divide by core count. Re-probe if the Electron
-// major bumps; Chromium has changed this normalization before.
+// normalized: src/shell divides by the core count. So cpu_percent is the plain SUM across processes, 0–100 of
+// the whole machine — do NOT divide by core count.
 
 interface ProcMetric {
   cpu: { percentCPUUsage: number }

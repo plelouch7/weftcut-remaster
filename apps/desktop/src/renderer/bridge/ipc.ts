@@ -1,4 +1,4 @@
-// Core IPC bridge to the Electron main process (window.api). The renderer's
+// Core IPC bridge to the main process (window.api). The renderer's
 // backend calls in src/renderer/ipc/index.ts import { invoke } from here, which
 // fronts the napi/Rust command dispatcher via `window.api.backend.invoke`.
 // Specific main-process operations (fs/window/dialog/path/mcp/win/media) are

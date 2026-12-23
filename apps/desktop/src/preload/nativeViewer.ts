@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type SharedTextureImported } from 'electron'
+import { contextBridge, ipcRenderer, type SharedTextureImported } from '#shell/preload'
 import type { NativeViewer, ViewerPicture, ViewerStats, ViewerTextureTag } from '../shared/nativeViewer'
 
 export function connectNativeViewer() {

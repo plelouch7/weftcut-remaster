@@ -50,11 +50,19 @@ ship an older libva. libva is licensed under the **MIT (Expat) License**; its
 notice ships at `resources/native-decode/LIBVA-LICENSE.txt`.
 Source: <https://github.com/intel/libva>.
 
-## Electron / Chromium
+## Tauri and Node.js
 
-The application shell is [Electron](https://www.electronjs.org/) (MIT), which
-embeds Chromium and Node.js. Their license texts are included by the packager
-at the application root (`LICENSE.electron.txt`, `LICENSES.chromium.html`).
+The application shell is [Tauri](https://tauri.app) (MIT or Apache-2.0). It
+draws pages in the Microsoft Edge WebView2 runtime, which is part of Windows or
+installed from Microsoft and is not shipped here. `resources/node.exe` is an
+unmodified [Node.js](https://nodejs.org) (MIT); Node.js and the libraries inside
+it are listed at <https://github.com/nodejs/node/blob/main/LICENSE>.
+
+## Microsoft Visual C++ runtime (Windows)
+
+The unmodified `resources/vcruntime/*.dll` files are Microsoft Visual C++
+Redistributable files, copyright Microsoft Corporation, distributed under the
+Microsoft Visual Studio license terms.
 
 ## Go runtime and standard library
 

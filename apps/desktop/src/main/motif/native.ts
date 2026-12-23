@@ -8,7 +8,7 @@ import type { ResolvedMotifTuning } from '../../shared/motifs/tuning'
 // The one adapter between Motif code and the native core (`@weftcut/core`), in
 // main and in the reader utility: it checks the addon, configures it once and
 // decodes every `[motif:<code>]` failure (docs/motifs.md#failure-codes). No
-// Electron import: the reader utility loads it too.
+// the shell import: the reader utility loads it too.
 
 /** A pixel conversion the native core runs on its band threads, of the top
  * `height` rows of the pixels. `rgba` is straight RGBA; `premultipliedBgra` is

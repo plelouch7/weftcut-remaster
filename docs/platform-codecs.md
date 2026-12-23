@@ -14,8 +14,8 @@ What is unmeasured or deferred is listed at the end of this page.
 | Encode fallback | Software encoder selected by the registry | Same | Same |
 | Lite engine export decode | WebCodecs hardware allowed | Software (`hwExportDecodeAllowed`) | WebCodecs hardware allowed |
 | Standard engine export decode | Software FFmpeg session | Software FFmpeg session | Software FFmpeg session |
-| Standard engine hardware preview | d3d11va shared texture | nvdec / vaapi copy-back | videotoolbox copy-back |
-| Hardware preview transport | RGBA shared texture, converted natively (ADR 0032) | NV12 ship-bytes | NV12 or I420P10 ship-bytes |
+| Standard engine hardware preview | d3d11va copy-back | nvdec / vaapi copy-back | videotoolbox copy-back |
+| Hardware preview transport | NV12 ship-bytes | NV12 ship-bytes | NV12 or I420P10 ship-bytes |
 | Hardware preview eligibility | 8-bit H.264 / HEVC / VP9 | 8-bit H.264 / HEVC / VP9 | H.264 / HEVC / VP9 / ProRes; 10-bit admitted |
 
 - The encoder registry (`native/src/export/encoder_registry.rs`) owns
@@ -49,7 +49,7 @@ cause are not unavailability evidence; audits use fresh profiles.
 
 On macOS the VideoToolbox H.264 (all four color charts) and HEVC Main10 cells
 are mandatory; ProRes is host-dependent. `WEFTCUT_REQUIRE_HW_VARIANTS`
-(comma-separated: `nvdec-h264`, `vaapi-h264`, `d3d11va-h264`,
+(comma-separated: `nvdec-h264`, `vaapi-h264`, `d3d11va-copy-h264`,
 `videotoolbox-h264`, `videotoolbox-hevc10`, `videotoolbox-prores`) makes more
 variants mandatory; unknown names fail configuration. It tightens assertions
 only; product software fallback is unchanged.
@@ -134,7 +134,7 @@ libraries cached beside the decode addon.
 
 ### 7. An exe-adjacent FFmpeg shadow must not win
 
-A stale ffmpeg beside the Electron executable silently forced software on
+A stale ffmpeg beside the app's executable silently forced software on
 Linux and masked a Rosetta problem on macOS. The single resolver in
 `native/src/ffmpeg` prefers the controlled PATH-resolved executable, walking
 PATH explicitly (Windows process lookup starts in the application directory),

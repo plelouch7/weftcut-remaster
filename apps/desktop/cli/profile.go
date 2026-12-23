@@ -1,6 +1,6 @@
 package main
 
-// Where the app keeps its profile (Electron's userData), the rendezvous file
+// Where the app keeps its profile (userData), the rendezvous file
 // it writes there, and the waits the environment configures.
 
 import (
@@ -54,7 +54,7 @@ func (h host) home() string {
 const authFileName = "mcp_auth.json"
 
 // defaultUserDataDir is the last-resort guess, for a binary run from outside
-// any profile. Electron names the directory after package.json's productName;
+// any profile. The app names the directory after package.json's productName;
 // the package name is where profiles written before that key was set live.
 // Whichever holds the rendezvous file wins, else the first.
 func defaultUserDataDir(h host) string {

@@ -1,5 +1,5 @@
 // Shared types for the user-managed data-root migration IPC surface.
-// Imported by BOTH the Electron main process (the dataRoot:* IPC handlers +
+// Imported by BOTH the main process (the dataRoot:* IPC handlers +
 // dataRootMigration.ts) and the renderer (bridge wrappers / the Settings UI), so
 // the two sides can't drift — mirrors how app-settings types are single-sourced
 // in src/shared/app-settings.ts. Pure types + one const map, no DOM / Node /

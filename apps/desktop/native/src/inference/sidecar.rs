@@ -93,7 +93,7 @@ pub async fn run_child(
     .map_err(SidecarFailure::Admission)?;
     (run.threads)(&mut run.args, crate::resources::task_threads());
     let child = Command::new(program_path(run.program).map_err(SidecarFailure::Io)?)
-        .no_console_window() // Windows: no conhost flash under Electron.
+        .no_console_window() // Windows: no conhost flash under the shell.
         .kill_on_drop(true) // dropped future (timeout/cancel) reaps the child.
         .current_dir(run.cwd)
         .args(&run.args)

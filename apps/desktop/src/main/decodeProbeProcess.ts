@@ -2,7 +2,7 @@ import type { EventEmitter } from 'node:events'
 import type { HwProbeVerdict } from './decode-capability'
 
 export interface DecodeProbeRequest { path: string; lane: 'videotoolbox'; device: string | null }
-export interface DecodeProbeChild extends EventEmitter {
+export interface DecodeProbeChild extends Pick<EventEmitter, 'on' | 'once'> {
   pid?: number
   postMessage(message: unknown): void
 }

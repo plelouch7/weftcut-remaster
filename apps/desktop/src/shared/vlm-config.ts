@@ -1,4 +1,4 @@
-// Video-understanding (VLM) backend config types, shared by the Electron main
+// Video-understanding (VLM) backend config types, shared by the main
 // process (owner of persistence, src/main/vlm-config.ts) and the renderer
 // (consumer via ipc). One definition → no main↔renderer drift. Twin of
 // shared/speech-config.ts.

@@ -28,7 +28,7 @@
      button geometry as env(titlebar-area-*)) rather than a hardcoded width, for
      two reasons: it is the browser's own safe-content edge, and it updates in
      lockstep with the native frame — including at the START of the
-     leave-fullscreen animation, ~500ms before Electron's 'leave-full-screen'
+     leave-fullscreen animation, ~500ms before the shell's 'leave-full-screen'
      event lands. Driving this off that event instead left the title overlapping
      the reappearing buttons for the length of the animation.
      The fallback covers every no-overlay case — macOS fullscreen (buttons

@@ -71,7 +71,7 @@ export function cliTarget(stamp: string): Target {
 /// settings the developer's own shell may carry.
 export function shimEnv(userData: string, extra: Record<string, string> = {}): Record<string, string> {
   const env = { ...process.env } as Record<string, string>
-  for (const name of ['WEFTCUT_APP', 'WEFTCUT_MCP_TOOL_TIMEOUT_MS', 'WEFTCUT_MCP_TOOL_MAX_TOTAL_MS', 'ELECTRON_RUN_AS_NODE']) {
+  for (const name of ['WEFTCUT_APP', 'WEFTCUT_MCP_TOOL_TIMEOUT_MS', 'WEFTCUT_MCP_TOOL_MAX_TOTAL_MS']) {
     delete env[name]
   }
   return { ...env, WEFTCUT_USERDATA: userData, ...extra }

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import type { WebContents } from 'electron'
+import type { WebContents } from '#shell'
 import type { CarrierPort } from './decodeSessionHost'
 import { admitDecodeSession } from './decodeSessionAdmission'
 

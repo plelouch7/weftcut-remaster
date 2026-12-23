@@ -768,7 +768,7 @@ const IPC_PREFIX = /Error invoking remote method '[^']*': (?:[A-Za-z]*Error: )?/
 /** The one writer of a job record's `error`: the agent's English message and
  *  options from the kind (from each kind, for the faults a start gate
  *  refused together: `faultsData`), the lower layer's words as `detail`
- *  without Electron's IPC wrapper. An `ExportFailed` or resource kind whose
+ *  without the shell's IPC wrapper. An `ExportFailed` or resource kind whose
  *  detail a family of `describeFault` reads is completed from it once:
  *  admission text gives the resource data, a full disk becomes `DiskFull`. */
 export function recordError(view: ExportJob, code: string, raw: ExportFault | readonly ExportFault[], ctx: { awaiting_retry_job_id?: string } = {}): void {

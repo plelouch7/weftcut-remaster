@@ -10,7 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ app: { isPackaged: true, getVersion: () => '0.0.0-test' } }))
+vi.mock('#shell', () => ({ app: { isPackaged: true, getVersion: () => '0.0.0-test' } }))
 // The bearer `writeAuth` puts in the profile the binary reads.
 vi.mock('../main/mcp/auth.js', () => ({
   loadOrInitAuth: () => ({ token: 'itest-token', port: 0 }),

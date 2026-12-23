@@ -58,8 +58,8 @@ function usable(dest: string): boolean {
 /// reaching a user means something on that machine broke and the app has to be
 /// able to say which part.
 ///
-/// Electron-free on purpose (paths ride in as arguments) so Vitest can cover
-/// it — `electron` cannot load under the unit runner.
+/// Shell-free on purpose (paths ride in as arguments) so Vitest can cover
+/// it — `#shell` cannot load under the unit runner.
 export function installSkills(opts: {
   /// Packaged source: <resources>/skills (extraResources).
   resourcesSkills: string

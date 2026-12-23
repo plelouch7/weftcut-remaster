@@ -36,6 +36,11 @@ Because canvas changes cannot be undone, Settings → Project → Canvas opens w
 **Lock canvas settings** on; resolution and rate are inert until it is turned off,
 and turning it back on abandons an in-progress size edit.
 
+New project and Settings → Project → Canvas both start from a video type, **Short**
+or **Long video**, then a format (9:16, 4:5, 3:4, 1:1 or 16:9, 4:3, 21:9). The
+resolutions listed are that format's; changing it keeps the short side.
+Table: `apps/desktop/src/renderer/startup/canvasPresets.ts`.
+
 **The rate lock is history-scoped.** An `fps` change lands in every snapshot, so
 it is refused (`FpsLockedByContent`, `locked_by: current | history`) if the live
 timeline *or any snapshot or checkpoint* holds a layer
@@ -901,7 +906,7 @@ new track at the top of the z-stack. Its space is reserved permanently (a row
 appearing mid-drag would reflow under the pointer), and idle it is a dashed rule
 with an insertion arrow in the header half — a seam, not an empty lane — lit only
 during a drag. It accepts media-pool drags and clip drags (both e2e-gated:
-`e2e/electron/timeline-drop-strip.spec.ts`, `timeline-raise-to-strip.spec.ts`). A
+`e2e/specs/timeline-drop-strip.spec.ts`, `timeline-raise-to-strip.spec.ts`). A
 clip dropped on a lane with room lands there; spawning is the exception. The
 strip draws a raise's preview (the only row without a lane to host it), and the
 source lane lets go of the chip; the preview persists through the commit's round
@@ -1353,7 +1358,7 @@ Reading, displaying or indexing never starts inference: shot rows read
 projects). All are cache-key inputs: changing one switches to another cached view
 and keeps the old one (`descriptions/` is excluded from the disk-LRU sweep). Prose
 is written in the UI language, so after a language switch everything reads *Not
-described* until described again. Electron main injects `app_settings.language`
+described* until described again. Main injects `app_settings.language`
 into both the tool and the resource read; the renderer pins the OS locale into it
 on first launch. Descriptions are read-only here; the palette indexes clip-purpose
 segments only.
@@ -1703,7 +1708,7 @@ and Stop. The default system shortcut is Ctrl+Alt+R (⌥⌘R on macOS). It
 brings a minimized editor back. WeftCut registers the configured keys while
 recording and releases them when the session ends. If registration fails,
 use Stop in the work pill. On Wayland the desktop can decline or remap a
-request after Electron accepts it, so the pill leaves the key unconfirmed.
+request after the shell accepts it, so the pill leaves the key unconfirmed.
 
 **Pause** stops the recorded time; **Resume** continues it. The paused time is
 not in the file: the frame after a pause follows the one before it at the same
@@ -2005,13 +2010,13 @@ It is app state: never dirties the project or enters undo.
   off-screen restore would be unrecoverable. `sanitizeGeometry` requires a
   grabbable ≥ 120×48 px strip on some display's work area, clamps size to that
   display, else centres a default. A window straddling monitors or hanging past
-  an edge survives (unlike `electron-window-state`'s full-containment rule).
-- **Save/restore ratchet.** Electron bounds are not idempotent at fractional
+  an edge survives.
+- **Save/restore ratchet.** Window bounds are not idempotent at fractional
   scale: at `scaleFactor` 1.1, feeding each read back into the constructor grows
   the window every launch (1182 → 1189 → 1196 …), for every accessor pair.
   `rememberGeometry` persists the rect it *requested* while the measured rect is
   within `BOUNDS_DEADBAND_PX` (16), dropping the deadband at the first real
-  resize. `e2e/electron/window-geometry.spec.ts` asserts three untouched launches
+  resize. `e2e/specs/window-geometry.spec.ts` asserts three untouched launches
   leave byte-identical geometry.
 - Persist `getNormalBounds()`, not `getBounds()` (maximized rect would make
   restore-down a no-op). The window is read one event-loop turn after its
@@ -2020,10 +2025,6 @@ It is app state: never dirties the project or enters undo.
   there becomes the restore-down rect. Minimized windows are skipped. Fullscreen
   is restored only on macOS (on Windows/Linux F11 is dev-gated, so a restored
   fullscreen would be inescapable).
-- **Never pass `fullscreen: false` (or `undefined`) to the constructor**: Electron
-  then disables fullscreen capability (`isFullScreenable()` false, the green
-  button degrades to zoom, `setFullScreen(true)` no-ops). The key is spread in
-  only when true. Guarded by `e2e/electron/window-chrome.spec.ts`.
 
 ## macOS window caption
 

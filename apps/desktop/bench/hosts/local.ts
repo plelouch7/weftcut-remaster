@@ -10,8 +10,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { launchApp } from '../../e2e/electron/helpers/driver'
-import { resourceDiagnostics } from '../../e2e/electron/helpers/resourceDiagnostics'
+import { launchApp } from '../../e2e/specs/helpers/driver'
+import { resourceDiagnostics } from '../../e2e/specs/helpers/resourceDiagnostics'
 import type { WeftcutApi } from '../../src/shared/ipc'
 import type { McpEndpoint } from '../drivers/types'
 import { mediaJobLog, recordMediaJobs } from '../mediaReady'
@@ -44,7 +44,7 @@ export function localBuildFingerprint(): string {
   }
   if (fs.existsSync(out)) walk(out)
   lines.sort()
-  const main = path.join(out, 'main', 'index.js')
+  const main = path.join(out, 'host', 'index.js')
   if (fs.existsSync(main)) lines.push(`main=${crypto.createHash('sha256').update(fs.readFileSync(main)).digest('hex')}`)
   const native = path.join(APP_DIR, 'native')
   const addons = fs.existsSync(native)
@@ -115,11 +115,6 @@ export async function startLocalHost(opts: HostStartOptions): Promise<HostSessio
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-bench-proj-'))
   const { app, page } = await launchApp()
   try {
-    // The main process's own log: job failures and admission waits show up
-    // here and nowhere the MCP client can see.
-    const appLog = fs.createWriteStream(path.join(opts.out_dir, 'app.log'))
-    app.process().stdout?.pipe(appLog)
-    app.process().stderr?.pipe(appLog)
     const mcp = (await page.evaluate(() => (window as unknown as { api: WeftcutApi }).api.mcp.getInfo())) as McpEndpoint
     const invoke = (cmd: string, args: Record<string, unknown> = {}) =>
       page.evaluate(([c, a]) => (window as unknown as { api: WeftcutApi }).api.backend.invoke(c, a), [cmd, args] as const)
@@ -161,6 +156,10 @@ export async function startLocalHost(opts: HostStartOptions): Promise<HostSessio
       async status() { return null },
       templates: localTemplates,
       async close() {
+        // The host's own log: job failures and admission waits show up here
+        // and nowhere the MCP client can see. The profile goes with the app.
+        const log = app.log().split(mcp.bearer_token).join('<redacted>')
+        fs.writeFileSync(path.join(opts.out_dir, 'app.log'), log)
         await app.close()
         fs.rmSync(scratch, { recursive: true, force: true })
       },

@@ -1,4 +1,4 @@
-//! Event sink — bridges Rust domain events to the Electron main process via a
+//! Event sink — bridges Rust domain events to the main process via a
 //! napi `ThreadsafeFunction`. The production impl wraps one TSFN; the test
 //! impl records emits.
 

@@ -33,7 +33,7 @@ weftcut-eval = { path = "eval", features = ["serde"] }
 # Motif reader when the app dies; see reaper/src/lib.rs.
 weftcut-reaper = { path = "reaper" }
 
-# napi-rs: WeftCut's domain core is exposed to Electron as a native addon.
+# napi-rs: WeftCut's domain core is exposed to the shell as a native addon.
 # `dyn-symbols` is a NAPI-RS v3 DEFAULT: the addon resolves the host's `napi_*`
 # entry points via dynamic lookup at load time rather than baking them in as hard
 # import records. It was dropped when defaults were switched off (2026-06-17)
@@ -74,7 +74,7 @@ regex = "1"
 # Media, network, and encoding
 ffmpeg-sidecar = "2"
 # The MCP core is transport-free — the HTTP/streamable server lives in the
-# Electron main process (see `src/mcp/` + `docs/mcp.md`) — so there is
+# main process (see `src/mcp/` + `docs/mcp.md`) — so there is
 # deliberately no rmcp/axum/tokio-stream dependency here. The wire types in
 # `src/mcp/wire.rs` serialize to the exact JSON the `@modelcontextprotocol/sdk`
 # low-level Server expects.
@@ -129,9 +129,9 @@ image-compare = "0.5"
 # decode addon's GPU preview uses the same crate (d3d/Cargo.toml).
 weftcut-d3d = { path = "d3d" }
 windows = { version = "0.62", features = [
-  "Win32_Foundation", "Win32_Security", "Win32_Graphics_Direct3D", "Win32_Storage_FileSystem",
+  "Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography", "Win32_Graphics_Direct3D", "Win32_Storage_FileSystem",
   "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common",
-  "Win32_System_Threading", "Win32_System_JobObjects", "Win32_UI_WindowsAndMessaging",
+  "Win32_System_Memory", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging",
 ] }
 
 [target.'cfg(unix)'.dependencies]
@@ -155,7 +155,7 @@ mcp = []         # MCP server
 
 # test-noop: NAPI-RS's official Cargo-test compilation mode (TEST-ONLY, never in
 # `napi:build`). A `cargo test` binary is a standalone executable, not a
-# Node/Electron host, so the `#[napi]` exports' direct `napi_*` imports have no
+# Node/the shell host, so the `#[napi]` exports' direct `napi_*` imports have no
 # provider — fatal on Linux, whose loader resolves imports at startup. Enabling
 # `napi/noop` + `napi-derive/noop` stubs those wrappers to no-ops so the domain
 # logic under them links and runs identically on all three runners, replacing the

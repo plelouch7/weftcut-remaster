@@ -3,7 +3,7 @@ import path from "node:path";
 
 const disk = vi.hoisted(() => ({ files: new Map<string, string>() }));
 const keyring = vi.hoisted(() => ({ available: true, checks: 0 }));
-vi.mock("electron", () => ({
+vi.mock("#shell", () => ({
   app: { getPath: () => "/test-credentials" },
   safeStorage: {
     isEncryptionAvailable: () => { keyring.checks++; return keyring.available; },

@@ -1,5 +1,5 @@
 // Recent-projects list + startup prefs persisted at <userData>/recents.json,
-// owned by the Electron main process (config-dir, one value across every
+// owned by the main process (config-dir, one value across every
 // project).
 //
 // The on-disk file path + JSON field names are a COMPATIBILITY SURFACE:

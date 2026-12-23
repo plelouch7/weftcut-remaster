@@ -1,11 +1,11 @@
 // Window geometry (position + size + maximize/fullscreen) persisted at
-// <userData>/window_geometry.json, owned by the Electron main process. One
+// <userData>/window_geometry.json, owned by the main process. One
 // document across every project — a window move can never dirty the Project or
 // enter undo, exactly like the Workspace layout document (workspace.ts).
 //
-// Kept electron-free (operates on plain rects, returns plain objects) so the
+// Kept shell-free (operates on plain rects, returns plain objects) so the
 // sanitize rules are unit-testable without launching a BrowserWindow or a
-// display — same rule as windowConfig.ts / metrics.ts. The electron contact
+// display — same rule as windowConfig.ts / metrics.ts. The shell contact
 // points (screen.getAllDisplays, BrowserWindow event wiring) live in windows.ts.
 //
 // LANDMINE: a saved rect is NOT trustworthy. It may name a monitor that has
@@ -46,7 +46,7 @@ export interface WindowGeometry {
   fullScreen: boolean
 }
 
-/** The subset of Electron's `Display` this module needs. `workArea` (not
+/** The subset of the shell's `Display` this module needs. `workArea` (not
  *  `bounds`) is the correct reference: it excludes the taskbar/dock, so a
  *  restored window never hides under the shelf. */
 export interface DisplayLike {
@@ -80,9 +80,7 @@ export interface RestoredGeometry {
 /// A restored window must expose at least this much of itself on ONE display's
 /// work area, or we treat the rect as unreachable and re-center.
 ///
-/// This is where we DIVERGE from electron-window-state, whose
-/// `ensureWindowVisibleOnSomeDisplay` requires the saved rect to be FULLY
-/// contained in a single display. That rule discards two placements users make
+/// Not full containment in a single display: that rule discards two placements users make
 /// on purpose: a window straddling two monitors, and one nudged a few pixels
 /// past an edge. Requiring a grabbable strip instead (rather than total
 /// containment) keeps those while still rejecting a genuinely off-screen rect.
@@ -94,7 +92,7 @@ const MIN_VISIBLE_HEIGHT_PX = 48
 
 const DOC_VERSION = 1
 
-/// LANDMINE — the save/restore RATCHET. Electron's bounds API is NOT idempotent
+/// LANDMINE — the save/restore RATCHET. The shell's bounds API is NOT idempotent
 /// on a fractionally-scaled display: hand a rect to the BrowserWindow
 /// constructor and the value that comes back out differs, because the DIP↔
 /// physical-pixel conversion rounds in both directions. Measured on a Windows
@@ -108,8 +106,7 @@ const DOC_VERSION = 1
 /// Monotonic, no convergence, for EVERY accessor pair — so this cannot be fixed
 /// by picking a different one (useContentSize included). A naive
 /// save-what-you-measure implementation therefore grows the window a few pixels
-/// per launch until it hits the screen edge; electron-window-state has exactly
-/// this defect. The loop has to be broken instead: `withinDeadband` lets the
+/// per launch until it hits the screen edge. The loop has to be broken instead: `withinDeadband` lets the
 /// caller keep persisting the rect it REQUESTED while the measured rect differs
 /// only by that rounding slop.
 ///
@@ -221,7 +218,7 @@ export function sanitizeGeometry(
   // position rather than gamble on coordinates we cannot validate.
   if (displays.length === 0) return centeredDefault(defaults)
 
-  // Electron wants integers; a fractional rect (a saved fractional-DPI bounds)
+  // The shell wants integers; a fractional rect (a saved fractional-DPI bounds)
   // drifts by a pixel per restore on Windows.
   const rounded: Rect = {
     x: Math.round(x),

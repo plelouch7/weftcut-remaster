@@ -44,7 +44,7 @@ describe('visibleExtent', () => {
 describe('withinDeadband', () => {
   const requested = { x: 60, y: 40, width: 1182, height: 761 }
 
-  it('absorbs the DPI readback slop that Electron adds to a requested rect', () => {
+  it('absorbs the DPI readback slop that the shell adds to a requested rect', () => {
     // Measured on Windows at scaleFactor 1.1: ask the constructor for 1182×761
     // and getBounds() reports 1189×766. Treating that as a user resize is what
     // makes the window grow every launch.
@@ -119,7 +119,7 @@ describe('sanitizeGeometry — restoring', () => {
   })
 
   it('keeps a window straddling two monitors', () => {
-    // The DIVERGENCE from electron-window-state, whose full-containment rule
+    // Not full containment, which
     // would discard this deliberate placement and re-center.
     const g = sanitizeGeometry(saved({ x: 1600, y: 100, width: 1000, height: 700 }), [PRIMARY, RIGHT], DEFAULTS, 'win32')
     expect(g).toMatchObject({ x: 1600, y: 100, width: 1000, height: 700 })

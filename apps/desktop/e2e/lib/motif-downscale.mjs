@@ -1,5 +1,5 @@
 // Reference for the Motif frame reader conformance spec (ADR 0154,
-// e2e/electron/motif-frame-reader.spec.ts): the native downscale written
+// e2e/specs/motif-frame-reader.spec.ts): the native downscale written
 // again in plain JS, synthetic frames, and the per-lane rule for comparing a
 // bitmap read back from a canvas with the reference.
 //

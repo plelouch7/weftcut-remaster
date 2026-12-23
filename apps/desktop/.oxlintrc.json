@@ -17,13 +17,13 @@
   "overrides": [
     {
       // tsc's per-process lib/types catch a wrong-process global, not an import:
-      // `import { ipcMain } from 'electron'` type-checks in preload and is
+      // `import { ipcMain } from '#shell'` type-checks in preload and is
       // undefined at run time.
       "files": ["src/renderer/**", "src/shared/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
-          { "paths": [{ "name": "electron", "message": "The renderer is sandboxed: reach main through the preload bridge." }] }
+          { "paths": [{ "name": "#shell", "message": "The renderer is sandboxed: reach main through the preload bridge." }, { "name": "#shell/preload", "message": "The renderer is sandboxed: reach main through the preload bridge." }] }
         ]
       }
     },
@@ -35,9 +35,8 @@
           {
             "paths": [
               {
-                "name": "electron",
-                "allowImportNames": ["contextBridge", "ipcRenderer", "sharedTexture", "webUtils", "SharedTextureImported"],
-                "message": "A sandboxed preload gets only Electron's renderer-side modules."
+                "name": "#shell",
+                "message": "A preload runs in the page: it reaches the shell through #shell/preload."
               }
             ]
           }

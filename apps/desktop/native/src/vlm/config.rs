@@ -5,7 +5,7 @@
 //! model GGUF, mmproj GGUF, device) and the endpoint's **URL** + model are
 //! non-secret and come from the TS-owned `vlm-config` store; the endpoint's
 //! optional **API key** is secret and arrives from the `safeStorage`-backed
-//! cache (`cloud_keys.json`, tag `vlm_endpoint`). Electron main merges both into
+//! cache (`cloud_keys.json`, tag `vlm_endpoint`). main merges both into
 //! the single `vlm_config: HashMap<String, BackendConfig>` snapshot the
 //! stateless Rust resolver reads (keyed by [`VlmBackend::as_str`]).
 //!

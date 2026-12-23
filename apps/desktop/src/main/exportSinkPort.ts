@@ -3,7 +3,7 @@
 
 import type { SinkPortReply } from '../shared/exportSinkPort'
 
-/** The part of Electron's `MessagePortMain` the sink uses. */
+/** The part of the shell's `MessagePortMain` the sink uses. */
 export interface SinkPort {
   on(event: 'message', listener: (event: { data: unknown }) => void): unknown
   on(event: 'close', listener: () => void): unknown

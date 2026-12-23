@@ -1,4 +1,4 @@
-// Open a target (path / URL) in the OS default handler, via the Electron main
+// Open a target (path / URL) in the OS default handler, via the main
 // process.
 
 export async function open(target: string): Promise<void> {

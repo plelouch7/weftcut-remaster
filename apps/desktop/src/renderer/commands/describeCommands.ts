@@ -31,7 +31,7 @@ export { canDescribeSelection };
 ///
 /// Matched on the leading phrase rather than the whole sentence: the tool's
 /// version ends by naming the two ways to configure one, and it crosses IPC
-/// inside Electron's own prose (`errors/tryMutate.ts` documents that wrapping),
+/// inside the shell's own prose (`errors/tryMutate.ts` documents that wrapping),
 /// so anything anchored at either end would break. A prose refusal, so there is
 /// no structured code to match on instead.
 function isNoBackendConfigured(message: string): boolean {

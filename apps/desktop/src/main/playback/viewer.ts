@@ -1,4 +1,4 @@
-import { ipcMain, sharedTexture, type WebContents, type WebFrameMain } from 'electron'
+import { ipcMain, sharedTexture, type WebContents, type WebFrameMain } from '#shell'
 import { documentOwner } from '../frameCarrier/documentOwner'
 import { sendSharedPicture, trackSharedOutput, type SlotTexture } from '../frameCarrier/sharedTextureImport'
 import { onPreviewDecoderRetired, previewGpuBudget } from '../previewGpuBudget'

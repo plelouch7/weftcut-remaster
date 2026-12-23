@@ -20,7 +20,7 @@ compositor. The Windows shared source converts while it copies the decoder's
 surface into an RGBA8 texture. Both produce the same `Picture`, a
 timestamped, premultiplied GPU texture: RGBA8, or the half-float working
 picture when the caller opens the renderer with `OutputFormat::Working`.
-The Electron Viewer owns the output slot and chooses how to consume it.
+The shell Viewer owns the output slot and chooses how to consume it.
 It can read back packed pixels or copy into a compatible Windows shared
 texture. Inspection can skip both. These choices are private to the host.
 
@@ -293,8 +293,8 @@ With the inspection flag `1`, the hardware tests above also exercise
 a held picture across revisions, resizing, parking, and crossing a cut
 on one audio observation with one or two decoder slots. For the Viewer
 test, set `WEFTCUT_NATIVE_VIDEO=copy` and `VITE_WEFTCUT_E2E=1`, build
-with `npx electron-vite build` and run
-`npx playwright test e2e/electron/native-viewer.spec.ts` from
+with `npm run build:e2e` and run
+`npx playwright test e2e/specs/native-viewer.spec.ts` from
 `apps/desktop` with FFmpeg and libx264 on PATH. It checks the canvas,
 editing and undo, decoder handoff, seeks, pause, fallback and teardown.
 The comparison test draws the same scenes with Pixi and with the selected

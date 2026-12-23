@@ -1,9 +1,7 @@
 import fs from 'node:fs/promises'
-import { createReadStream } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const STABLE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
@@ -64,66 +62,17 @@ export async function setVersion(version, root = ROOT) {
   }
 }
 
-// One update manifest per OS, and the installers it must reference: the
-// version-less names electron-builder.yml's artifactName produces (the why lives
-// there). macOS lists two: the DMG people download, and the zip of the same
-// signed app that electron-updater hands to Squirrel.Mac (DMGs cannot update).
-// electron-builder expands `${arch}` per target: `x64` on Windows and
-// `arm64` on macOS (the Apple Silicon runner's host arch; there is no Intel
-// build), but the Linux targets keep their packaging conventions — `x86_64` for
-// AppImage and `amd64` for deb — even though both build with arch=x64.
-export const INSTALLERS = {
-  'latest.yml': ['WeftCut-win-x64.exe'],
-  'latest-linux.yml': ['WeftCut-linux-x86_64.AppImage', 'WeftCut-linux-amd64.deb'],
-  'latest-mac.yml': ['WeftCut-mac-arm64.zip', 'WeftCut-mac-arm64.dmg'],
-}
+/// The installer's published name. Without a version, so that
+/// releases/latest/download/<asset> stays a stable link.
+export const INSTALLER = 'WeftCut-win-x64.exe'
 
-// Refuse a partial or stale release BEFORE creating/uploading a draft. Stream
-// hashes: an installer can approach 1 GB and must not be buffered into memory.
-export async function validateAssets(directory, version) {
-  validateVersion(version)
-  const { parse } = await import('yaml')
-  // The NSIS and zip blockmaps drive differential Windows and macOS updates,
-  // so they are required. The AppImage has no sidecar blockmap to require:
-  // electron-builder appends its blockmap to the artifact itself, followed by a
-  // 4-byte big-endian length that latest-linux.yml reports as blockMapSize —
-  // that embedded map is what electron-updater ranges over for differential
-  // Linux updates, and the AppImage's own sha512/size check below covers it.
-  // Only the DMG gets a blockmap file nothing consumes.
-  const required = [
-    ...Object.values(INSTALLERS).flat(), 'WeftCut-win-x64.exe.blockmap', 'WeftCut-mac-arm64.zip.blockmap',
-    ...Object.keys(INSTALLERS),
-  ]
+/// Refuse a partial or stale release before creating a draft.
+export async function validateAssets(directory) {
   const names = await fs.readdir(directory)
-  for (const file of required) {
-    if (!names.includes(file) || !(await fs.stat(path.join(directory, file))).isFile()) {
-      throw new Error(`Missing release asset: ${file}`)
-    }
-  }
-  const allowed = new Set([...required, 'WeftCut-mac-arm64.dmg.blockmap'])
-  for (const name of names) {
-    if (!allowed.has(name)) throw new Error(`Unexpected release asset: ${name}`)
-  }
-  for (const [manifest, expected] of Object.entries(INSTALLERS)) {
-    const info = parse(await fs.readFile(path.join(directory, manifest), 'utf8'))
-    if (info?.version !== version || !Array.isArray(info.files) || !info.files.length) {
-      throw new Error(`Invalid version/files in ${manifest}`)
-    }
-    const referenced = new Set()
-    for (const file of info.files) {
-      const name = decodeURIComponent(file.url)
-      if (!expected.includes(name)) throw new Error(`Unexpected file in ${manifest}: ${name}`)
-      referenced.add(name)
-      const absolute = path.join(directory, name)
-      const stat = await fs.stat(absolute)
-      if (file.size !== stat.size) throw new Error(`Size mismatch: ${name}`)
-      const hash = createHash('sha512')
-      for await (const chunk of createReadStream(absolute)) hash.update(chunk)
-      if (hash.digest('base64') !== file.sha512) throw new Error(`Checksum mismatch: ${name}`)
-    }
-    if (expected.some(name => !referenced.has(name))) throw new Error(`Incomplete ${manifest}`)
-  }
-  return names.map(name => path.join(directory, name))
+  const unexpected = names.find(name => name !== INSTALLER)
+  if (unexpected) throw new Error(`Unexpected release asset: ${unexpected}`)
+  if (!names.length || !(await fs.stat(path.join(directory, INSTALLER))).size) throw new Error(`Missing release asset: ${INSTALLER}`)
+  return [path.join(directory, INSTALLER)]
 }
 
 /// What a user must do or know before updating to `version`, when that
@@ -136,16 +85,11 @@ export async function readUpgradeNotes(version, root = ROOT) {
 // Prepended to every release's generated changelog (gh puts --notes ahead of
 // the notes it generates), after the version's upgrade notes when it has any.
 export function releaseNotes(upgrade = null) {
-  const { 'latest.yml': [exe], 'latest-linux.yml': [appImage, deb], 'latest-mac.yml': [, dmg] } = INSTALLERS
-  const code = text => '`' + text + '`'
   return [
     ...(upgrade ? [upgrade, ''] : []),
     '## Install',
     '',
-    `- **Windows** — run ${code(exe)}. The app keeps itself current: new versions download in the background and install when you quit.`,
-    `- **Linux** — ${code(appImage)} (mark it executable first) or ${code(deb)}. Self-updates like Windows.`,
-    `- **macOS (Apple Silicon, macOS 13 or newer)** — open ${code(dmg)} and drag WeftCut into Applications. ` +
-      'The app is signed with Developer ID and notarized by Apple, and self-updates like Windows once it runs from Applications.',
+    `Windows 10 or newer, 64-bit: run \`${INSTALLER}\`. To update, run the new version's installer over the old one.`,
     '',
   ].join('\n')
 }
@@ -187,7 +131,7 @@ async function main() {
   }
   if (command !== 'publish') throw new Error(`Unknown release command: ${command}`)
   if (!/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA ?? '')) throw new Error('GITHUB_SHA is required')
-  const files = await validateAssets(path.resolve(arg), version)
+  const files = await validateAssets(path.resolve(arg))
   const releases = listReleases()
   if (!planRelease(version, releases)) return console.log(`${version} already published; leaving it untouched`)
   const tag = `v${version}`
@@ -203,7 +147,6 @@ async function main() {
       '--generate-notes', '--notes', releaseNotes(await readUpgradeNotes(version))])
   }
   gh(['release', 'upload', tag, ...files, '--clobber'])
-  // The update provider sees the release only once every OS is complete.
   gh(['release', 'edit', tag, '--draft=false', '--latest'])
   console.log(`Published ${tag}`)
 }

@@ -97,7 +97,7 @@ export const COMPUTE_JOB_CANCEL_CHANNEL = 'compute_job_cancel'
 export const COMPUTE_REQUEST_ID_ARG = 'request_id'
 /** What the renderer's clip-compute channel answers for a cancelled job, in
  *  place of the tool's payload: a cancel is not a failure, and a thrown
- *  Error's identity does not survive Electron's `invoke`. */
+ *  Error's identity does not survive the shell's `invoke`. */
 export const COMPUTE_CANCELLED_FIELD = 'compute_cancelled'
 export interface ComputeCancelledPayload { [COMPUTE_CANCELLED_FIELD]: { job_id: string } }
 

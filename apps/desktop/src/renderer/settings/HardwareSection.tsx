@@ -23,7 +23,7 @@ function describeDecodeDevices(resources: PerformanceResourceInfo | null, device
       ? inventory.filter(device => device.render_nodes.includes(decoder.device!))
       : decoder.backend === 'nvdec' ? inventory.filter(device => device.vendor_id === 0x10de) : [];
     if (candidates.length === 1) labels.set(candidates[0]!.id, candidates[0]!.name);
-    else if (decoder.backend === 'd3d11va' && resources?.gpu) labels.set(resources.gpu.luid, resources.gpu.name);
+    else if (decoder.backend.startsWith('d3d11va') && resources?.gpu) labels.set(resources.gpu.luid, resources.gpu.name);
     else labels.set(`${decoder.backend}:${decoder.device}`, t(decoder.backend === 'videotoolbox' ? 'hardware.decode_system' : 'hardware.decode_device_unknown'));
   }
   return labels;

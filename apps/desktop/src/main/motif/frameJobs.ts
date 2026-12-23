@@ -1,4 +1,4 @@
-import type { WebContents } from 'electron'
+import type { WebContents } from '#shell'
 import type { MotifOsrFrame } from './offscreenFrames'
 import type { CaptureArgs, CaptureOptions, CaptureRun, CaptureTicket } from './captureQueue'
 import type { FrameWriter, MotifFrameStore } from './frameStore'

@@ -1,4 +1,4 @@
-// Path helpers (documentDir / join) backed by the Electron main process.
+// Path helpers (documentDir / join) backed by the main process.
 
 export async function documentDir(): Promise<string> {
   return window.api.path.documentDir()

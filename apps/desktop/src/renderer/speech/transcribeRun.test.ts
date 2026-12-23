@@ -37,7 +37,7 @@ function transcript(cues = 3, over: { backend?: string; language?: string } = {}
   };
 }
 
-/// The shape an IPC rejection actually reaches the renderer in: Electron wraps
+/// The shape an IPC rejection actually reaches the renderer in: the shell wraps
 /// the main-side message in its own prose, and the actionable half is inside.
 function ipcError(message: string): Error {
   return new Error(

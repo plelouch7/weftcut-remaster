@@ -4,7 +4,7 @@
 // profile's binary, and the icon from apps/desktop/claude-extension/; nothing
 // executable rides inside.
 //
-// Electron-free (paths ride in as arguments): `electron` cannot load under the
+// Shell-free (paths ride in as arguments): `#shell` cannot load under the
 // unit runner.
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'

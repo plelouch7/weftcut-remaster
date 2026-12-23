@@ -8,7 +8,7 @@ vi.mock("../ipc", () => ({ logEmit: vi.fn(() => Promise.resolve()) }));
 const logEmitMock = vi.mocked(logEmit);
 
 /// The wire shape a refused command actually arrives in (bridge/ipc.ts →
-/// Electron → ts-actor-host's `Error(JSON.stringify(r.error))`).
+/// the shell → ts-actor-host's `Error(JSON.stringify(r.error))`).
 function wireError(err: Record<string, unknown>): Error {
   return new Error(
     `Error invoking remote method 'backend:invoke': Error: ${JSON.stringify(err)}`,
@@ -78,10 +78,10 @@ describe("logMutationFailure / refusalText", () => {
   });
 
   // A refusal Rust states in prose carries no JSON for `parseCommandError` to
-  // anchor on, so the actionable sentence would arrive behind Electron's
+  // anchor on, so the actionable sentence would arrive behind the shell's
   // plumbing — and the instruction (which panel to open) is the whole value of
   // these messages.
-  it("refusalText strips Electron's IPC prose from a prose refusal", () => {
+  it("refusalText strips the shell's IPC prose from a prose refusal", () => {
     expect(
       refusalText(
         new Error(

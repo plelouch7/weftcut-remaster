@@ -209,7 +209,7 @@ npm run bench -- --task explainer-tighten --model claude-haiku-5-5 \
 Needs, on the host: OpenSSH server with sftp and **TCP forwarding allowed**
 (`AllowTcpForwarding local` or `yes` in `C:\ProgramData\ssh\sshd_config`;
 `PermitOpen 127.0.0.1:*` in a `Match User` block narrows it to loopback), the
-checkout built (`out\main\index.js`, native addons, `node_modules\electron`),
+checkout built (`npm run build:e2e`),
 `node` (fixtures), ffmpeg with libx264 and ffprobe on `PATH` (fixture trims and transcodes), and the user
 logged on at the console. Here: `ssh`/`sftp`. No `DISPLAY` and no local build
 are needed.
@@ -235,8 +235,8 @@ Everything the bench creates on the host is under `%USERPROFILE%\weftcut-bench\`
    a stored password), so it runs in the user's logged-on session. The task
    runs `runs\<slug>\launch.ps1`, which sets launchApp's environment
    (`LANG`/`LC_ALL`, `WEFTCUT_SUPPRESS_ELEVATION_NOTICE`, the checkout's own
-   ffmpeg when fetched), starts `electron.exe --lang=en-US
-   --user-data-dir=<profile> out\main\index.js` with stdout/stderr redirected,
+   ffmpeg when fetched), starts `WeftCut.exe --lang=en-US
+   --user-data-dir=<profile>` with stdout/stderr redirected,
    writes the pid and exits; the task is deleted as soon as it has. The app
    window appears on the user's desktop. `run.json` `host.launch` has the pid
    and its session; `host.gpu` the session of the whole process tree, its rows
@@ -255,7 +255,7 @@ Everything the bench creates on the host is under `%USERPROFILE%\weftcut-bench\`
 6. **Teardown.** Close MCP and the proxy, stop the app (graceful, then forced)
    — only the recorded pid, only if its command line names the run's profile,
    then its process tree and any straggler naming the run directory — delete
-   the task if still there, copy `app.out.log`/`app.err.log` back as
+   the task if still there, copy the profile's `host.log` and `app.err.log` back as
    `app.log` and the project's `Logs\` as `project-logs/`, and delete the run
    directory unless `--keep-remote`. `host.teardown.after` lists every bench
    process, task and run directory still on the host.

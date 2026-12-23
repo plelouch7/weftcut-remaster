@@ -1,6 +1,6 @@
 // App-level settings store (`docs/data-model.md`).
 //
-// Strict app-level scope: one value across every project. The Electron main
+// Strict app-level scope: one value across every project. The main
 // process owns persistence (`apps/desktop/src/main/app-settings.ts`);
 // this store mirrors the current value into React. Mutations go through
 // `appSettingsSet` IPC; main emits `app_settings:changed` which
@@ -346,7 +346,7 @@ function detectedLocale(): Locale {
 ///
 /// What it buys is that `app_settings.language` becomes what `setLocale` already
 /// calls it — the single source of truth — for MAIN as well as for the renderer.
-/// Electron main reads it to tell the vision model which language to describe
+/// main reads it to tell the vision model which language to describe
 /// footage in, and it keys the description cache (`native/src/vlm/description.rs`
 /// `cache_key`), so a main that guessed `en-US` while the UI ran in Chinese would
 /// look for descriptions under a key nothing ever writes.

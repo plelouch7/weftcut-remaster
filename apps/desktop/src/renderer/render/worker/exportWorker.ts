@@ -796,7 +796,7 @@ function cleanup({
   // renderer main thread on it. The `destroy()` is in `finally` so a throwing
   // `app.destroy` — the torn-down state the catch anticipates — cannot skip it
   // and leak the device it exists to reclaim.
-  // See docs/notes/electron-chromium-behavior.md.
+  // See docs/notes/chromium-behavior.md.
   const device = webgpuDeviceOf(app.renderer);
   try {
     app.destroy({ removeView: true, releaseGlobalResources: true });

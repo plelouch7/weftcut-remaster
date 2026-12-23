@@ -4,9 +4,9 @@ import test from 'node:test'
 
 import { CI_NAMES, collectE2e, parseCargo, parseNodeTest, parseVitest, renderSummary, stripLog } from './ci-summary-lib.mjs'
 
-const workflow = readFileSync(new URL('../../../.github/workflows/electron-ci.yml', import.meta.url), 'utf8')
+const workflow = readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8')
 
-test('every job and step the summary reads exists in electron-ci', () => {
+test('every job and step the summary reads exists in the workflow', () => {
   for (const job of [CI_NAMES.checksJob, CI_NAMES.rustJob, CI_NAMES.e2eJob]) assert.match(workflow, new RegExp(`\\n  ${job}:\\n`), `job ${job}`)
   for (const step of [CI_NAMES.vitestStep, CI_NAMES.nodeTestStep]) assert.ok(workflow.includes(`- name: ${step}\n`), `step ${step}`)
 })
@@ -56,13 +56,13 @@ test('node:test: the closing info block', () => {
   assert.deepEqual(parseNodeTest(['ℹ tests 5', 'ℹ pass 4', 'ℹ fail 1', 'ℹ skipped 0', 'ℹ duration_ms 1500.5']), { pass: 4, fail: 1, skipped: 0, ms: 1500.5 })
 })
 
-const report = (tests) => ({ suites: [{ file: 'e2e/electron/a.spec.ts', specs: tests.map(([title, status, results]) => ({ title, tests: [{ projectName: 'parallel', status, results }] })) }] })
+const report = (tests) => ({ suites: [{ file: 'e2e/specs/a.spec.ts', specs: tests.map(([title, status, results]) => ({ title, tests: [{ projectName: 'parallel', status, results }] })) }] })
 
 test('e2e: a leg with only the live log still yields its results, and is named as partial', () => {
   const live = [
-    { event: 'test-end', title: ['', 'parallel', 'e2e/electron/b.spec.ts', 'retried'], status: 'failed', duration: 1000, errors: [{ message: 'boom' }] },
-    { event: 'test-end', title: ['', 'parallel', 'e2e/electron/b.spec.ts', 'retried'], status: 'passed', duration: 900 },
-    { event: 'test-end', title: ['', 'parallel', 'e2e/electron/b.spec.ts', 'broken'], status: 'failed', duration: 100 },
+    { event: 'test-end', title: ['', 'parallel', 'e2e/specs/b.spec.ts', 'retried'], status: 'failed', duration: 1000, errors: [{ message: 'boom' }] },
+    { event: 'test-end', title: ['', 'parallel', 'e2e/specs/b.spec.ts', 'retried'], status: 'passed', duration: 900 },
+    { event: 'test-end', title: ['', 'parallel', 'e2e/specs/b.spec.ts', 'broken'], status: 'failed', duration: 100 },
   ].map((e) => JSON.stringify(e)).join('\n')
   const e2e = collectE2e([{ os: 'ubuntu', part: 'e2e-1', project: 'parallel', live }])
   assert.deepEqual(e2e.tests.map((t) => [t.title, t.status]), [['retried', 'flaky'], ['broken', 'unexpected']])
@@ -83,7 +83,7 @@ const e2e = collectE2e([
 
 test('a red run says so first and lists the failed job, its failing step and the failed test with its error', () => {
   const md = renderSummary({ run, sourceIsThisRun: true, jobs, logs: { checks: vitestLog }, e2e, baseline: null })
-  assert.match(md.split('\n')[0], /❌ electron-ci 失败 · Failed/)
+  assert.match(md.split('\n')[0], /❌ CI 失败 · Failed/)
   assert.match(md, /\*\*e2e-1 · linux\*\* 失败 · failed<br><sub>`E2E tests`<\/sub>/)
   assert.match(md, /a\.spec\.ts\*\* › fails `@serial`.*`Error: expected 1`/)
   assert.match(md, /a\.spec\.ts\*\* › retries.*first attempt failed.*`TimeoutError: hover`/)

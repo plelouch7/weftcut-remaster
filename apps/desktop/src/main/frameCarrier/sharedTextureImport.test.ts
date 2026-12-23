@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { sharedTexture, type WebFrameMain } from 'electron'
+import { sharedTexture, type WebFrameMain } from '#shell'
 import { importAndSend, sendSharedPicture, trackSharedOutput } from './sharedTextureImport'
 
-vi.mock('electron', () => ({ sharedTexture: { importSharedTexture: vi.fn(), sendSharedTexture: vi.fn() } }))
+vi.mock('#shell', () => ({ sharedTexture: { importSharedTexture: vi.fn(), sendSharedTexture: vi.fn() } }))
 
 const frame = { frame: 'main' } as unknown as WebFrameMain
 const texture = { handle: Buffer.alloc(8), width: 64, height: 32, format: 'bgra' as const }
@@ -45,7 +45,7 @@ describe('importAndSend', () => {
     expect(sharedTexture.sendSharedTexture).not.toHaveBeenCalled()
   })
 
-  it('releases its import once when the send fails, leaving onAllReleased to Electron', async () => {
+  it('releases its import once when the send fails, leaving onAllReleased to the shell', async () => {
     vi.mocked(sharedTexture.sendSharedTexture).mockRejectedValue(new Error('send timed out'))
     const onAllReleased = vi.fn()
     await expect(importAndSend(frame, texture, { key: 'k', slot: 0 }, onAllReleased)).rejects.toThrow('send timed out')

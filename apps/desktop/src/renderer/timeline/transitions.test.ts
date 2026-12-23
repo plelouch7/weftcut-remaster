@@ -768,5 +768,5 @@ describe("transitionDirectionOf", () => {
 });
 
 // Structured-error extraction moved to the app-wide parser; its coverage
-// (Electron-wrapped, bare, unstructured) lives in
+// (prefixed, bare, unstructured) lives in
 // errors/parseCommandError.test.ts.

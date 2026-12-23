@@ -127,30 +127,6 @@ test('a close that timed out runs the hang command against the live leader befor
   }
 })
 
-test('Windows names the app behind the shell Playwright starts it through', { timeout: TIMED_OUT_CLOSE_MS, skip: process.platform !== 'win32' }, async () => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-hang-shell-'))
-  const seen = path.join(folder, 'seen')
-  const probe = path.join(folder, 'probe.cjs')
-  fs.writeFileSync(probe, `require('node:fs').writeFileSync(${JSON.stringify(seen)}, String(process.env.WEFTCUT_E2E_HUNG_PID))`)
-  const child = spawn(`"${process.execPath}" -e "console.log(process.pid); setInterval(() => {}, 1000)"`, { shell: true, stdio: ['ignore', 'pipe', 'pipe'] })
-  const owner = ownProcessTree(child)
-  process.env.WEFTCUT_E2E_CLOSE_HANG_CMD = `"${process.execPath}" "${probe}"`
-  try {
-    const [data] = await once(child.stdout, 'data')
-    const main = Number(String(data))
-    await assert.rejects(closeProcessTree(owner, () => new Promise(() => {}), 25), error => {
-      assert.match(error.message, new RegExp(`shell ${child.pid}: still running\\nmain process ${main}: still running`))
-      return true
-    })
-    assert.equal(fs.readFileSync(seen, 'utf8'), String(main))
-    await owner.reaped
-  } finally {
-    delete process.env.WEFTCUT_E2E_CLOSE_HANG_CMD
-    owner.force()
-    fs.rmSync(folder, { recursive: true, force: true })
-  }
-})
-
 test('POSIX graceful close also stops native children with separate stdio', { timeout: 5000, skip: process.platform === 'win32' }, async () => {
   const native = `process.send('ready'); setInterval(() => {}, 1000)`
   const program = `
@@ -173,10 +149,10 @@ test('POSIX graceful close also stops native children with separate stdio', { ti
   }
 })
 
-/** A detached stand-in for Electron whose child runs under the executable name
+/** A detached stand-in for the app whose child runs under the executable name
  * `name`: a symlink to bash, so ps reports it like the real binary (node would
  * not do: it renames its main thread). Both record a SIGTERM; the leader keeps
- * running on it, like Electron's blocked quit. */
+ * running on it, like an app whose quit is blocked. */
 async function treeWithNamedChild(folder, name, { childExitsOnTerm, leaderExits, ffmpegGraceMs }) {
   fs.mkdirSync(path.join(folder, 'bin'))
   const binary = path.join(folder, 'bin', name)
@@ -249,31 +225,32 @@ test('POSIX cleanup after the app exits lets its ffmpeg end on SIGTERM before th
 // running, its main process without a parent. The next run of the same
 // checkout stops it; nothing else may match. The process list is injected.
 const CHECKOUT = 'C:\\Users\\u\\wc'
-const ELECTRON = `${CHECKOUT}\\node_modules\\electron\\dist\\electron.exe`
-const LOADER = `${CHECKOUT}\\node_modules\\playwright-core\\lib\\server\\electron\\loader.js`
-const testApp = (pid, ppid, created, exe = ELECTRON, loader = LOADER) =>
-  ({ pid, ppid, created, path: exe, command: `"${exe}" "-r" "${loader}" "--inspect=0" "--remote-debugging-port=0" "--user-data-dir=C:\\t\\weftcut-e2e-1"` })
+const BUILT = 'apps\\desktop\\src-tauri\\target\\debug\\WeftCut.exe'
+const APP = `${CHECKOUT}\\${BUILT}`
+const PROFILE = '--user-data-dir=C:\\t\\weftcut-'
+const testApp = (pid, ppid, created, exe = APP) =>
+  ({ pid, ppid, created, path: exe, command: `"${exe}" "${PROFILE}e2e-1"` })
 
 test('a stranded test app of this checkout is stopped as a tree, and nothing else', () => {
   const rows = [
     { pid: 10, ppid: 1, created: 100, path: 'C:\\node\\node.exe', command: 'node.exe worker' },
-    { pid: 11, ppid: 10, created: 110, path: 'C:\\Windows\\System32\\cmd.exe', command: `cmd.exe /d /s /c "${ELECTRON}"` },
+    { pid: 11, ppid: 10, created: 110, path: 'C:\\Windows\\System32\\cmd.exe', command: `cmd.exe /d /s /c "${APP}"` },
     testApp(12, 11, 120), // a live run's app: its shell still runs
     testApp(20, 99, 200), // its parent is gone
-    { pid: 21, ppid: 20, created: 210, path: ELECTRON, command: `"${ELECTRON}" --type=gpu-process` },
+    { pid: 21, ppid: 20, created: 210, path: `${CHECKOUT}\\node.exe`, command: 'node.exe --input-type=module' },
     testApp(30, 31, 300), // its parent's PID now belongs to a later process
     { pid: 31, ppid: 1, created: 400, path: 'C:\\Windows\\System32\\svchost.exe', command: 'svchost.exe' },
-    // The same Electron started by hand, as a review app is: not a test's.
-    { pid: 40, ppid: 98, created: 50, path: ELECTRON, command: `"${ELECTRON}" "${CHECKOUT}\\apps\\desktop" "--user-data-dir=C:\\u\\data"` },
+    // The same build started by hand, as a review app is: not a test's.
+    { pid: 40, ppid: 98, created: 50, path: APP, command: `"${APP}" "--user-data-dir=C:\\u\\data"` },
     { pid: 50, ppid: 98, created: 50, path: 'C:\\Users\\u\\AppData\\Local\\Programs\\WeftCut\\WeftCut.exe', command: 'WeftCut.exe' },
     { pid: 51, ppid: 98, created: 50, path: 'C:\\Users\\u\\AppData\\Local\\Programs\\WeftCut\\weftcut.exe', command: 'weftcut.exe mcp' },
     // Another checkout's stranded test app is that checkout's to stop.
-    testApp(60, 98, 60, 'C:\\Users\\u\\wc-2\\node_modules\\electron\\dist\\electron.exe', 'C:\\Users\\u\\wc-2\\node_modules\\playwright-core\\lib\\server\\electron\\loader.js'),
-    testApp(70, 98, 70, ELECTRON.toLowerCase()), // Windows paths ignore case
+    testApp(60, 98, 60, `C:\\Users\\u\\wc-2\\${BUILT}`),
+    testApp(70, 98, 70, APP.toLowerCase()), // Windows paths ignore case
     { ...testApp(80, 98, 80), path: null }, // a process whose image could not be read
   ]
   const killed = []
-  const { stopped, failure } = stopStrandedTestApps({ electron: [ELECTRON], loader: LOADER, list: () => ({ rows, failure: null }), kill: pid => killed.push(pid) })
+  const { stopped, failure } = stopStrandedTestApps({ exe: APP, profile: PROFILE, list: () => ({ rows, failure: null }), kill: pid => killed.push(pid) })
   assert.equal(failure, null)
   assert.deepEqual(stopped, [20, 30, 70])
   assert.deepEqual(killed, [20, 30, 70], 'each stranded main is killed, its children with it')
@@ -281,7 +258,7 @@ test('a stranded test app of this checkout is stopped as a tree, and nothing els
 
 test('an unreadable process list stops nothing and says why', () => {
   const killed = []
-  const { stopped, failure } = stopStrandedTestApps({ electron: [ELECTRON], loader: LOADER, list: () => ({ rows: [], failure: 'process listing failed (timed out after 15.0 s)' }), kill: pid => killed.push(pid) })
+  const { stopped, failure } = stopStrandedTestApps({ exe: APP, profile: PROFILE, list: () => ({ rows: [], failure: 'process listing failed (timed out after 15.0 s)' }), kill: pid => killed.push(pid) })
   assert.deepEqual(stopped, [])
   assert.deepEqual(killed, [])
   assert.match(failure, /process listing failed/)

@@ -231,9 +231,24 @@ ffmpeg from the media conform into a sibling conform that both mixers read:
 | Kind | Filter | Params |
 |---|---|---|
 | `audio.denoise` | `afftdn`, user-sampled noise profile | `strength`, `margin`, sample region |
+| `audio.noise_reduction` | `afftdn`, white profile, no region | `strength`, `floor` |
+| `audio.dehum` | `equalizer` cuts 4 Hz wide at the mains frequency and its harmonics | `frequency`, `harmonics`, `reduction` |
+| `audio.declick` | `adeclick` | `threshold` (lower repairs more) |
+| `audio.cut` | `highpass` and `lowpass`, each twice (24 dB/octave) | `low_cut`, `high_cut` |
+| `audio.gate` | `agate`, ratio 10 | `threshold`, `reduction`, `attack`, `release` |
+| `audio.deesser` | `acrossover`, then `acompressor` on the upper band | `frequency`, `threshold`, `ratio` |
 | `audio.eq` | `lowshelf` 120 Hz, `equalizer` Q 1, `highshelf` 8 kHz | `low`, `mid`, `mid_freq`, `high` |
+| `audio.voice_enhance` | `highpass` 70 Hz, `equalizer` 180 Hz and 3.5 kHz, `highshelf` 10 kHz | `warmth`, `clarity`, `air` |
 | `audio.compressor` | `acompressor` | `threshold`, `ratio`, `attack`, `release`, `makeup` |
+| `audio.leveler` | `dynaudnorm` | `peak`, `max_gain` |
+| `audio.pitch` | `asetrate`, then `atempo` | `semitones` |
+| `audio.limiter` | `alimiter`, latency compensated | `gain`, `ceiling`, `release` |
 | `audio.normalize` | `loudnorm` (EBU R128), one pass | `target` LUFS, `peak` dBTP |
+
+A video clip's sound is its linked Audio layer. With such a clip selected, the
+Effect Panel offers **Picture** and **Sound**; Sound edits the linked layer's chain
+(`panels/panelLayer.ts` `findLinkedSound`), so the video clip itself never holds
+an `audio.*` effect.
 
 The command layer refuses an `audio.*` kind on a non-Audio layer and a visual kind
 on an Audio layer (`EffectKindNotApplicable`), and refuses keyframes on audio
@@ -295,6 +310,10 @@ check). `nf = clamp(round(region_rms_dbfs + margin), -80, -20)`, because
 `sample_noise` sets the profile's shape, never its level. The RMS is read off the
 raw conform, so Denoise belongs first: an EQ, compressor or normalize before it
 moves the real floor away from the derived one.
+
+**No declip:** ffmpeg's `adeclip` does not finish on a heavily clipped source, so
+no kind uses it. `adeclick` has the same failure near its lowest threshold, which
+the graph therefore holds at 2 whatever the project stores.
 
 **Normalize** covers the whole source, not the trimmed clip, and being one pass it
 rides the gain over time on sources longer than 3 s: the result lands near the
@@ -474,14 +493,14 @@ audio exports, and the export gate waits. See [mcp.md](mcp.md).
 - Cross-language goldens: envelope (`audioEnvelopeGolden.fixture.json`), pan
   law (`panLawGolden.fixture.json`), role gate (`roleGateGolden.fixture.json`) —
   also the native↔wasm `libm` determinism proof.
-- `e2e/electron/audio-pan-preview.spec.ts` renders the real pan graph in an
+- `e2e/specs/audio-pan-preview.spec.ts` renders the real pan graph in an
   `OfflineAudioContext` against the equal-power law.
 - Clip effects: Rust tests with real ffmpeg in `native/src/audio/fx.rs`
   (frame count preserved, RMS, peaks, and a fixture proving the concat pre-roll
   is needed); `main/audioFx/graph.ffmpeg.test.ts` smoke-runs the emitted graph
-  through bundled ffmpeg; `e2e/electron/audio-denoise.spec.ts` compares exported
+  through bundled ffmpeg; `e2e/specs/audio-denoise.spec.ts` compares exported
   noise-span RMS with and without the effect.
-- `e2e/electron/audio.spec.ts` asserts exports analytically (fade and gain RMS
+- `e2e/specs/audio.spec.ts` asserts exports analytically (fade and gain RMS
   envelopes, summing, the encoded file staying below full scale under the
   limiter, pan L/R energy ratio); the Goertzel suite in
   [conformance.md](conformance.md) is level-insensitive.

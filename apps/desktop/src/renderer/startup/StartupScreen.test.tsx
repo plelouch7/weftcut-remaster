@@ -37,7 +37,6 @@ vi.mock("../ipc", async (importActual) => {
 // Chrome around the list reaches `window.api`, which jsdom does not have.
 vi.mock("@/bridge/dialog", () => ({ open: dialog.open, save: vi.fn() }));
 vi.mock("@/bridge/events", () => ({ listen: vi.fn(async () => () => {}) }));
-vi.mock("../menu/nativeMenu", () => ({ useNativeMenu: () => {} }));
 vi.mock("../components/WindowControls", () => ({ WindowControls: () => null }));
 vi.mock("../app/UpdateButton", () => ({ UpdateButton: () => null }));
 vi.mock("./fileOpenRequests", () => ({

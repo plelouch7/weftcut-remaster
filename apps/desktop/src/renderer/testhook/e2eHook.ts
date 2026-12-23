@@ -6,7 +6,7 @@ import type { ViewerStats } from "../../shared/nativeViewer";
 // absent from normal production bundles (the dynamic import behind that static
 // check is dead-code-eliminated). Lets the e2e spec drive a real
 // new-project -> import -> place -> export through the SAME code paths the UI
-// uses, in the real Electron renderer.
+// uses, in the real app renderer.
 //
 // Two-part because the editor (App, where the export lives) only mounts AFTER a
 // project is open: main.tsx installs `newProjectAndEnter` (create workspace +
@@ -239,7 +239,7 @@ export interface E2EHook {
   /// Drive the REAL `MotifSprite` over a Motif of the open project (place it
   /// first, e.g. `addMotifLayer`) at two
   /// layer-relative times and read back the interior pixel of each bound
-  /// raster. Exercises the full sprite chain in real Electron renderer:
+  /// raster. Exercises the full sprite chain in real app renderer:
   /// `update(view, tInLayerUs, durationUs)` → frame index → `frameTimeSec` →
   /// `acquireMotifFrame` → `captureMotif` (offscreen capture host)
   /// → bound `Texture`. The spec asserts the two frames differ (the motif
@@ -516,7 +516,7 @@ export interface E2EHook {
   textBoxProbe(layerId: string): TextBoxProbe | null;
   /// Live Dock Workspace snapshot as plain JSON — open Panel kinds (sorted), the
   /// focused/active Panel, the maximized Panel, and whether the workspace is
-  /// empty. WeftCut-owned observability so the Electron acceptance specs can
+  /// empty. WeftCut-owned observability so the acceptance specs can
   /// assert focus cycling, maximize/restore, open/close, and empty recovery
   /// without reaching into Dockview's private DOM or serialized JSON. Null before
   /// the workspace controller mounts. Dev/e2e only.
@@ -734,7 +734,7 @@ export function installBootstrapHook(
   };
 }
 
-/// App-side: expose the live Dock Workspace snapshot to Electron acceptance
+/// App-side: expose the live Dock Workspace snapshot to the acceptance
 /// specs. `read` returns the already-serialized probe (or null before the
 /// controller mounts); App wires it to the controller's live getSnapshot so the
 /// value is always current at call time. Installing null uninstalls (controller
@@ -891,7 +891,7 @@ export function installMotifTestHooks(): void {
         const bitmap = tex.source?.resource as ImageBitmap | undefined;
         if (!bitmap) throw new Error("sprite bound no bitmap resource");
         // Checksum the whole frame via a 2D canvas (createImageBitmap output
-        // is clean — getImageData won't taint; see apps/desktop/e2e/electron/motif-capture.spec.ts).
+        // is clean — getImageData won't taint; see apps/desktop/e2e/specs/motif-capture.spec.ts).
         const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
         const ctx = canvas.getContext("2d");
         if (!ctx) throw new Error("no 2d context");
@@ -1099,7 +1099,7 @@ function waitForMediaExportReady(mediaId: string, timeoutMs: number): Promise<vo
 
 /// Root-side: expose the Motifs capture pipeline to e2e specs.
 /// Installs `window.__weftcutTest.captureMotifFrame(...)` which drives the
-/// `motif_capture_frame` IPC command (offscreen Electron window
+/// `motif_capture_frame` IPC command (a hidden window
 /// + `motif:` scheme + CDP `Page.captureScreenshot` via webContents.debugger). Returns the raw
 /// base64 PNG string so the spec can compare, hash, and decode without
 /// importing bundled modules (the spec's page.evaluate is closed-world).

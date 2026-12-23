@@ -2,7 +2,7 @@
 // the Rust enum (native/src/state/decode_route.rs). Variants fold in their
 // readiness paths so route↔path contradictions are unrepresentable.
 //
-// Lives in src/shared/ because BOTH the Electron main process (MediaItem in
+// Lives in src/shared/ because BOTH the main process (MediaItem in
 // state/model.ts) and the renderer (MediaSummary in ipc/index.ts, plus the
 // resolvers in render/decodeRoute.ts) carry it; main must not reach across the
 // process boundary into renderer code. One definition → no main↔renderer drift,

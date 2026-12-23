@@ -4,7 +4,7 @@
 // maps a session onto the addon's export calls and names the decoder memory it
 // reserves; admission is frameCarrier/decodeSessionAdmission.ts.
 
-import type { IpcMain, WebContents } from 'electron'
+import type { IpcMain, WebContents } from '#shell'
 import type { NativeDecode } from '@weftcut/native-decode'
 import type { ExportDecodeCommand, ExportDecodeOpenInfo, PlaneColor } from '../shared/frameCarrier/wire'
 import { admitDecodeSession, type ConnectCarrier } from './frameCarrier/decodeSessionAdmission'

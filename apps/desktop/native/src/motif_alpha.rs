@@ -67,7 +67,7 @@ fn premultiply_rows_inline(src: &[u8], dst: &mut [u8], row: usize, pitch: usize)
     }
 }
 
-/// Disk frames have straight alpha; Electron imports premultiplied textures.
+/// Disk frames have straight alpha; the shell imports premultiplied textures.
 /// `round(c * a / 255)` exactly, R and B in one multiply: neither 16-bit lane
 /// carries into the next. Branch-free, so it vectorizes whatever the alpha.
 #[inline(always)]

@@ -635,6 +635,65 @@
 
 /* --- Record dialog --- */
 
+/* Video type and format (New Project, Settings > Canvas). */
+.canvas-format,
+.canvas-format-kinds,
+.canvas-format-ratios {
+  display: grid;
+  gap: calc(6 * var(--ui-px));
+}
+.canvas-format-kinds {
+  grid-template-columns: 1fr 1fr;
+}
+.canvas-format-ratios {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.canvas-format-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(2 * var(--ui-px));
+  padding: calc(8 * var(--ui-px)) calc(4 * var(--ui-px));
+  text-align: center;
+  color: var(--foreground);
+  background: var(--popover);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.canvas-format-option[data-checked] {
+  border-color: var(--ring);
+  background: var(--secondary);
+}
+.canvas-format-option:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: var(--focus-ring);
+}
+.canvas-format-option[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.canvas-format-title {
+  font-size: var(--font-size-body);
+  font-weight: 500;
+}
+.canvas-format-note {
+  font-size: var(--font-size-caption);
+  color: var(--muted-foreground);
+}
+.canvas-format-shape-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(28 * var(--ui-px));
+  height: calc(28 * var(--ui-px));
+}
+.canvas-format-shape {
+  border: 1.5px solid currentColor;
+  border-radius: calc(2 * var(--ui-px));
+}
+
 /* Two classes: `.new-project-panel` sets the prompt width and loads later. */
 .new-project-panel.recording-panel {
   width: min(var(--dialog-width-model), calc(100vw - calc(32 * var(--ui-px))));

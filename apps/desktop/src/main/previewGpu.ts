@@ -14,8 +14,8 @@
 //
 // Windows-only: the addon's `previewGpu*` methods throw "preview-gpu not built"
 // elsewhere; the lane selection upstream decides when a session is opened.
-import type { SharedTextureImported, WebContents } from 'electron'
-import type { NativeDecode, PreviewGpuAdapter } from '@weftcut/native-decode'
+import type { SharedTextureImported, WebContents } from '#shell'
+import type { NativeDecode } from '@weftcut/native-decode'
 import {
   HW_BUDGET_RESERVATION_MISMATCH,
   type PreviewGpuBudgetSnapshot,
@@ -45,15 +45,9 @@ interface GpuSession {
   width: number
   height: number
   slots: number
-  adapter: PreviewGpuAdapter | null
 }
 
 const sessions = new Map<string, GpuSession>()
-
-/** Actual active decoder identities, including unknown identity explicitly. */
-export function previewGpuDevices(): Array<{ streamId: string; adapter: PreviewGpuAdapter | null }> {
-  return [...sessions].map(([streamId, session]) => ({ streamId, adapter: session.adapter }))
-}
 
 /// Live HW-session count (for the renderer's budget-aware resolution + tests).
 export function hwSessionCount(): number {
@@ -140,7 +134,7 @@ export async function openPreviewGpu(
         throw error
       }
       sent = Promise.all(imports)
-      sessions.set(sessionId, { width: info.width, height: info.height, slots: info.slots.length, adapter: info.adapter ?? null })
+      sessions.set(sessionId, { width: info.width, height: info.height, slots: info.slots.length })
       return info
     },
     parse: gpuCommand,
@@ -175,7 +169,7 @@ export async function openPreviewGpu(
   return { width: session.info.width, height: session.info.height, poolSize: session.info.slots.length }
 }
 
-/// Best-effort GPU-reference teardown: one broken Electron import must not
+/// Best-effort GPU-reference teardown: one broken shell import must not
 /// prevent the others from releasing.
 function releaseImport(imported: SharedTextureImported): void {
   try { imported.release() }

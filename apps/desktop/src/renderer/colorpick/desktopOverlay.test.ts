@@ -72,7 +72,7 @@ it('becomes ready after decoding even when a hidden window receives no animation
   const ready = vi.fn(); const failed = vi.fn();
   vi.stubGlobal('screenPicker', { snapshot: async () => ({ png: new Uint8Array(), width: 1, height: 1,
     scaleFactor: devicePixelRatio, hint: 'Pick a color' }), ready, failed });
-  // Electron can withhold frames while show:false, even when background
+  // The shell can withhold frames while show:false, even when background
   // throttling is off and document.visibilityState reports visible.
   const raf = vi.fn(() => 1);
   vi.stubGlobal('requestAnimationFrame', raf);

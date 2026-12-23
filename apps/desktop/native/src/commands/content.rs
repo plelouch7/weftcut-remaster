@@ -1,6 +1,6 @@
 //! App-managed content helpers (ADR 0039). One stateless compute
 //! command: extract a downloaded tar archive into a staging directory. The
-//! caller (the TypeScript downloader in Electron main, which owns the whole
+//! caller (the TypeScript downloader in main, which owns the whole
 //! download → verify → install lifecycle) has already SHA-256-verified the
 //! archive; this is purely the decompression half, in Rust because native
 //! bzip2 is an order of magnitude faster than a JS decoder on a 234 MB model

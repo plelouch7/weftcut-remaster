@@ -10,14 +10,14 @@ import { asVideoColorSpace, type SourceColor } from "./ffprobeColorSpace";
 /// `sourceColor`, which is complete.
 ///
 /// LANDMINE: the WebCodecs decoder follows this config over the bitstream VUI
-/// (verified in Chromium/Electron), so leaving a field unset lets the decoder
+/// (verified in Chromium), so leaving a field unset lets the decoder
 /// pick an implementation-defined matrix that disagrees with the other lanes.
 /// Whether a WebCodecs decode of this source must run in software to show the
 /// resolved colour.
 ///
 /// LANDMINE: a hardware decoder's frames convert by what the bitstream
 /// declares, and as BT.709 when it declares nothing, whatever the config's
-/// `colorSpace` says (observed: macOS VideoToolbox in Electron 44, an untagged
+/// `colorSpace` says (observed: macOS VideoToolbox in Chromium 152, an untagged
 /// 720x480 H.264 chart previews and exports with BT.709 colours under a
 /// smpte170m config; Windows' D3D11 decoder was measured to follow the
 /// config). A software decoder's frames follow the config. So a

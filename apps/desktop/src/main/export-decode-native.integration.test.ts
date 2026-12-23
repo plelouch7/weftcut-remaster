@@ -1,6 +1,6 @@
 // Integration test for the native export-decode session (ADR 0033). Drives the
 // @weftcut/native-decode napi seam DIRECTLY from Node — open → range →
-// release → close — with zero renderer/Electron involvement, and asserts
+// release → close — with zero renderer or shell involvement, and asserts
 // exactly-once, GOP-exact, presentation-ordered coverage against ffprobe-known
 // fixtures, plus the lease-window flow control, internal EOS flush, and the
 // in-band ordering of control signals (frames and mark/end/error share one

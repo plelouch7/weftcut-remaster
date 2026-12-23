@@ -18,7 +18,7 @@ import { hardwareProbeDiagnostic, type DecodeHardwareDiagnostic } from '../share
 /// advertises them (`capabilities()`). `d3d11va` is Windows; `nvdec`/`vaapi`
 /// are Linux; `videotoolbox` is macOS (issue #10). Never coexist across
 /// platforms, but the cache vocabulary is platform-independent.
-export type DecodeLane = 'sw' | 'd3d11va' | 'nvdec' | 'vaapi' | 'videotoolbox'
+export type DecodeLane = 'sw' | 'd3d11va' | 'd3d11va-copy' | 'nvdec' | 'vaapi' | 'videotoolbox'
 
 /// HW-lane resolution order (mirrors the encode side's NVENC > VAAPI).
 /// NVDEC first so an NVIDIA machine uses its native decoder
@@ -26,7 +26,7 @@ export type DecodeLane = 'sw' | 'd3d11va' | 'nvdec' | 'vaapi' | 'videotoolbox'
 /// shim as a last resort); `d3d11va` (Windows) and `videotoolbox` (macOS) trail
 /// as each platform's sole lane (neither ever shares an advertisement with the
 /// Linux lanes, so their positions are inert).
-export const HW_LANE_PRIORITY: readonly DecodeLane[] = ['nvdec', 'vaapi', 'd3d11va', 'videotoolbox']
+export const HW_LANE_PRIORITY: readonly DecodeLane[] = ['nvdec', 'vaapi', 'd3d11va', 'd3d11va-copy', 'videotoolbox']
 
 interface CacheFile {
   env: Partial<Record<DecodeLane, string>>

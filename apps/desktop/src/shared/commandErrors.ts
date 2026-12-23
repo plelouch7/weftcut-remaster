@@ -1,5 +1,5 @@
 // The structured refusal vocabulary: raised by the main-process state actor,
-// serialized as `Error(JSON.stringify(CommandError))` across IPC (Electron
+// serialized as `Error(JSON.stringify(CommandError))` across IPC (the shell
 // flattens custom Error props, so the structure rides `message`), and parsed
 // back by the renderer (renderer/errors/parseCommandError.ts).
 //

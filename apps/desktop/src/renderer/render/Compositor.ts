@@ -414,7 +414,7 @@ export class Compositor {
     // neither `document` nor a FontFaceSet, and gating it on those conditions
     // is exactly the defect this guards — preview would wrap CJK and the
     // burned-in export would not, which nobody sees until they export.
-    // `e2e/electron/text-box-cjk-export.spec.ts` is what goes red for it.
+    // `e2e/specs/text-box-cjk-export.spec.ts` is what goes red for it.
     installCjkLineBreaking();
     // Preview + real DOM only — the export Worker has neither `document`
     // nor preview audio, and registers its fonts before building this.

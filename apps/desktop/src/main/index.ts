@@ -1,5 +1,8 @@
+import type { IpcMainInvokeEvent } from '#shell'
 import { ExportJobs, exportPathExists, suggestExportName } from "./exportJobs";
 import path from 'node:path'
+import { createUpdates, githubReleases, runInstaller, UPDATE_REPOSITORY } from './updates.js'
+import { createUpdateResume } from './updateResume.js'
 import { closeDiagnostics, diagnosticOwner, previousAppVersion, recordDiagnostic, recordDiagnosticFailure, recordProjectDiagnostic } from './diagnostics'
 import { endSession } from './sessionEnd'
 import { sourceSignature } from './state/mutations/textCorrection.js'
@@ -17,24 +20,20 @@ import { MIB } from '../shared/performance-settings.js'
 import type { PerformanceGpuHardware } from '../shared/performance-budgets.js'
 import { createLinuxHardwareDiagnostics } from './hardwareDiagnostics.js'
 import { createMacDecodeProbe } from './macDecodeProbe.js'
-import { Readable } from 'node:stream'
 import { createRequire } from 'node:module'
 import { execFile } from 'node:child_process'
 import { MONITOR_ACTION_IDS, type ActionId } from '../shared/shortcutDefs.js'
 import { RecordingShortcuts } from './systemShortcuts.js'
-import { configureLinuxDesktop } from './fileAssociation/appImageRegistration.js'
-import { app, globalShortcut, autoUpdater, BrowserWindow, dialog, ipcMain, MessageChannelMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, screen, session, shell, utilityProcess } from 'electron'
+import { app, globalShortcut, BrowserWindow, dialog, ipcMain, MessageChannelMain, nativeImage, net, Notification, screen, session, shell, utilityProcess } from '#shell'
 import { createHash } from 'node:crypto'
 import { MotifCovers } from './motif/covers.js'
 import { BITMAP_CANVAS_RUNTIME_SOURCE } from './motif/bitmapCanvasRuntime.js'
 import { builtinMotifs } from './motif/authoring.js'
-import { loadAllKeys, setKey, onKeyringChecked } from './keys.js'
-import electronUpdater from 'electron-updater'
-import { createUpdates, macSelfUpdateBlocked } from './updates.js'
-import { createUpdateResume } from './updateResume.js'
+import { hasStoredKey, loadAllKeys, setKey, onKeyringChecked } from './keys.js'
+import { assertNetwork, createSocial } from './social.js'
+import type { SocialConnectRequest, SocialPostRequest } from '../shared/social.js'
 import { openRequests } from './fileAssociation/openRequests.js'
 import { FILE_OPEN_REQUEST_EVENT } from '../shared/fileOpen.js'
-import { mediaMimeForExt } from './mediaMime.js'
 import { nodeAtomicWriteIo, renameWithRetry, writeFileAtomic } from './atomicWrite.js'
 import { VLM_ENDPOINT_KEY_TAG, type VlmDescribeSettings } from '../shared/vlm-config.js'
 import { PLAYHEAD_READ_EVENT, PLAYHEAD_REPORT } from '../shared/editorPlayhead.js'
@@ -42,8 +41,6 @@ import { stdioEntry } from '../shared/agentHosts.js'
 import { AGENT_CHAT_EVENT, AGENT_CHAT_SEND, AGENT_CHAT_STOP } from '../shared/agent-chat.js'
 import { createAgentChat } from './agent/agentChat.js'
 import { motifProtocolHandler, registerMotifProtocol } from './motif/protocol.js'
-import { installMotifCaptureSession } from './motif/captureSession.js'
-import { installPerformanceCalibration } from './performanceCalibration.js'
 import { MotifCapturer } from './motif/capture.js'
 import { loadMotifNative, type MotifMarkerReader, type MotifTextureReader } from './motif/native.js'
 import { resolveMotifTuning } from './motif/tuning.js'
@@ -76,11 +73,6 @@ import { registerScreenPick } from './screenPick.js'
 import { registerRecording } from './recording.js'
 import type { SecondaryWinOpts } from './windowConfig.js'
 import { taskbarProgressArgs } from './taskbarProgress.js'
-import { shouldClearApplicationMenu } from './inputPolicy.js'
-import { windowsAppIdentity } from './appIdentity.js'
-import { installWindowsNotifications } from './windowsNotifications.js'
-import { buildApplicationMenuTemplate, sanitizeMenuProjection } from './appMenu.js'
-import type { MenuProjection } from '../shared/menu.js'
 import type { AppNotice } from '../shared/ipc.js'
 import { broadcastEvent } from './broadcast.js'
 import { createDeferredLog } from './deferredLog.js'
@@ -229,7 +221,8 @@ let windowGeometryStore: import('./windowGeometry.js').WindowGeometryStore | nul
 // in-flight transfer (its partial stays; the persisted queue resumes it next boot).
 let contentQueue: ContentQueue | null = null
 
-const isDev = !!process.env['ELECTRON_RENDERER_URL']
+/// `npm run dev` sets it.
+const isDev = process.env.WEFTCUT_DEV === '1'
 
 // App-level startup notices the renderer PULLS on mount via the `app:notices`
 // IPC (see AppNotice in src/shared/ipc.ts). Collected here at startup, fetched
@@ -239,7 +232,7 @@ const startupNotices: AppNotice[] = []
 
 // GPU identity for the HW capability lane: vendor/device/driver — a
 // driver update or GPU swap invalidates every cached HW verdict. `getGPUInfo`
-// payload shape varies by Electron version — the `catch -> 'gpu:unknown'`
+// payload shape varies by version — the `catch -> 'gpu:unknown'`
 // guard makes a shape change degrade to "cache never hits," not a crash.
 async function hwEnvKey(): Promise<string> {
   try {
@@ -251,29 +244,6 @@ async function hwEnvKey(): Promise<string> {
   } catch {
     return 'gpu:unknown'
   }
-}
-
-/// (Re)install the macOS application menu from the renderer's latest
-/// projection — null before its first sync, i.e. the menu on show while the
-/// window is still loading. Chosen items travel back as `menu:action`, which the
-/// renderer runs through the same handler map `useShortcuts` dispatches into.
-function installApplicationMenu(projection: MenuProjection | null): void {
-  if (process.platform !== 'darwin') return
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate(
-      buildApplicationMenuTemplate({
-        projection,
-        appName: app.getName(),
-        dispatch: (actionId, byAccelerator) => {
-          // The menu's chords fire whichever window has focus. Cmd+W in the
-          // Performance Monitor is not a request to close the project.
-          const focused = BrowserWindow.getFocusedWindow()
-          if (byAccelerator && focused && focused !== mainWindow) return
-          emitToRenderer('menu:action', { actionId })
-        },
-      }),
-    ),
-  )
 }
 
 // An MCP `ToolResult` reduced to what the renderer channel promised: these tools
@@ -355,78 +325,21 @@ async function createWindow(): Promise<BrowserWindow> {
     height: geometry.height,
     // Restored only on macOS, where the green traffic light can also LEAVE
     // fullscreen; see sanitizeGeometry on why Win/Linux never restores it.
-    // LANDMINE: spread in only when actually TRUE. Passing `fullscreen: false`
-    // (the value on every normal launch) makes Electron DISABLE the window's
-    // fullscreen capability outright — isFullScreenable() goes false and the
-    // green stoplight degrades to a plain zoom, silently losing native
-    // fullscreen. Verified on Electron 42: omitting the key gives a
-    // fullscreenable window, passing `false` or even `undefined` does not.
-    ...(geometry.fullScreen ? { fullscreen: true as const } : {}),
-    // Restates the default, so the trap above can't creep back in via another
-    // option; the e2e window-chrome spec guards the resulting capability.
-    fullscreenable: true,
+    fullscreen: geometry.fullScreen,
     minWidth: defaults.minWidth,
     minHeight: defaults.minHeight,
-    // Every UNPACKAGED run — `electron-vite dev`, `npm run preview`, Playwright
-    // e2e and the perf scripts launching out/main/index.js — executes the bare
-    // electron.exe, whose window/Alt-Tab icon is Electron's default. The PACKAGED
-    // app gets its icon from electron-builder (embedded in the exe + installer —
-    // see electron-builder.yml), and build/ is not bundled into the app, so point
-    // at the raster master whenever we are not packaged: the repo tree is on disk
-    // in all of those cases. Gated on app.isPackaged rather than the dev-server
-    // env var (isDev), which only `electron-vite dev` sets — the e2e/perf launches
-    // used to fall through and show the Electron atom.
-    // NOTE (Windows): this decides the window/Alt-Tab icon. The TASKBAR button
-    // may ignore it — once the AppUserModelID set below matches a Start Menu
-    // shortcut, the shell draws that app record's cached icon instead.
-    ...(app.isPackaged ? {} : { icon: path.join(import.meta.dirname, '../../build/icon.png') }),
     // Show immediately. A frameless (`frame:false`) window combined with
     // `show:false` + a deferred `ready-to-show` show does NOT reliably surface
     // on Windows (ready-to-show may not fire) — the window stays hidden. With a
     // set backgroundColor there's no white flash, so show on create.
     show: true,
-    // Titlebar strategy is platform-split so the green stoplight behaves like a
-    // native app on macOS:
-    //   • macOS — `titleBarStyle: 'hidden'` hides the bar but KEEPS the native
-    //     traffic lights (red/amber/green) in the top-left. With `fullscreenable`
-    //     left at its default (true), the green button enters the native
-    //     fullscreen Space ("its own screen") with the system animation, exactly
-    //     like a native app — no custom wiring needed. The renderer suppresses
-    //     its own caption glyphs on macOS (see WindowControls / platform.ts) and
-    //     insets its titlebars to clear the traffic lights.
-    //   • Windows / Linux — a fully frameless window; the renderer draws its own
-    //     titlebar (app-header / startup-titlebar / agent-titlebar) + caption
-    //     buttons, since those platforms have no traffic-light equivalent.
-    // trafficLightPosition centres the buttons in our slim caption bars instead
-    // of the taller macOS default. The buttons occupy a 14px-tall band whose TOP
-    // is `y` (measured on Electron 42; fractional values round to whole points),
-    // so centring in a bar of height H means y = (H - 14) / 2. H here is the
-    // renderer's shared chrome band, --app-chrome-height in app.css — 42.5px,
-    // .app-header's content-driven height, which the startup strip and the
-    // agent-mode row take too — giving y = 14. Chromium then reports
-    // env(titlebar-area-height) as 2y + 14 = 42px, and the band's centre is
-    // always exactly half of that, so the invariant is simply "bar height ==
-    // env(titlebar-area-height)". One number for all three bars, so this y has
-    // to match it. The e2e window-chrome spec fails if they drift apart.
-    // titleBarOverlay exposes the button geometry to CSS as
-    // env(titlebar-area-*), which is how the renderer insets its titlebars —
-    // Chromium updates those in lockstep with the native frame, including at the
-    // START of the leave-fullscreen animation (~500ms before Electron's
-    // 'leave-full-screen' fires), so the title never overlaps the reappearing
-    // buttons. macOS ONLY: on Windows the same flag makes the OS draw its own
-    // caption buttons on top of our <WindowControls/>.
-    ...(process.platform === 'darwin'
-      ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 13, y: 14 }, titleBarOverlay: true }
-      : { frame: false }),
+    // Frameless: the renderer draws the titlebar and its caption buttons.
+    frame: false,
     backgroundColor: '#0a0a0a',
     webPreferences: {
       preload: path.join(import.meta.dirname, '../preload/index.js'),
       // Theme the splash's first frame; settings hydration lands after it.
       additionalArguments: [layoutThemeArgument(layoutTheme), motifTuningArgument(motifTuning), ...(useNativeViewer ? ['--native-video-viewer'] : [])],
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
     },
   })
 
@@ -509,11 +422,7 @@ async function createWindow(): Promise<BrowserWindow> {
   win.on('hide', () => companionHub?.windowChanged())
   win.on('show', () => companionHub?.windowChanged())
 
-  if (isDev) {
-    await win.loadURL(process.env['ELECTRON_RENDERER_URL']!)
-  } else {
-    await win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'))
-  }
+  await win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'))
 
   void warnIfElevatedWindows(win)
 
@@ -546,7 +455,6 @@ async function warnIfElevatedWindows(win: BrowserWindow): Promise<void> {
   const lang = nativeLanguage(app.getLocale())
   await dialog.showMessageBox(win, {
     type: 'info',
-    noLink: true,
     buttons: ['OK'],
     title: { en: 'Running as administrator', zh: '正在以管理员身份运行', fr: 'Exécution en tant qu’administrateur' }[lang],
     message: { en: 'Drag-and-drop import is disabled', zh: '拖放导入已被禁用', fr: 'L’import par glisser-déposer est désactivé' }[lang],
@@ -558,65 +466,7 @@ async function warnIfElevatedWindows(win: BrowserWindow): Promise<void> {
   })
 }
 
-if (process.platform === 'linux' && app.isPackaged) {
-  void configureLinuxDesktop(app, process.env)
-    ?.catch((error: unknown) => console.warn('[file-association] AppImage registration failed', error))
-}
-
-if (process.platform === 'darwin') {
-  // Electron 44's CoreAudio Tap can return a dead track and prompt at Start.
-  // ScreenCaptureKit shares the screen grant requested when the dialog opens.
-  // LANDMINE — Electron 45 drops this flag upstream: system audio then always
-  // goes through the Tap, behind its own "System Audio Recording" permission,
-  // and a denied grant is an ended track with no error.
-  const disabled = app.commandLine.getSwitchValue('disable-features')
-  app.commandLine.appendSwitch('disable-features', [disabled, 'MacCatapLoopbackAudioForScreenShare'].filter(Boolean).join(','))
-}
-
 void app.whenReady().then(async () => {
-  // Windows taskbar identity and notification clicks (ADR 0163). Without an
-  // explicit AUMID a run groups under generic "electron.exe" and won't adopt
-  // our window icon.
-  if (process.platform === 'win32') {
-    const stamp = installWindowsNotifications({
-      setAppUserModelId: (id) => app.setAppUserModelId(id),
-      setToastActivatorCLSID: (id) => app.setToastActivatorCLSID(id),
-      shortcutExists: (lnk) => fs.existsSync(lnk),
-      readShortcutLink: (lnk) => shell.readShortcutLink(lnk),
-      updateShortcutLink: (lnk, details) => shell.writeShortcutLink(lnk, 'update', details),
-      handleActivation: (callback) => Notification.handleActivation(() => callback()),
-      registerActivator: () => { Notification.isSupported() },
-    }, {
-      identity: windowsAppIdentity(app.isPackaged),
-      // The path Electron's own toast shortcut takes, and the one NSIS writes
-      // for a per-user install: <Programs>\<productName>.lnk.
-      installerShortcut: app.isPackaged
-        ? path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${app.getName()}.lnk`)
-        : null,
-      onActivation: bringMainWindowForward,
-    })
-    if (stamp === 'failed') recordDiagnostic('windows-notifications', 'could not stamp the toast activator CLSID on the Start Menu shortcut')
-  }
-
-  // WeftCut's UI is dark-only (base.css pins `color-scheme: dark`), so declare
-  // that to the OS instead of inheriting the system appearance. macOS draws the
-  // traffic lights through the WINDOW's appearance, and its light-chrome
-  // INACTIVE state is a dark grey disc meant for a light titlebar — invisible
-  // against our #0a0a0a caption, so an unfocused window looked like it had no
-  // buttons at all on a light-mode host. `color-scheme` can't reach them: it
-  // only governs what Chromium paints, not NSWindow's own controls. Set before
-  // the first window (and before any native menu/dialog) so nothing paints
-  // light first; it also carries the dark appearance into native menus, sheets,
-  // and the file picker.
-  nativeTheme.themeSource = 'dark'
-
-  // App-global (not per-window): Electron's DEFAULT application menu never goes
-  // live on any platform — Windows/Linux get no menu at all, macOS the explicit
-  // one from ./appMenu. Either way dev reload/DevTools/fullscreen come from
-  // hardenWindow's before-input-event seam, so dev and prod share one code path.
-  if (shouldClearApplicationMenu(process.platform)) Menu.setApplicationMenu(null)
-  else installApplicationMenu(null)
-
   // Bundled ffmpeg: ffmpeg-sidecar resolves "ffmpeg" via PATH when no binary sits
   // adjacent to the exe (ffmpeg_sidecar::paths::ffmpeg_path). Prepend the packaged dir so the
   // in-process addon spawns OUR static build, not a system one. Dev (unpackaged)
@@ -628,7 +478,7 @@ void app.whenReady().then(async () => {
   if (fs.existsSync(ffmpegBin)) {
     process.env.PATH = ffmpegDir + path.delimiter + (process.env.PATH ?? '')
     console.log(`[main] bundled ffmpeg on PATH: ${ffmpegBin}`)
-    // ffmpeg-sidecar's ffmpeg_path() prefers a binary ADJACENT to the Electron
+    // ffmpeg-sidecar's ffmpeg_path() prefers a binary ADJACENT to the shell
     // exe over anything on PATH (paths.rs sidecar_path), so a stale sidecar
     // auto-download dropped there used to silently shadow the controlled build
     // above — the "sidecar version uncontrolled" trap (issue #5 / issue #7
@@ -638,7 +488,7 @@ void app.whenReady().then(async () => {
     // and anything resolving ffmpeg outside that owner would trip on it.
     const adjacent = path.join(path.dirname(process.execPath), process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
     if (fs.existsSync(adjacent)) {
-      console.warn(`[main] WARNING: ${adjacent} sits beside the Electron binary; it is REFUSED in favour of the version-pinned sidecar (${ffmpegBin}), but remove it — it should not be there.`)
+      console.warn(`[main] WARNING: ${adjacent} sits beside the app's executable; it is REFUSED in favour of the version-pinned sidecar (${ffmpegBin}), but remove it — it should not be there.`)
     }
   }
 
@@ -671,14 +521,14 @@ void app.whenReady().then(async () => {
   }).catch(() => null)
   const performanceMachineId = createHash('sha256').update(JSON.stringify({
     platform: process.platform, arch: process.arch, cpu: os.cpus()[0]?.model,
-    memory: os.totalmem(), gpu: gpuIdentity, previewGpu: performanceGpu && { name: performanceGpu.name, memory: performanceGpu.dedicatedMemoryMib }, electron: process.versions.electron,
+    memory: os.totalmem(), gpu: gpuIdentity, previewGpu: performanceGpu && { name: performanceGpu.name, memory: performanceGpu.dedicatedMemoryMib },
   })).digest('hex')
-  let updatePreferenceChanged = () => {}
   // Automatic temporary cache space follows the size of the open Workspace's
   // disk, whose Cache/ it governs; before one opens, the profile disk stands in.
   const diskMiB = (stats: fs.StatsFs) => Math.floor(stats.blocks * stats.bsize / MIB)
   let cacheDiskMiB: number | undefined
   try { cacheDiskMiB = diskMiB(fs.statfsSync(app.getPath('userData'))) } catch { /* unknown: automatic floor */ }
+  let updatePreferenceChanged = () => {}
   const appSettings = createAppSettingsStore({
     fs: atomicFs,
     path: path.join(app.getPath('userData'), 'app_settings.json'),
@@ -743,7 +593,7 @@ void app.whenReady().then(async () => {
   // Resolve the user-configurable data root BEFORE the Backend cache dir
   // (`new Backend(...)` below) and UserMotifStore are constructed — both take
   // their paths from it. A configured-but-unavailable root surfaces a blocking
-  // native dialog here (no main window yet), so the sync Electron
+  // native dialog here (no main window yet), so the sync
   // dialog/picker are used.
   const { resolveDataRoot } = await import('./dataRoot.js')
   const dataRoot = resolveDataRoot({
@@ -759,7 +609,6 @@ void app.whenReady().then(async () => {
       const lang = nativeLanguage(app.getLocale())
       const idx = dialog.showMessageBoxSync({
         type: 'error',
-        noLink: true,
         buttons: { en: ['Re-set…', 'Quit'], zh: ['重新选择…', '退出'], fr: ['Choisir à nouveau…', 'Quitter'] }[lang],
         defaultId: 0,
         cancelId: 1,
@@ -1216,7 +1065,7 @@ void app.whenReady().then(async () => {
   // Must be constructed BEFORE createWindow() below (it reads the saved rect to
   // build the BrowserWindow options). Debounced writes; flushed on window close
   // and on quit. e2e launches mint a fresh userData dir per app (see
-  // e2e/electron/helpers/driver.ts), so specs always get the centered default.
+  // e2e/specs/helpers/driver.ts), so specs always get the centered default.
   const { createWindowGeometryStore } = await import('./windowGeometry.js')
   windowGeometryStore = createWindowGeometryStore({
     fs: atomicFs,
@@ -1240,6 +1089,17 @@ void app.whenReady().then(async () => {
     dir: app.getPath('userData'),
   })
 
+  const social = createSocial({
+    keys: { load: loadAllKeys, set: setKey, has: hasStoredKey },
+    // A job, never a path: the renderer cannot name a file to send out.
+    exportedFile: id => {
+      const job = exportJobs.status(String(id ?? ''))
+      if (job?.state !== 'completed') throw new Error('This export is not finished')
+      return job.output_path
+    },
+    openUrl: url => shell.openExternal(url),
+    emit: emitToRenderer,
+  })
   const exportJobs = new ExportJobs({ host: () => tsHost, send: emitToRenderer,
     exportPreferences: () => appSettings.get(),
     generation: () => workspaceEvents.requireCurrent(),
@@ -1295,8 +1155,7 @@ void app.whenReady().then(async () => {
     readEditorPlayhead: () => playheadReader.read(),
     fontFamilies: catalogFamilies,
     fonts: fontStore,
-    // Built-in style packages ride beside the built-in Motifs (electron-builder
-    // extraResources); user packages live in the data root.
+    // Built-in style packages ride beside the built-in Motifs (scripts/stage.mjs); user packages live in the data root.
     styleDirs: {
       builtin: app.isPackaged ? path.join(process.resourcesPath, 'styles', 'builtin') : path.join(import.meta.dirname, '../../src/shared/styles/builtin'),
       user: path.join(dataRoot.dataRoot, 'taste', 'styles'),
@@ -1610,7 +1469,6 @@ void app.whenReady().then(async () => {
       appImage: process.env.APPIMAGE,
       platform: process.platform,
       isPackaged: app.isPackaged,
-      appPath: app.getAppPath(),
       userDataDir: app.getPath('userData'),
       userDataSwitch: app.commandLine.hasSwitch('user-data-dir'),
       version: app.getVersion(),
@@ -1695,29 +1553,14 @@ void app.whenReady().then(async () => {
     return skills
   })
   ipcMain.handle('app:notices', () => startupNotices)
-  // macOS application menu: the renderer resolves labels (i18next) and
-  // effective accelerators (catalogue defaults ⊕ keybindings.json) and pushes
-  // them here on mount and whenever either changes, so the native menu can
-  // never show a stale label or a rebound chord. Payload is renderer-authored,
-  // hence sanitised before it reaches Menu.buildFromTemplate.
-  ipcMain.handle('menu:sync', (_e, projection: unknown) => {
-    installApplicationMenu(sanitizeMenuProjection(projection))
-  })
   // About-dialog identity: app version + runtime tags, pulled by the renderer
   // (Help → About) since the bundle has no package.json access.
   ipcMain.handle('app:versions', () => ({
     app: app.getVersion(),
     previousApp: previousAppVersion(),
-    electron: process.versions.electron ?? '',
-    chrome: process.versions.chrome ?? '',
     platform: process.platform,
     arch: process.arch,
   }))
-  // Unpackaged dev/E2E runs never contact the release provider. On macOS
-  // Squirrel.Mac installs only an update whose signature satisfies the running
-  // app's designated requirement: Developer ID releases accept their team's
-  // next release, while an ad-hoc local or PR package (its own code hash) can
-  // never be updated and reports the failure (docs/releases.md).
   const resumePath = path.join(app.getPath('userData'), 'update-resume.json')
   const updateResume = createUpdateResume({
     version: app.getVersion(),
@@ -1726,32 +1569,32 @@ void app.whenReady().then(async () => {
     clear: () => fs.rmSync(resumePath, { force: true }),
   })
   const resumeAfterUpdate = updateResume.take()
-  const updates = createUpdates(app.isPackaged ? electronUpdater.autoUpdater : null, {
+  const updates = createUpdates(app.isPackaged && UPDATE_REPOSITORY ? githubReleases({
+    repository: UPDATE_REPOSITORY, version: app.getVersion(), dir: path.join(app.getPath('userData'), 'updates'),
+  }) : null, {
     installOnQuit: () => appSettings.get().auto_install_updates_on_quit !== false,
     skippedVersion: () => appSettings.get().skipped_update_version,
     prepareRestart: async version => {
       try {
-        // Persist the exact current project, including an intentionally empty
-        // start screen. Do not change recents' reopen-on-launch preference.
+        // The exact current project, an intentionally empty start screen
+        // included. The reopen-on-launch preference stays as it is.
         updateResume.save(version, tsHost?.openedProject()?.dir ?? null)
         workspaceStore?.flush()
         windowGeometryStore?.flush()
-        if (!await confirmQuit()) throw new Error("Update restart cancelled while work is active");
+        if (!await confirmQuit()) throw new Error('Update restart cancelled while work is active')
         // The quit's own final save: a failure with edits at stake asks the
         // same question a quit asks, and Cancel keeps the project open.
-        if (!await finishQuitSave()) throw new Error("Update restart cancelled to keep unsaved edits");
+        if (!await finishQuitSave()) throw new Error('Update restart cancelled to keep unsaved edits')
       } catch (error) {
         updateResume.clear()
         throw error
       }
     },
     quit: () => app.quit(),
-    exit: () => app.exit(0),
-  }, process.platform === 'darwin'
-    ? { squirrel: autoUpdater, blocked: () => macSelfUpdateBlocked(app.getPath('exe')) }
-    : undefined)
+    install: runInstaller,
+  })
+  updatePreferenceChanged = updates.preferenceChanged
   ipcMain.handle('updates:status', () => updates.status())
-  updatePreferenceChanged = () => updates.preferenceChanged()
   ipcMain.handle('updates:check', () => {
     void updates.check()
     return updates.status()
@@ -1759,6 +1602,9 @@ void app.whenReady().then(async () => {
   ipcMain.handle('updates:restart', () => updates.restart())
   ipcMain.handle('updates:download', () => updates.download())
   ipcMain.handle('updates:resume', () => resumeAfterUpdate)
+  app.once('quit', (_event, exitCode) => updates.installOnQuit(exitCode))
+  app.once('will-quit', () => updates.stop())
+  updates.start()
   // Only the editor window takes a file the OS asked to open.
   ipcMain.handle('fileOpen:pending', (e) => {
     if (e.sender !== mainWindow?.webContents) throw new Error('A file to open is for the editor window')
@@ -1768,9 +1614,6 @@ void app.whenReady().then(async () => {
     if (e.sender !== mainWindow?.webContents) throw new Error('A file to open is for the editor window')
     return openRequests.take()
   })
-  app.on('will-quit', event => updates.handOffQuit(event))
-  app.once('quit', (_event, exitCode) => updates.installOnQuit(exitCode))
-  app.once('will-quit', () => updates.stop())
 
   // Clip compute for the renderer: the MCP host's own tool function plus the
   // channel set that selects for it. Awaited here beside the host rather than
@@ -1805,7 +1648,7 @@ void app.whenReady().then(async () => {
   let motifRuntime: string | null = null
   const capturer = new MotifCapturer({
     tuning: motifTuning, store: motifResolver, runtimeSource: () => motifRuntime,
-    session: installMotifCaptureSession(motifHandler), markerReader, textureReader,
+    markerReader, textureReader,
   })
   if (motifCaptureClosed) capturer.shutdown()
   motifCapturer = capturer
@@ -1836,9 +1679,7 @@ void app.whenReady().then(async () => {
   // compositor surface: its next shared-texture lease must fence again.
   const currentMotifStore = () => wsCache ? motifBakes!.store() : motifFrames
   motifReader = new MotifReaderService({
-    fork: () => utilityProcess.fork(path.join(import.meta.dirname, 'motifReader.js'), [motifTuningArgument(motifTuning)], {
-      serviceName: 'WeftCut Motif reader', stdio: 'ignore',
-    }),
+    fork: () => utilityProcess.fork(path.join(import.meta.dirname, 'motifReader.js'), [motifTuningArgument(motifTuning)]),
     channel: () => new MessageChannelMain(),
     workspace: () => {
       const generation = workspaceEvents.current()
@@ -1898,11 +1739,11 @@ void app.whenReady().then(async () => {
     return motifCapture.capture(event.sender, request, () => isCurrent() && workspaceEvents.current() === generation,
       resolveExportFinalization(event.sender.id, request.finalizationToken), currentMotifStore())
   })
-  // Dev menu › Motif cold start. Only `electron-vite dev` sets the renderer URL,
-  // so release, E2E and perf launches never register the channel.
+  // Dev menu › Motif cold start. Release, E2E and perf launches never register
+  // the channel.
   if (isDev) {
     ipcMain.handle('dev:motifColdStart', (_event, dir: unknown) => motifColdStart(dir, {
-      enabled: !app.isPackaged,
+      enabled: isDev,
       openFolders: () => [wsCache, tsHost?.openedProject()?.dir],
       transitioning: () => !!tsHost?.projectOperationPending?.(),
       retireHosts: () => capturer.retireHosts(),
@@ -1916,7 +1757,7 @@ void app.whenReady().then(async () => {
       const { manifest, revision } = motifResolver.gate(host)
       return { manifest, contentHash: revision }
     },
-    renderVersion: () => `${process.versions.chrome}:${coverRuntimeVersion}`,
+    renderVersion: () => `${process.platform}:${coverRuntimeVersion}`,
     capture: async args => Buffer.from(await capturer.capturePng(args, { priority: 'background' }), 'base64'),
     valid: png => !nativeImage.createFromBuffer(png).isEmpty(),
     thumbnail: png => {
@@ -1924,7 +1765,7 @@ void app.whenReady().then(async () => {
       if (image.isEmpty()) throw new Error('Invalid Motif cover capture')
       const { width, height } = image.getSize()
       const scale = Math.min(1, 480 / width, 270 / height)
-      return image.resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)), quality: 'best' }).toPNG()
+      return image.resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }).toPNG()
     },
   })
   await motifCovers.prune(motifResolver.hosts())
@@ -1933,7 +1774,7 @@ void app.whenReady().then(async () => {
     pool: () => tsHost!.actor.snapshot().media_pool as Record<string, import('./state/model.js').MediaItem>,
     resolveFxKey: (key) => audioFxBaker?.resolveWaveformKey(key) ?? null,
   }
-  const invokeBackend = async (_e: Electron.IpcMainInvokeEvent, { channel, args }: { channel: string; args?: any }): Promise<unknown> => {
+  const invokeBackend = async (_e: IpcMainInvokeEvent, { channel, args }: { channel: string; args?: any }): Promise<unknown> => {
     if (channel.startsWith('export_job_')) {
       if (_e.sender !== mainWindow?.webContents) throw new Error('Export jobs require the editor window');
       const a = args ?? {};
@@ -2051,6 +1892,16 @@ void app.whenReady().then(async () => {
       const buf = Buffer.from(b64, 'base64')
       return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
     }
+    if (channel === 'social_status') return social.status()
+    if (channel === 'social_connect') { await social.connect(args as SocialConnectRequest); return null }
+    if (channel === 'social_disconnect') {
+      const a = args as { network: unknown; forget?: boolean }
+      await social.disconnect(assertNetwork(a.network), a.forget === true)
+      return null
+    }
+    if (channel === 'social_target') return social.target(assertNetwork(args?.network))
+    if (channel === 'social_post') return social.post(args as unknown as SocialPostRequest)
+    if (channel === 'social_cancel') { social.cancel(assertNetwork(args?.network)); return null }
     if (channel === 'models_unselect') { models!.unselect((args as { family: ModelFamily }).family); return null }
     if (channel === 'models_clear_downloads') { models!.clearDownloads((args as { id: string }).id); return null }
     if (channel === 'models_list') return models!.view()
@@ -2282,7 +2133,6 @@ void app.whenReady().then(async () => {
   // shared-texture slots (./previewGpu). Its commands and close travel the
   // decode-session channels installed below.
   installPreviewGpuIpc(ndBackend)
-  installPerformanceCalibration(dataRoot.cacheDir)
   const hardwareDiagnostics = process.platform === 'linux' ? createLinuxHardwareDiagnostics(ffmpegBin) : null
   ipcMain.handle('performanceResources:info', async (_event, refresh?: boolean) => {
     return {
@@ -2372,7 +2222,7 @@ void app.whenReady().then(async () => {
       unavailableReason: (lane) => lane === 'videotoolbox' ? macDecodeProbe?.unavailableReason ?? null : null,
       probe: (lane, device) => {
         // Each advertised lane routes to its native one-frame probe: d3d11va to
-        // previewGpuProbe (Windows), the copy-back lanes — NVDEC/VAAPI (Linux)
+        // previewGpuProbe (Windows), the copy-back lanes — d3d11va-copy (Windows), NVDEC/VAAPI (Linux)
         // and VideoToolbox (macOS, issue #10) — to previewHwProbe (which takes
         // the DRM node as `device` — null for NVDEC/videotoolbox). resolveHwLane
         // only probes ADVERTISED lanes, so `lane not built` is inert (an
@@ -2385,7 +2235,7 @@ void app.whenReady().then(async () => {
           return macDecodeProbe?.probe({ path: a.path, lane, device })
             ?? { ok: false, reason: 'probe unavailable', cacheable: false }
         }
-        if (lane === 'nvdec' || lane === 'vaapi') {
+        if (lane === 'nvdec' || lane === 'vaapi' || lane === 'd3d11va-copy') {
           const v = ndBackend().previewHwProbe(a.path, lane, device, 4000)
           return { ok: v.ok, reason: v.reason ?? null }
         }
@@ -2409,7 +2259,7 @@ void app.whenReady().then(async () => {
   ipcMain.handle('win:act', (_e, { label, action }: { label: string; action: 'show' | 'hide' | 'close' | 'center' | 'focus' }) => actOnSecondary(label, action))
   ipcMain.handle('win:exists', (_e, { label }: { label: string }) => secondaryExists(label))
 
-  // Drag-drop import: the renderer resolves real paths via webUtils and posts
+  // Drag-drop import: the preload gets the real paths from the shell and posts
   // them here; we re-emit the SAME `media:external-drop` event the renderer's
   // existing listener already handles.
   ipcMain.handle('media:dropped', (_e, paths: string[]) => {
@@ -2423,7 +2273,7 @@ void app.whenReady().then(async () => {
   // their close/min/max must target themselves — otherwise the monitor's close
   // button would close the main editor. fromWebContents resolves the window that
   // invoked the IPC; mainWindow is the fallback if it can't (shouldn't happen).
-  const ctlWin = (e: Electron.IpcMainInvokeEvent): BrowserWindow | null =>
+  const ctlWin = (e: IpcMainInvokeEvent): BrowserWindow | null =>
     BrowserWindow.fromWebContents(e.sender) ?? mainWindow
   ipcMain.handle('window:minimize', (e) => ctlWin(e)?.minimize())
   ipcMain.handle('window:toggleMaximize', (e) => {
@@ -2435,7 +2285,7 @@ void app.whenReady().then(async () => {
   ipcMain.handle('window:isMaximized', (e) => !!ctlWin(e)?.isMaximized())
   ipcMain.handle('window:isFocused', (e) => !!ctlWin(e)?.isFocused())
   // Taskbar progress for a long export (`useExportFlow.ts`); the mapping onto
-  // Electron's fraction + mode is `taskbarProgress.ts`.
+  // the shell's fraction + mode is `taskbarProgress.ts`.
   ipcMain.handle('window:setProgressBar', (e, bar: unknown) => {
     const { progress, mode } = taskbarProgressArgs(bar)
     ctlWin(e)?.setProgressBar(progress, { mode })
@@ -2474,7 +2324,7 @@ void app.whenReady().then(async () => {
   // Open a path or URL in the OS default handler. Files/folders → the file
   // manager; http(s) → the default browser (openExternal refuses non-web
   // schemes, so a compromised renderer can't launch arbitrary protocols).
-  // Path opens go through openPathRobust (see openPath.ts: Electron's
+  // Path opens go through openPathRobust (see openPath.ts: the shell's
   // shell.openPath can wedge the launched GTK app on Linux).
   ipcMain.handle('shell:open', async (_e, { target }: { target: string }) => {
     if (/^https?:\/\//i.test(target)) {
@@ -2514,7 +2364,7 @@ void app.whenReady().then(async () => {
       if (MONITOR_ACTION_IDS.has(input.id)) emitToRenderer(event, input)
       return
     }
-    if (event === 'keybindings:changed' || event === 'recording:shortcut' || event === 'menu:action') return
+    if (event === 'keybindings:changed' || event === 'recording:shortcut') return
     broadcastEvent(BrowserWindow.getAllWindows(), event, payload)
   })
 
@@ -2596,14 +2446,14 @@ void app.whenReady().then(async () => {
   // On failure: roll back the new root and return the error (data_root unchanged).
   ipcMain.handle('dataRoot:pickAndMigrate', async (): Promise<DataRootMigrateResult> => {
     const lang = nativeLanguage(app.getLocale())
-    const picked = dialog.showOpenDialogSync(mainWindow!, {
+    const { filePaths: picked } = await dialog.showOpenDialog(mainWindow!, {
       title: { en: 'Choose a new data folder', zh: '选择新的数据文件夹', fr: 'Choisir un nouveau dossier de données' }[lang],
       properties: ['openDirectory', 'createDirectory'],
     })
-    if (!picked || picked.length === 0) return { ok: false, cancelled: true }
+    if (picked.length === 0) return { ok: false, cancelled: true }
 
     const oldRoot = dataRoot.dataRoot
-    const newRoot = path.resolve(picked[0])
+    const newRoot = path.resolve(picked[0]!)
     const emit = (p: DataRootProgress): void => { emitToRenderer('dataRoot:progress', p) }
 
     try {
@@ -2643,7 +2493,7 @@ void app.whenReady().then(async () => {
   })
 
   // Reveal the effective data root in the OS file manager. Goes through
-  // openPathRobust: Electron's shell.openPath can wedge the launched file
+  // openPathRobust: the shell's shell.openPath can wedge the launched file
   // manager on Linux (see openPath.ts).
   ipcMain.handle('dataRoot:openFolder', async () => {
     const err = await openPathRobust(dataRoot.dataRoot)
@@ -2681,7 +2531,7 @@ void app.whenReady().then(async () => {
   // App-managed content downloads (ADR 0039) — driven by the model
   // feature (models:* below), never by the renderer directly. The lifecycle
   // itself is pure + DI (contentDownload.ts); these deps bind it to node:fs,
-  // fflate, and Electron net.fetch — Chromium's network stack, which honors the
+  // fflate, and the shell's net.fetch — Chromium's network stack, which honors the
   // system proxy configuration (incl. SOCKS) that the ureq-based sidecar
   // downloader documented in docs/setup.md cannot.
   const codesign = (args: string[]): Promise<void> => new Promise((resolve, reject) => {
@@ -2747,8 +2597,8 @@ void app.whenReady().then(async () => {
         }
         const reader = res.body.getReader()
         // Manual reader loop instead of relying on ReadableStream's async
-        // iterability — Electron's fetch Response body is a web stream whose
-        // @@asyncIterator support varies by version; getReader() does not.
+        // iterability — the shell's fetch Response body is a web stream whose
+        // asyncIterator support varies by version; getReader() does not.
         return {
           status: res.status,
           stream: {
@@ -2961,9 +2811,9 @@ void app.whenReady().then(async () => {
   // path is fetched from the BACKEND (the authority), so a compromised renderer
   // can't widen its own scope by lying about which folder is "the workspace".
   //
-  // NOTE: arbitrary user-imported MEDIA is served read-only by the separate
-  // weftcut-media:// protocol below (those paths come from the import dialog and
-  // can live anywhere), which is deliberately NOT confined here.
+  // NOTE: arbitrary user-imported MEDIA is served read-only by the
+  // shell's own server (src-tauri/src/media.rs; those paths come from the import
+  // dialog and can live anywhere), which is deliberately NOT confined here.
   let cachedWorkspace: string | null = null
   const refreshWorkspace = async (): Promise<void> => {
     try {
@@ -3009,7 +2859,7 @@ void app.whenReady().then(async () => {
     fs.mkdirSync(await guardFsPath(p), { recursive: recursive ?? false })
   })
   ipcMain.handle('fs:readFile', async (_e, { path: p }: { path: string }) => fs.readFileSync(await guardFsPath(p)))
-  const assertFontSender = (event: Electron.IpcMainInvokeEvent) => {
+  const assertFontSender = (event: IpcMainInvokeEvent) => {
     if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame)
       throw new Error('Untrusted font request')
   }
@@ -3071,70 +2921,6 @@ void app.whenReady().then(async () => {
 
   registerMotifProtocol(motifHandler)
 
-  protocol.handle('weftcut-media', async (request) => {
-    // URL form: weftcut-media://localhost/<encodeURIComponent(absPath)>
-    const u = new URL(request.url)
-    const abs = decodeURIComponent(u.pathname.replace(/^\//, ''))
-    if (!path.isAbsolute(abs)) {
-      return new Response('bad path', { status: 403 })
-    }
-    let stat: fs.Stats
-    try {
-      stat = fs.statSync(abs)
-    } catch {
-      return new Response('not found', { status: 404 })
-    }
-    if (!stat.isFile()) return new Response('not a file', { status: 404 })
-
-    const total = stat.size
-    const range = request.headers.get('Range')
-    const headersBase: Record<string, string> = {
-      'Accept-Ranges': 'bytes',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Expose-Headers': 'Content-Range, Content-Length',
-      // A DEFINITE binary Content-Type is load-bearing for performance, not just
-      // correctness. With this header absent, Chromium's loader for the
-      // `standard`+`supportFetchAPI` scheme sniffs the body and runs a
-      // `TextResourceDecoder` over the WHOLE range on the RENDERER MAIN THREAD —
-      // measured at ~77 ms per 8 MiB mediabunny read on a 4K source (a
-      // `contentTracing` capture named it: ResponseBodyLoader::DidFinishLoadingBody
-      // → TextResourceDecoder::Decode {data_len: 8388608}), which is the periodic
-      // ~0.9 s preview stutter on the WebCodecs 4K lane. Tagging the body binary
-      // skips that decode entirely. `application/octet-stream` is the safe
-      // default for containers; images need their real type (mediaMime.ts).
-      'Content-Type': mediaMimeForExt(path.extname(abs)),
-    }
-
-    if (range) {
-      const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim())
-      if (!m) return new Response('bad range', { status: 416 })
-      let start = m[1] === '' ? 0 : parseInt(m[1], 10)
-      let end = m[2] === '' ? total - 1 : parseInt(m[2], 10)
-      if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
-        return new Response('range not satisfiable', {
-          status: 416,
-          headers: { 'Content-Range': `bytes */${total}` },
-        })
-      }
-      if (end >= total) end = total - 1
-      const stream = fs.createReadStream(abs, { start, end })
-      return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
-        status: 206,
-        headers: {
-          ...headersBase,
-          'Content-Range': `bytes ${start}-${end}/${total}`,
-          'Content-Length': String(end - start + 1),
-        },
-      })
-    }
-
-    const stream = fs.createReadStream(abs)
-    return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
-      status: 200,
-      headers: { ...headersBase, 'Content-Length': String(total) },
-    })
-  })
-
   const win = await createWindow()
   win.webContents.on('render-process-gone', () => { void exportJobs.rendererGone().catch(console.error); });
   win.on('close', event => {
@@ -3160,7 +2946,6 @@ void app.whenReady().then(async () => {
   }));
 
   win.once('ready-to-show', () => win.show())
-  updates.start()
 
   // LANDMINE: no `activate` handler re-creating a window on zero. The quit gate
   // (windows.ts) leaves no windowless app for one to serve, and a Dock click
@@ -3208,7 +2993,7 @@ app.on('before-quit', (event) => {
   // Abort in-flight bakes and stop watching the actor: an ffmpeg child that
   // outlives the quit holds the artifact's temp file open.
   audioFxBaker?.dispose(); audioFxBaker = null
-  // Before Electron starts closing windows: a capture that outlives them rebuilds
+  // Before the shell starts closing windows: a capture that outlives them rebuilds
   // the offscreen host and wedges the quit (see MotifCapturer.shutdown).
   motifCaptureClosed = true
   motifCapturer?.shutdown()

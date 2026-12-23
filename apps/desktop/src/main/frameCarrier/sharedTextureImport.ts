@@ -1,8 +1,8 @@
 // Shared texture transport for Motif's slot reader and the Viewer's
 // per-picture bitmap handoff (docs/preview.md § The Standard engine).
 
-import { sharedTexture } from 'electron'
-import type { ColorSpace, SharedTextureImported, WebFrameMain } from 'electron'
+import { sharedTexture } from '#shell'
+import type { ColorSpace, SharedTextureImported, WebFrameMain } from '#shell'
 import type { SlotTag } from '../../shared/frameCarrier/wire'
 
 /** One producer texture: its NT handle in the addon's wire bytes, its size and

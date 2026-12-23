@@ -13,9 +13,14 @@ import {
   CANVAS_MIN,
   DEFAULT_CANVAS,
   FPS_OPTIONS,
-  RESOLUTION_PRESETS,
+  CANVAS_RATIOS,
   canvasSizeError,
   formatFps,
+  isPresetSize,
+  ratioOf,
+  resolutionPresets,
+  resolutionPresetsFor,
+  withRatio,
 } from "./canvasPresets";
 import { STANDARD_HEIGHTS } from "../render/exportSettings";
 import { formatTimecode, parseTimecode, timeUsAtFrame } from "../frames";
@@ -79,14 +84,28 @@ describe("frame rates", () => {
 });
 
 describe("resolution ladder", () => {
-  it("is export's downscale ladder widened to 16:9, largest first", () => {
-    expect(RESOLUTION_PRESETS.map((p) => p.height)).toEqual([...STANDARD_HEIGHTS]);
+  it.each(CANVAS_RATIOS)("$w:$h puts export's downscale ladder on the short side", (ratio) => {
+    const presets = resolutionPresets(ratio);
+    expect(presets.map((p) => Math.min(p.width, p.height))).toEqual([...STANDARD_HEIGHTS]);
+    // Even rounding must not make a preset read as another shape, or as none.
+    for (const p of presets) expect(ratioOf(p)).toBe(ratio);
+  });
+
+  it("keeps the definition when the shape changes, and restarts at 1080 off the ladder", () => {
+    const [vertical] = CANVAS_RATIOS;
+    expect(withRatio({ width: 1280, height: 720 }, vertical)).toEqual({ width: 720, height: 1280 });
+    expect(withRatio({ width: 1000, height: 300 }, vertical)).toEqual({ width: 1080, height: 1920 });
+  });
+
+  it("lists upright sizes for an upright canvas of no offered shape", () => {
+    expect(isPresetSize({ width: 1000, height: 1920 })).toBe(false);
+    expect(resolutionPresetsFor({ width: 1000, height: 1920 })).toContainEqual({ width: 1080, height: 1920 });
   });
 
   /// An odd width would be silently shaved by the encoder's `makeEven` at export
   /// time — the project would render one pixel narrower than it was authored.
   it("offers no dimension an encoder would have to shave", () => {
-    for (const p of RESOLUTION_PRESETS) {
+    for (const p of CANVAS_RATIOS.flatMap(resolutionPresets)) {
       expect(canvasSizeError(p.width, p.height), `${p.width}x${p.height}`).toBeNull();
     }
   });
@@ -127,11 +146,7 @@ describe("canvasSizeError", () => {
 /// already showing — for the default nobody chose.
 describe("DEFAULT_CANVAS", () => {
   it("sits on both ladders", () => {
-    expect(
-      RESOLUTION_PRESETS.some(
-        (p) => p.width === DEFAULT_CANVAS.width && p.height === DEFAULT_CANVAS.height,
-      ),
-    ).toBe(true);
+    expect(isPresetSize(DEFAULT_CANVAS)).toBe(true);
     expect(
       FPS_OPTIONS.some((f) => f.num === DEFAULT_CANVAS.fpsNum && f.den === DEFAULT_CANVAS.fpsDen),
     ).toBe(true);

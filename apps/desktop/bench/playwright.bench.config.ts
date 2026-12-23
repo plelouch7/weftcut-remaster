@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 import os from 'node:os'
 import path from 'node:path'
 
-/// The bench is not a test suite: it lives outside `e2e/electron` (the e2e
+/// The bench is not a test suite: it lives outside `e2e/specs` (the e2e
 /// config's testDir) and matches only its own entry file, so neither
 /// `npm run e2e` nor CI can pick it up. Start it through `npm run bench`, which
 /// supplies the run matrix in WEFTCUT_BENCH_PLAN.

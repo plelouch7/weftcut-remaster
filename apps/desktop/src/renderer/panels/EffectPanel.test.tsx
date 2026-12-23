@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "../i18n";
 import type { LayerSummary, TrackSummary } from "../ipc";
 
@@ -81,6 +81,7 @@ describe("EffectPanel boundary", () => {
     render(
       <EffectPanel
         tracks={[trackWithLayer("Color", 2)]}
+        links={[]}
         selectedLayerId="layer-1"
         currentTimeUs={2_000_000}
         onMutated={async () => {}}
@@ -99,6 +100,7 @@ describe("EffectPanel boundary", () => {
     render(
       <EffectPanel
         tracks={[]}
+        links={[]}
         selectedLayerId={null}
         currentTimeUs={0}
         onMutated={async () => {}}
@@ -116,6 +118,7 @@ describe("EffectPanel boundary", () => {
     render(
       <EffectPanel
         tracks={[trackWithLayer("Audio")]}
+        links={[]}
         selectedLayerId="layer-1"
         currentTimeUs={0}
         onMutated={async () => {}}
@@ -134,6 +137,7 @@ describe("EffectPanel boundary", () => {
     render(
       <EffectPanel
         tracks={[trackWithLayer("Color")]}
+        links={[]}
         selectedLayerId="layer-1"
         currentTimeUs={0}
         onMutated={async () => {}}
@@ -143,5 +147,46 @@ describe("EffectPanel boundary", () => {
     const kinds = (screen.getByTestId("effect-chain").getAttribute("data-kinds") ?? "").split(",");
     expect(kinds.length).toBeGreaterThan(0);
     expect(kinds.some((k) => k.startsWith("audio."))).toBe(false);
+  });
+
+  describe("a video clip with its sound on a linked Audio Layer", () => {
+    const layer = (id: string, kind: "VideoClip" | "Audio", media_id: string): LayerSummary => ({
+      ...trackWithLayer("Audio").layers[0]!,
+      id,
+      kind,
+      params: { kind, media_id } as LayerSummary["params"],
+    });
+    const tracks = (): TrackSummary[] => [
+      { ...trackWithLayer("Color"), id: "v", layers: [layer("video", "VideoClip", "m1")] },
+      { ...trackWithLayer("Audio"), id: "a", layers: [layer("music", "Audio", "m2"), layer("sound", "Audio", "m1")] },
+    ];
+    const panel = (layer_ids: string[], selected = "video") => (
+      <EffectPanel
+        tracks={tracks()}
+        links={[{ id: "link", layer_ids }]}
+        selectedLayerId={selected}
+        currentTimeUs={0}
+        onMutated={async () => {}}
+      />
+    );
+    const chain = () => screen.getByTestId("effect-chain");
+
+    it("opens on the picture and switches to the clip's own sound", () => {
+      render(panel(["video", "music", "sound"]));
+      expect(chain().getAttribute("data-layer-id")).toBe("video");
+      fireEvent.click(screen.getByRole("tab", { name: "Sound" }));
+      expect(chain().getAttribute("data-layer-id")).toBe("sound");
+      expect(chain().getAttribute("data-kinds")).toContain("audio.voice_enhance");
+      fireEvent.click(screen.getByRole("tab", { name: "Picture" }));
+      expect(chain().getAttribute("data-layer-id")).toBe("video");
+    });
+
+    it("offers no switch without a linked sound, or on the Audio Layer itself", () => {
+      const { rerender } = render(panel(["other"]));
+      expect(screen.queryByRole("tab")).toBeNull();
+      rerender(panel(["video", "sound"], "sound"));
+      expect(screen.queryByRole("tab")).toBeNull();
+      expect(chain().getAttribute("data-layer-id")).toBe("sound");
+    });
   });
 });

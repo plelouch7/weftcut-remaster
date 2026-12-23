@@ -2,8 +2,9 @@
 
 Building WeftCut needs Node 24+ (`.nvmrc` pins the CI version), the Rust
 toolchain, Go, and per-OS native build tools for the two napi addons
-(`@weftcut/core`, `@weftcut/native-decode`). Electron bundles its own Chromium;
-there is no webview runtime to install.
+(`@weftcut/core`, `@weftcut/native-decode`). The app itself builds and runs on
+Windows only; the native crates and the unit suite also build on macOS and
+Linux. Pages run in the WebView2 runtime, which Windows 11 has.
 
 `rust-toolchain.toml` pins Rust 1.98.1 with the `wasm32-unknown-unknown`
 target (`npm run build:wasm`); `rustup` installs both on the first build.
@@ -11,14 +12,13 @@ target (`npm run build:wasm`); `rustup` installs both on the first build.
 Go builds the `weftcut` binary (`apps/desktop/cli`, `npm run build:cli`), the
 stdio MCP server the app ships. `apps/desktop/cli/go.mod` names the version;
 the module uses the standard library alone, so there is nothing to download
-beyond the toolchain. `npm run dev` runs without it (the Agent panel then
-offers HTTP only); `npm run build` (so `build:e2e` and packaging too),
-`npm run check` and the unit suite need it.
+beyond the toolchain. `npm run dev`, `npm run build` (so `build:e2e` and
+packaging too), `npm run check` and the unit suite need it.
 
 ```sh
 npm install         # JS dependencies only; does not build native code
-npm run bootstrap   # Electron binary, both ffmpeg sets, both napi addons
-npm run dev         # eval wasm, then electron-vite dev
+npm run bootstrap   # both ffmpeg sets, both napi addons
+npm run dev         # build everything, then start the app
 ```
 
 `bootstrap` fetches the version-pinned GPL ffmpeg/ffprobe sidecar into
@@ -44,7 +44,7 @@ Rust under `native/`; cargo builds incrementally.
 
 ## macOS
 
-macOS 13 or newer, Apple Silicon (the only shipped Mac build).
+For the native crates and the unit suite, on Apple Silicon.
 
 1. Xcode Command Line Tools: `xcode-select --install` (also provides libclang).
 2. Rust: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`.
@@ -80,26 +80,25 @@ Re-run `npm run bootstrap` without the variable to return to portable addons.
 ## ffmpeg at runtime
 
 Main prepends the bundled sidecar directory to `PATH`; an `ffmpeg` sitting next
-to the Electron executable is refused while another is reachable
+to the host executable is refused while another is reachable
 (`native/src/ffmpeg/mod.rs`). With none reachable, Windows and macOS fall back
 to `ffmpeg-sidecar`'s `auto_download`, which uses `ureq` and fails behind a
 SOCKS proxy (`ALL_PROXY=socks5h://...`): install ffmpeg (`winget install -e --id
 Gyan.FFmpeg`, `brew install ffmpeg`) or clear the proxy variables. Linux never
 auto-downloads; run `npm run ffmpeg:fetch --workspace apps/desktop` or install
-the distro package. Model downloads go through Electron's network stack and do
-honor system proxies.
+the distro package. Model downloads run in the host process and do not read the
+system proxy settings.
 
 ## Packaging and icons
 
 ```sh
-npm run package     # both addons (release), electron-vite build, electron-builder
+npm run package     # addons, page, host and installer
 ```
 
-Output lands in `apps/desktop/release/`: NSIS on Windows, AppImage + deb on
-Linux, dmg on macOS. Release flow: [releases.md](releases.md).
+The installer lands in `apps/desktop/src-tauri/target/release/bundle/nsis/`.
+Release flow: [releases.md](releases.md).
 
 The brand icon is `apps/desktop/src/renderer/public/icons/icon.svg` (also the
-favicon and start-screen mark). electron-builder needs a raster, so
-`apps/desktop/build/icon.png` (1024x1024) is committed, generated with
-`npm run gen:icons --workspace apps/desktop` (rasterized by Electron's own
-canvas). Re-run and commit after changing the SVG.
+favicon and start-screen mark). The executable and installer use the rasters in
+`apps/desktop/src-tauri/icons/`, which `npx tauri icon build/icon.png` writes from a 1024 px PNG
+of it. Re-run and commit after changing the SVG.

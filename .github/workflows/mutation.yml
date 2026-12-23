@@ -25,7 +25,7 @@ jobs:
     # tests across hundreds of mutants); cap well under the 6h default.
     timeout-minutes: 60
     # OS-independent: the mutated code is pure-TS state logic. One leg (Linux) is
-    # enough. Standalone cargo tests run separately in electron-ci on every OS
+    # enough. Standalone cargo tests run separately in ci.yml on every OS
     # with test-noop; this job loads the production addon through Vitest.
     runs-on: ubuntu-latest
     defaults:
@@ -54,9 +54,7 @@ jobs:
       # npm ci at the workspace root: the root package-lock.json covers all
       # workspaces (there is no apps/desktop/package-lock.json). .npmrc sets
       # ignore-scripts=true, so no lifecycle script or pre/post hook runs here —
-      # whatever the build needs is an explicit step below. No electron:install:
-      # the vitest suite never loads Electron (see vitest.config.ts), so unlike
-      # electron-ci this job needs no Electron binary.
+      # whatever the build needs is an explicit step below.
       - name: Install dependencies
         working-directory: .
         run: npm ci
@@ -69,7 +67,7 @@ jobs:
       #
       # This job has no LGPL ffmpeg tree and no libclang, so it declines the decode
       # addon — a component the vitest suite only ever loads opportunistically —
-      # and therefore cannot publish: the electron-ci legs own that key.
+      # and therefore cannot publish: the ci.yml legs own that key.
       - uses: ./.github/actions/rust-artifacts
         with:
           decode: false

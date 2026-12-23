@@ -1,9 +1,9 @@
 {
-  // Electron MAIN process + the electron-vite config. Deliberately NO `DOM`
+  // The MAIN process. Deliberately NO `DOM`
   // lib: the main process has no document/window, so accidental DOM use here is
   // now a type error (preload, which DOES run in the renderer's DOM context, has
   // its own tsconfig.preload.json). Web-platform globals the main process does
-  // use legitimately (Response/ReadableStream/URL for the weftcut-media
+  // use legitimately (Response/ReadableStream/URL for the motif
   // protocol) come from @types/node, not DOM.
   //
   // `references: tsconfig.web.json` + `disableSourceOfProjectReferenceRedirect`
@@ -31,6 +31,6 @@
     // not the renderer source — avoids pulling web-platform types into main.
     "disableSourceOfProjectReferenceRedirect": true
   },
-  "include": ["electron.vite.config.ts", "src/main/**/*.ts", "src/cli/**/*.ts"],
+  "include": ["src/main/**/*.ts", "src/cli/**/*.ts", "src/shell/**/*.ts"], "exclude": ["src/shell/preload.ts", "src/shell/display-media.ts"],
   "references": [{ "path": "./tsconfig.web.json" }, { "path": "./tsconfig.shared.json" }]
 }

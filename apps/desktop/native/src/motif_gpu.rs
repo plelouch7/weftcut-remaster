@@ -82,7 +82,7 @@ impl MotifGpuPool {
     }
 
     /// Copy an OSR texture's top-left slot-sized picture into our own pool before
-    /// releasing Electron's scarce capture surface. Completion includes the GPU
+    /// releasing the shell's scarce capture surface. Completion includes the GPU
     /// copy, not just submission.
     #[napi]
     pub async fn copy(&self, handle: Buffer) -> napi::Result<()> {

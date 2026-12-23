@@ -1,7 +1,7 @@
 import path from 'node:path'
 
 // Pure path-containment logic for the fs:* IPC guard (see src/main/index.ts).
-// No `electron` import so it stays unit-testable under Vitest.
+// No `#shell` import so it stays unit-testable under Vitest.
 
 const norm =
   process.platform === 'win32'

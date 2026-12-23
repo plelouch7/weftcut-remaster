@@ -5,15 +5,15 @@ export type { CommandError };
 /// Recover the structured refusal from an IPC rejection.
 ///
 /// The main-process actor rejects a refused command with
-/// `Error(JSON.stringify(CommandError))` (ts-actor-host.ts) because Electron's
+/// `Error(JSON.stringify(CommandError))` (ts-actor-host.ts) because the shell's
 /// `invoke` flattens custom Error props — only `message` survives, wrapped in
 /// IPC prose:
 ///
 ///   Error invoking remote method 'backend:invoke': Error: {"error":…}
 ///
 /// The JSON is always the message TAIL (the original message IS the JSON;
-/// Electron only prefixes), so parsing from the first `{` is deterministic and
-/// independent of the prefix wording — an Electron major is free to reword it.
+/// the shell only prefixes), so parsing from the first `{` is deterministic and
+/// independent of the prefix wording — the shell is free to reword it.
 ///
 /// Returns `null` for anything that is not a command refusal (fs errors,
 /// plumbing throws, non-Error rejections): callers fall back to their generic

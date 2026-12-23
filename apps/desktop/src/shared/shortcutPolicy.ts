@@ -1,4 +1,4 @@
-import { chordIdentity, parseChord, toElectronAccelerator } from "./chords";
+import { chordIdentity, parseChord, toAccelerator } from "./chords";
 import { ACTION_DEFS, ACTION_IDS, type ActionId } from "./shortcutDefs";
 import type { KeybindingsMap } from "./keybindings";
 
@@ -6,7 +6,7 @@ export type EffectiveBindings = Record<ActionId, string[]>;
 
 export function isSystemChord(chord: string, mac: boolean): boolean {
   const parsed = parseChord(chord, mac);
-  return !!toElectronAccelerator(chord) &&
+  return !!toAccelerator(chord) &&
     (parsed.meta || parsed.ctrl || parsed.alt || /^F\d+$/.test(parsed.key));
 }
 

@@ -69,6 +69,7 @@ import {
   restackLayer,
   updateLayer,
   type ImportEntry,
+  type LinkSummary,
   type ProjectSummary,
 } from "../ipc";
 import { type MediaReadiness } from "../panels/mediaReadiness";
@@ -376,6 +377,8 @@ function AttributeDockPanel() {
   );
 }
 
+const NO_LINKS: readonly LinkSummary[] = [];
+
 function EffectDockPanel() {
   const contracts = useContracts();
   const runtime = useDockPanelRuntime();
@@ -385,6 +388,7 @@ function EffectDockPanel() {
     <div className="weft-dock-panel-scroll">
       <EffectPanel
         tracks={comp?.tracks ?? []}
+        links={comp?.links ?? NO_LINKS}
         selectedLayerId={contracts.selectedLayerId}
         currentTimeUs={currentTimeUs}
         onMutated={contracts.onMutated}

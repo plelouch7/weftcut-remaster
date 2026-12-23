@@ -1,9 +1,9 @@
 // The app-managed content downloader: stream → verify → install for catalog
 // items (src/shared/content-catalog.ts), plus the install-status derivation
 // `content:list` reports. Every side effect goes through injected deps (fs,
-// http, zip) — no Electron imports and no direct node:fs — so the whole
+// http, zip) — no shell imports and no direct node:fs — so the whole
 // lifecycle is unit-testable in-memory (the dataRootMigration.ts discipline).
-// The production adapters (Electron net.fetch, node:fs, fflate) are built at
+// The production adapters (the shell's net.fetch, node:fs, fflate) are built at
 // the call site in src/main/index.ts.
 //
 // Layout it owns:
@@ -74,7 +74,7 @@ export interface ContentHttpResponse {
  * GET the url; with `rangeStart` set, send `Range: bytes=<rangeStart>-`. Must
  * throw on network failure and must NOT throw on an HTTP status — the resume
  * logic decides what a 200/206/416 means. Must respect the AbortSignal (the
- * production Electron net.fetch adapter does natively).
+ * production the shell's net.fetch adapter does natively).
  */
 export interface ContentHttp {
   get(

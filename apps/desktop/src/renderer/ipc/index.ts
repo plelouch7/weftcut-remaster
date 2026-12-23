@@ -84,6 +84,15 @@ export function updatePathTransform(layerId: string, dx: number, dy: number, ent
 
 import type { ExportSettings } from "../render/exportSettings";
 import type { ModelsView, ModelUseRequest, ModelFamily } from "../../shared/inference-models";
+import type { SocialConnectRequest, SocialNetwork, SocialPostRequest, SocialPostResult, SocialStatus, SocialTarget } from "../../shared/social";
+/// Raw: a post touches no project, and the edit barrier could report one that
+/// went through as failed.
+export const socialStatus = (): Promise<SocialStatus> => invokeRaw("social_status");
+export const socialConnect = (request: SocialConnectRequest): Promise<void> => invokeRaw("social_connect", { ...request });
+export const socialDisconnect = (network: SocialNetwork, forget: boolean): Promise<void> => invokeRaw("social_disconnect", { network, forget });
+export const socialTarget = (network: SocialNetwork): Promise<SocialTarget> => invokeRaw("social_target", { network });
+export const socialPost = (request: SocialPostRequest): Promise<SocialPostResult> => invokeRaw("social_post", { ...request });
+export const socialCancel = (network: SocialNetwork): Promise<void> => invokeRaw("social_cancel", { network });
 export const modelsUnselect = (family: ModelFamily): Promise<void> => invoke("models_unselect", { family });
 export const modelsClearDownloads = (id: string): Promise<void> => invoke("models_clear_downloads", { id });
 export const modelsList = (): Promise<ModelsView> => invoke("models_list");
@@ -2153,7 +2162,7 @@ export async function reinstallSkills(): Promise<SkillsInstallView> {
 // ============================================================
 // Video understanding — the describe run's parameters, which Settings → Video
 // understanding edits beside the model picker (the models_* channels). Both
-// channels are intercepted in Electron main. VlmDescribeFocus is single-sourced
+// channels are intercepted in main. VlmDescribeFocus is single-sourced
 // in src/shared/vlm-config.ts because it is both a persisted setting and a
 // `describe_clip` wire tag, and two spellings of it would drift.
 // ============================================================

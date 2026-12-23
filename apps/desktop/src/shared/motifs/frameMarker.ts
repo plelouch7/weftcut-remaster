@@ -18,7 +18,7 @@ export const FRAME_MARKER_PIXELS = 48
 /// low byte, one bit per opaque black or white pixel. The id is DOM; a new
 /// window's first commits can carry it while every canvas of the page, the
 /// Motif's included, is still missing, and that commit never fills in
-/// (docs/notes/electron-chromium-behavior.md#a-new-capture-windows-first-commits-can-omit-its-canvases).
+/// (docs/notes/chromium-behavior.md#a-new-capture-windows-first-commits-can-omit-its-canvases).
 /// A commit that shows the witness for its id shows the page's canvases.
 export const FRAME_WITNESS_PIXELS = 8
 

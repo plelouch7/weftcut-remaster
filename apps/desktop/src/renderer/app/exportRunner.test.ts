@@ -101,7 +101,8 @@ const translate = translatorFor(enUS);
 /// The runner's `t` for a user whose UI is in Chinese.
 const translateZh = translatorFor(zhCN);
 
-vi.mock("react-i18next", () => ({
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: translate, i18n: { resolvedLanguage: "en-US" } }),
 }));
 

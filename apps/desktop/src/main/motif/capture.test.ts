@@ -1,23 +1,21 @@
-// `electron` can't load under Vitest, so `BrowserWindow` is stubbed down to what
+// `#shell` can't load under Vitest, so `BrowserWindow` is stubbed down to what
 // `buildHost` + `hardenWindow` touch, and the CDP `debugger` to canned replies.
 // The fake paints like an offscreen host: after each render, a paint carrying
 // the frame's id and canvas witness in its marker row, as a shared texture or a bitmap by the
-// host's kind. Like Electron's, a destroyed window paints no more and throws
+// host's kind. Like the shell's, a destroyed window paints no more and throws
 // "Object has been destroyed" from every call into it. Behavior flags let each test script the failure it needs (slow
 // render, withheld paint, wedged ready-probe); `opened`/`renderCalls` count the
 // side effects under test.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { EventEmitter } from 'node:events'
 import { PNG } from 'pngjs'
-import type { Session } from 'electron'
 import { FRAME_MARKER_PIXELS, FRAME_MARKER_READ_PIXELS, frameMarkerBits, frameMarkerRows, frameWitnessBits } from '../../shared/motifs/frameMarker'
 import { MotifError } from '../../shared/motifs/errors'
 
 let opened = 0
-let lastHost: EventEmitter | null = null
 /// The last window built, and whether the code under test destroyed it.
 /// `silent`: the window paints no more, like a host gone silent.
-let lastWindow: { destroyed: boolean; silent: boolean; session: unknown } | null = null
+let lastWindow: { destroyed: boolean; silent: boolean } | null = null
 /// Whether the last host built takes shared textures (else bitmaps).
 let lastHostTexture = false
 /// The last `__motifRender(tSec, props, meta)` expression sent to the host —
@@ -67,7 +65,7 @@ let released = 0
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /// The app's memory as the capturer reads it: the process tree's last sample,
-/// pressure, and each renderer's working set by pid (KiB, as Electron reports).
+/// pressure, and each renderer's working set by pid (KiB, as the shell reports).
 const memory = vi.hoisted(() => ({
   processMib: null as number | null,
   pressured: false,
@@ -123,7 +121,7 @@ function bitmap(id: number | null, surface: number, size: { width: number; heigh
   }
 }
 
-vi.mock('electron', () => {
+vi.mock('#shell', () => {
   class FakeBrowserWindow {
     texture: boolean
     /// The shell page loaded last.
@@ -141,7 +139,7 @@ vi.mock('electron', () => {
     destroyed = false
     silent = false
     pid = opened + 1000
-    /// Throws as Electron does for a call into a destroyed window.
+    /// Throws as the shell does for a call into a destroyed window.
     alive = (): void => { if (this.destroyed) throw new TypeError('Object has been destroyed') }
     webContents = Object.assign(new EventEmitter(), {
       setZoomFactor: () => {},
@@ -171,7 +169,6 @@ vi.mock('electron', () => {
         if (wait) setTimeout(emit, wait)
         else queueMicrotask(emit)
       },
-      setWindowOpenHandler: () => {},
       debugger: {
         attach: () => { this.alive() },
         detach: () => { this.alive() },
@@ -222,15 +219,11 @@ vi.mock('electron', () => {
         },
       },
     })
-    /// The session the window was opened in.
-    session: unknown
-    constructor(options: { width: number; height: number; webPreferences: { offscreen: unknown; session?: unknown } }) {
+    constructor(options: { width: number; height: number; webPreferences: { offscreen: unknown } }) {
       opened++
-      this.session = options.webPreferences.session
       this.size = contentSize = { width: options.width, height: options.height }
       this.texture = typeof options.webPreferences.offscreen === 'object'
       lastHostTexture = this.texture
-      lastHost = this.webContents
       lastWindow = this
     }
     loadURL = async (url: string): Promise<void> => {
@@ -256,9 +249,6 @@ const emptyStore: MotifCapturerDeps['store'] = {
   pin: () => ({ release: () => {} }),
 }
 
-/** Stands for the capture partition (captureSession.ts). */
-const CAPTURE_SESSION = { partition: 'motif-capture' } as unknown as Session
-
 /// A capturer of its own per test, with the runtime registered and the native
 /// marker reader present; `deps` replaces any of its seams.
 function newCapturer(deps: Partial<MotifCapturerDeps> = {}) {
@@ -266,7 +256,6 @@ function newCapturer(deps: Partial<MotifCapturerDeps> = {}) {
     tuning: MOTIF_TUNING_DEFAULTS,
     store: emptyStore,
     runtimeSource: () => '/* clock-takeover runtime */',
-    session: CAPTURE_SESSION,
     markerReader: { read: readMarker },
     textureReader: null,
     ...deps,
@@ -322,11 +311,6 @@ describe('MotifCapturer', () => {
     const before = opened
     await expect(capturer.capturePng(args, bg)).resolves.toBe('UE5H')
     expect(opened).toBe(before + 1)
-  })
-
-  it("opens every host in the capturer's session, never the editor's default", async () => {
-    await capturer.capturePng(args, bg)
-    expect(lastWindow?.session).toBe(CAPTURE_SESSION)
   })
 
   it('allows a setup longer than a command\'s deadline but bounds initialization and each frame independently', async () => {
@@ -948,20 +932,6 @@ describe('MotifCapturer', () => {
     } finally { paintDelayMs = 0; skippedPaints.clear() }
   })
 
-  it('lets the shell\'s frame load only the Motif it was built for', async () => {
-    await capturer.capturePng({ ...args, motifId: 'framed', contentHash: 'v7' }, bg)
-    const navigate = (url: string, isMainFrame = false) => {
-      const event = { url, isMainFrame, preventDefault: vi.fn() }
-      lastHost!.emit('will-frame-navigate', event)
-      return event.preventDefault.mock.calls.length > 0
-    }
-    expect(navigate('motif://framed/index.html?v=v7')).toBe(false)
-    expect(navigate('motif://other/index.html?v=v7')).toBe(true)
-    expect(navigate('motif://framed/assets/x.html')).toBe(true)
-    expect(navigate('https://example.com/')).toBe(true)
-    expect(navigate('motif://framed/.weftcut-capture-host.html', true)).toBe(false) // the top frame is hardenWindow's
-  })
-
   it('another content version of a Motif loads in the same window, after its frames in flight', async () => {
     const v1 = 'a'.repeat(64), v2 = 'b'.repeat(64)
     const held: string[] = [], released: string[] = []
@@ -983,13 +953,6 @@ describe('MotifCapturer', () => {
     expect(loads).toEqual(['load:versioned', expect.stringMatching(/^paint:/), 'load:versioned', expect.stringMatching(/^paint:/)])
     expect(held).toEqual(['a', 'b'])
     expect(released).toEqual(['a'])
-    const navigate = (url: string) => {
-      const event = { url, isMainFrame: false, preventDefault: vi.fn() }
-      lastHost!.emit('will-frame-navigate', event)
-      return event.preventDefault.mock.calls.length > 0
-    }
-    expect(navigate(`motif://versioned/.revisions/${v2}/index.html?v=${v2}`)).toBe(false)
-    expect(navigate(`motif://versioned/.revisions/${v1}/index.html?v=${v1}`)).toBe(true)
     expect(capturer.diagnostics()).toMatchObject({ hostBuilds: 1, hostSwaps: 1, pageLoads: 2, hostEvictions: 0 })
     capturer.shutdown()
     expect(released).toEqual(['a', 'b'])

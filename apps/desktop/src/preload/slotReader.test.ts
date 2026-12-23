@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SharedTextureImported } from 'electron'
+import type { SharedTextureImported } from '#shell/preload'
 import { createSlotReader } from './slotReader'
 
 /** A received texture whose frames say which texture they came from. */

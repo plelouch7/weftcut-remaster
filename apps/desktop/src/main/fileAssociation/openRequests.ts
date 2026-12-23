@@ -3,7 +3,7 @@
 // window empties it (`fileOpen:take`), so a request made before the window
 // listens is kept rather than lost. The window can only take: no path reaches
 // the inbox from the renderer.
-import type { App } from 'electron'
+import type { App } from '#shell'
 import { isOpenTarget, openTargetFromArgv, openTargetFromHandoff } from './openTarget.js'
 
 export interface OpenRequestInbox {

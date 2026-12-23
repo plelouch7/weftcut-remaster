@@ -173,7 +173,7 @@ export const MOTIF_RUNTIME_SOURCE: string = String.raw`
   var def = null, didSetup = false, lastPropsKey = null;
   // Decoder workers belong to one setup. They must not outlive it and mutate
   // later frames on a real clock. This is lifecycle management, not a sandbox:
-  // the protocol CSP and Electron isolation confine their capabilities.
+  // the protocol CSP and the capture window's isolation confine their capabilities.
   var setupActive = false, rejectWorker = null;
   var workers = new Set();
   var NativeWorker = window.Worker;
@@ -299,7 +299,7 @@ export const MOTIF_RUNTIME_SOURCE: string = String.raw`
     } finally { retireWorkers(); }
   };
 
-  // Driven from the Electron main process (main/motif/captureHost.ts) via CDP
+  // Driven from the main process (main/motif/captureHost.ts) via CDP
   // Runtime.evaluate(awaitPromise:true), through the capture host shell.
   // Resolves once setup (once-per-props), frame(t) and the seek to t
   // (seconds) have run; the shell's frame id proves which commit shows it.

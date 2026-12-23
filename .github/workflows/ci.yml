@@ -1,0 +1,1208 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  # Drafts run nothing: release-plan, checks and rust-test skip them and the
+  # rest follow through `needs`. ready_for_review starts the
+  # suite. converted_to_draft is here to cancel a run in flight: its own run takes
+  # the same concurrency group, cancels the old one and skips everything.
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  # Nightly full sweep: runs the @matrix tier that the per-PR e2e run drops
+  # (what earns the tag: apps/desktop/e2e/README.md §Tiers). Same job, no
+  # duplicated setup: only WEFTCUT_E2E_FULL differs (see the e2e step).
+  schedule:
+    - cron: '0 4 * * *' # 04:00 UTC daily
+  # Partial runs for CI iteration: pick one OS, scope the e2e suite (spec
+  # files, -g filters, --full), skip packaging. Defaults reproduce a push run.
+  workflow_dispatch:
+    inputs:
+      os:
+        description: 'Runner set of the native tests; the E2E suite always runs on Windows'
+        type: choice
+        options: [all, windows-latest, ubuntu-latest, macos-latest]
+        default: all
+      e2e_args:
+        description: 'Extra args for npm run e2e; quote a value with spaces: -g "edge drop"'
+        type: string
+        default: ''
+      package:
+        description: 'Package the installer (unsigned)'
+        type: boolean
+        default: true
+      full:
+        description: 'Include @matrix tests while preserving the slices'
+        type: boolean
+        default: false
+      # The switches `e2e_args` cannot reach: these tests are selected by an
+      # environment variable, not by an argument (see the e2e step's env).
+      decode_e2e:
+        description: 'Run the native-decode gates (also enabled nightly)'
+        type: boolean
+        default: false
+      load_e2e:
+        description: 'Run the CPU-load measurement in motif-capture-load.spec.ts'
+        type: boolean
+        default: false
+
+# Only the final release job can write repository contents.
+permissions:
+  contents: read
+
+# Collapse redundant PR/scheduled runs. event_name is in the key so the nightly
+# @matrix sweep and a same-ref push can never cancel each other —
+# schedule/dispatch runs group only among themselves.
+#
+# main pushes run PER COMMIT, not in sequence: the sha is in their key, so two
+# pushes never queue behind each other. Serialising the whole workflow was how a
+# single wedged leg (77 minutes to its timeout) made the NEXT push wait 24 minutes before its first job started.
+# The one thing that must not run twice at once — publishing a release — is
+# serialised where it happens, by the `release` job's own concurrency group,
+# and `release.mjs publish` re-reads the published set at that point so a
+# version a sibling run already shipped is left untouched. Two concurrent push
+# runs do share the account's concurrency cap (see the e2e job's budget note),
+# so they slow each other rather than wait; that is the trade.
+concurrency:
+  # run_id for dispatch: partial runs of DIFFERENT parts must coexist, not
+  # cancel each other.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' && github.run_id) || (github.event_name == 'push' && github.sha) || 'ref' }}
+  # Never cancel a push run: with per-commit groups there is nothing to coalesce,
+  # and a cancelled main run would leave its commit untested.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  release-plan:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # The reuse lookup: pull-request runs' tested-tree markers and the pull
+      # request a push merged.
+      actions: read
+      pull-requests: read
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
+      # 'true' when a pull-request run already passed this push's exact tree:
+      # the test jobs skip and `main-cache` runs instead (ADR 0190). Every
+      # consumer tests it against 'true', so an unset value is a full run.
+      reuse: ${{ steps.reuse.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Validate package versions
+        run: node apps/desktop/scripts/release.mjs validate
+      # Only the push that changes the version publishes (release.mjs
+      # releaseCandidate); every other push plans `publish=false`.
+      - name: Plan release
+        id: plan
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'WeftCut/WeftCut'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: node apps/desktop/scripts/release.mjs plan
+
+      # A release push never reuses: its packages are built and published from
+      # this run's own legs. continue-on-error: a crashed lookup leaves `reuse`
+      # unset, which is a full run.
+      - name: Reuse the pull-request run that tested this tree
+        id: reuse
+        if: steps.plan.outputs.publish == 'false'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node apps/desktop/scripts/ci-reuse.mjs
+
+  e2e:
+    needs: release-plan
+    if: needs.release-plan.outputs.reuse != 'true'
+    # A wedged offscreen capture has hung before (the swiftshader case); cap the
+    # job instead of letting it run to the 6h default. Two
+    # budgets: the `all` slice — a scoped dispatch can put the whole suite
+    # (`--full` included) on a single runner — keeps 90, the longest a green job
+    # can legitimately be. A split leg gets 60: the longest measured leg is
+    # under 40, and Playwright's `maxFailures` (playwright.config.ts) now ends a
+    # broadly broken leg long before either cap, so the cap is for a HUNG leg,
+    # which no headroom helps. A leg that hits the cap reports only "exceeded
+    # the maximum execution time" and hides which specs failed, so the budget
+    # must still clear a slow green leg; re-check it after rebalancing the split.
+    # Coverage cuts belong in the @matrix tier (apps/desktop/e2e/README.md),
+    # not here.
+    timeout-minutes: ${{ matrix.part == 'all' && 90 || 60 }}
+    # The app ships for Windows, so its suite runs there. The pack
+    # (e2e/slices.mjs §LEGS) balances it across exactly these legs, so a leg's
+    # wall clock is the suite over the leg count; GitHub Free allows 20 jobs at
+    # once per billing entity.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        # Which leg of the e2e suite this runner takes. Legs are positional:
+        # apps/desktop/e2e/slices.mjs packs every spec file onto one of them
+        # from the measured cost in e2e/timings.json, so which files `e2e-3`
+        # runs is computed on the runner, not written here. Every leg repeats
+        # the build above it, which is free here — public repo, and the rebuilds
+        # run concurrently, so a build-once-then-fan-out job would only lengthen
+        # the critical path by making that build serial.
+        #
+        # A scoped dispatch collapses to the single `all` slice: `e2e_args` names
+        # its own specs, and running those args once per leg is not a split.
+        part: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.e2e_args != '' && '["all"]' || '["e2e-1", "e2e-2", "e2e-3", "e2e-4", "e2e-5"]') }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/desktop
+
+    steps:
+      # persist-credentials: false — no job here pushes, fetches, or otherwise
+      # talks to the remote after checkout (the one `git` call is a local
+      # `git diff` in the catalog gate), so the token has no reason to sit in
+      # .git/config where any later step or dependency script could read it.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          # Resolved against the repo root, not this job's working-directory.
+          node-version-file: .nvmrc
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      # Go for the `weftcut` binary (apps/desktop/cli, ADR 0165): `npm run build`
+      # builds it, and both the e2e build and the package step below run that.
+      # The version is the module's own `toolchain` line. No cache: the module
+      # has no dependencies, so there is no go.sum to key one on.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/desktop/cli/go.mod
+          cache: false
+
+      # npm ci at the workspace root: root package-lock.json covers all
+      # workspaces including apps/desktop. Running at apps/desktop would fail
+      # because there is no apps/desktop/package-lock.json.
+      #
+      # The repo's .npmrc sets ignore-scripts=true, so this install runs no
+      # lifecycle scripts at all. Anything an install would otherwise do
+      # implicitly is an explicit step below.
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci
+
+      # Cache the fetched ffmpeg/ffprobe so repeat runs skip the CDN download —
+      # ffmpeg:fetch no-ops when the binaries already exist. Keyed on the OS and
+      # the fetch script (which pins FFMPEG_VERSION), so a version/source change
+      # busts the cache. (path is repo-root-relative; cache ignores the job's
+      # working-directory default.) Split restore/save for the reason the
+      # ffmpeg-lgpl pair below gives.
+      - name: Restore ffmpeg cache
+        id: cache-ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: apps/desktop/resources/ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/fetch-ffmpeg.mjs') }}
+
+      - name: Fetch ffmpeg
+        run: npm run ffmpeg:fetch
+
+      - name: Save ffmpeg cache
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: apps/desktop/resources/ffmpeg
+          key: ${{ steps.cache-ffmpeg.outputs.cache-primary-key }}
+
+      - name: Put bundled ffmpeg on PATH
+        # CI runners have no system ffmpeg; the e2e app resolves "ffmpeg" via
+        # PATH. ffmpeg:fetch put it in resources/.
+        shell: bash
+        run: cygpath -w "$PWD/resources/ffmpeg/win" >> "$GITHUB_PATH"
+
+      # ── @weftcut/native-decode ─────────────────────────────────────────────
+      # Split restore/save (not the combined actions/cache) because the combined
+      # action's post-step does NOT save when the job later fails, so every red
+      # run would throw the fetch away and the next run would pay for it again.
+      - name: Restore ffmpeg-lgpl cache
+        id: cache-ffmpeg-lgpl
+        uses: actions/cache/restore@v6
+        with:
+          path: apps/desktop/resources/ffmpeg-lgpl
+          key: ffmpeg-lgpl-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/fetch-ffmpeg-lgpl.mjs') }}
+
+      - name: Fetch LGPL ffmpeg (native-decode)
+        run: npm run ffmpeg:fetch-lgpl
+
+      - name: Save ffmpeg-lgpl cache
+        if: steps.cache-ffmpeg-lgpl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: apps/desktop/resources/ffmpeg-lgpl
+          key: ${{ steps.cache-ffmpeg-lgpl.outputs.cache-primary-key }}
+
+      # Both addons, the conformance analyzer bin and the generated eval wasm —
+      # restored from a cache keyed on the Rust sources, or built here and saved
+      # (.github/actions/rust-artifacts owns the key and the per-artifact why).
+      #
+      # LANDMINE — must stay AFTER the LGPL fetch above: the decode addon's build
+      # reads FFMPEG_DIR from resources/ffmpeg-lgpl/<os>.
+      - uses: ./.github/actions/rust-artifacts
+
+      - name: Put LGPL DLLs on PATH (native-decode runtime)
+        shell: bash
+        run: cygpath -w "$PWD/resources/ffmpeg-lgpl/win/bin" >> "$GITHUB_PATH"
+
+      # FAIL-FAST TRIPWIRE. These two are the only checks that stay inline: ~5 s
+      # and ~1 s against an 18-minute run is 200:1 leverage against the most
+      # common class of red, and nothing else here is worth booting a Playwright
+      # worker behind. The expensive OS-independent work — vitest, the
+      # build-script suite, cargo test — lives in `checks` / `rust-test`, which
+      # do NOT gate this job.
+      #
+      # Placed after the artifacts (native-decode's generated index.d.ts is a
+      # typecheck input) and before the heavier build/e2e/package.
+      - name: Typecheck (tsc -b)
+        run: npm run typecheck
+
+      # The committed rust-native MCP catalog snapshot must equal what the addon
+      # advertises. The bijection gate reconstructs the live catalog from this
+      # fixture, so a stale fixture is the one drift the suite can't catch itself —
+      # regenerate and diff. Needs only the napi addon (restored above); the fixture
+      # is pinned to LF via .gitattributes, so the diff is byte-clean on every leg.
+      - name: MCP catalog snapshot up to date
+        shell: bash
+        run: npm run mcp:catalog:check
+
+      # The shell's dependencies, compiled. Only the lockfile keys it: cargo
+      # rebuilds the shell itself over a restored tree.
+      - name: Cache the shell's cargo build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: shell-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock', 'rust-toolchain.toml') }}
+
+      # Build the renderer, the host bundles and a debug shell with the E2E hook
+      # compiled in. build:e2e sets VITE_WEFTCUT_E2E itself, so this cannot drift
+      # from what a developer runs — run-e2e.mjs's preflight names this exact
+      # command when out/ is stale.
+      - name: Build app (E2E mode)
+        run: npm run build:e2e
+
+      # Here because the shell compiles only over the built pages and stage/.
+      - name: Test the shell's Rust code
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      # The 232 MB fixture matrix every spec reads. Restored per OS because the
+      # platforms cannot produce the same bytes: each takes its ffmpeg from a
+      # different builder with its own configuration and point release
+      # (fetch-ffmpeg.mjs §SOURCES), and generate.mjs burns counters with the
+      # platform's own monospace font. The SSIM floor and the per-channel colour
+      # ceiling (both set in the E2E step below) were calibrated against them.
+      #
+      # The fetch script is in the key for the same reason: it pins which build
+      # encodes the media, and the AV1 entry's recipe hash embeds that build's
+      # `-encoders` probe outright.
+      #
+      # restore-keys is safe here ONLY because the media is content-addressed:
+      # a partial hit restores an older set, and ensureFixtures then deletes and
+      # regenerates exactly the entries whose recipe hash moved, keeping the
+      # rest. Prefix matching over media skipped on mere existence is how a
+      # stale fixture survives every run that would have caught it.
+      - name: Restore e2e fixture cache
+        id: cache-fixtures
+        uses: actions/cache/restore@v6
+        with:
+          path: apps/desktop/e2e/fixtures/media
+          key: fixtures-${{ runner.os }}-${{ hashFiles('apps/desktop/e2e/fixtures/generate.mjs', 'apps/desktop/e2e/fixtures/generate-fixtures.mjs', 'apps/desktop/scripts/fetch-ffmpeg.mjs') }}
+          restore-keys: fixtures-${{ runner.os }}-
+
+      # Its own step so the cache below can be saved the moment the media
+      # exists, and so the 4 min a cold pass costs is legible on the timeline rather than hidden inside E2E. Placed
+      # after the tripwire above — a broken type must not cost a full generation
+      # first — and after the ffmpeg PATH step, since it spawns a bare `ffmpeg`.
+      #
+      # Playwright's globalSetup calls the same ensureFixtures and keeps doing
+      # so: with the media present and the manifest matching it is a sub-second
+      # no-op, which is what lets local runs, scoped dispatches and the `all`
+      # slice need no special case here.
+      - name: Generate e2e fixtures
+        run: node e2e/fixtures/generate-fixtures.mjs
+
+      # The fixture suite's one real encode: the shot fixture is re-measured with
+      # the editor's own scene filter and held to the cut times and scores its
+      # manifest records. It runs HERE and not only in `checks` because this leg
+      # has a real ffmpeg on PATH (the `checks` job puts none there, so the
+      # test skips there). The other tests in the file inject their ffmpeg and
+      # cost nothing.
+      - name: Shot fixture measures as its manifest records
+        run: node --test e2e/fixtures/generate-fixtures.test.mjs
+
+      # `cache-hit` is 'true' only on an exact key match, so this one condition
+      # covers both a total miss and a restore-keys partial hit — which is what
+      # re-publishes the set under the new key when a recipe is edited.
+      # continue-on-error: every leg races the same key and the losers
+      # get a 409 that must not redden a leg which already did the work. Split
+      # restore/save as the ffmpeg-lgpl pair above explains, and this is the
+      # case that most needs it: the step which goes red is the next one down.
+      - name: Save e2e fixture cache
+        if: steps.cache-fixtures.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: apps/desktop/e2e/fixtures/media
+          key: ${{ steps.cache-fixtures.outputs.cache-primary-key }}
+
+      # The main fixture matrix has its own cached step above; the two
+      # software-lane family gates read from the separate decode-BENCH set,
+      # which nothing generates automatically — a bench run is a local, opt-in
+      # measurement. Without these two files preview-sw-families self-skips, so the ffmpeg engine's software decode of an intra 4:2:2
+      # (DNxHR) and a long-GOP MPEG-2 source would be gated nowhere but on a
+      # dev machine (issue #15 layer 1).
+      #
+      # Only the two rows those gates read: the full 12-row matrix is minutes
+      # of encoding and ~10 GB, most of it for cells only the bench opens. Both
+      # are full 60 s clips because the spec far-seeks to 50 s to strand the
+      # ring before its backward-seek assertion — a shortened cut cannot
+      # satisfy it. ~1.8 GB and ~1-2 min on a 4-vCPU runner.
+      #
+      # One leg, the one that runs the serial project:
+      # preview-sw-families.spec.ts is the only reader of these two rows and is
+      # itself @serial, so on every other leg the minute and the 1.8 GB buy
+      # nothing. That leg is CARRIERS.decodeBench in e2e/slices.mjs, and this
+      # condition has to name it.
+      #
+      # Deliberately NOT cached: 1.8 GB of the repo's 10 GB cache budget for media
+      # that regenerates from a committed script in a minute.
+      - name: Generate software-lane family fixtures (e2e)
+        if: matrix.part == 'e2e-1' || matrix.part == 'all'
+        working-directory: apps/desktop/e2e
+        run: node scripts/gen-decode-bench-fixtures.mjs --only dnxhr-1080,mpeg2-1080
+
+      # Full e2e suite via Playwright.
+      - name: E2E tests
+        shell: bash
+        env:
+          # The @matrix tier (see playwright.config.ts) runs only on the nightly
+          # sweep — per-PR it would blow the job budget. A dispatch opts in by
+          # passing --full in e2e_args instead of getting it implicitly.
+          WEFTCUT_E2E_FULL: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full)) && '1' || '' }}
+          # Dispatch runs are the scoped-diagnosis tool — tap the renderer
+          # console so a wedge reports its last milestone in the job log.
+          WEFTCUT_E2E_CONSOLE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          # The GPU-less runner rasterizes in software, whose shader rounding
+          # shifts smooth regions by ±1-2 LSB — SSIM-visible, PSNR-flat. It
+          # measures ~0.67 healthy; the floor is calibrated to that baseline, and
+          # the color gates' per-channel ceiling likewise (worst measured
+          # 12/255). See e2e/README.md
+          # §Export SSIM floors are environment-calibrated.
+          WEFTCUT_E2E_SSIM_FLOOR: '0.62'
+          WEFTCUT_E2E_COLOR_FAITHFUL_MAX: '16'
+          # The native-decode gates cost minutes a push does not pay: they run
+          # nightly and on a dispatch, which pairs them with e2e_args to select
+          # the three spec files. The preflight preserves this value, including
+          # the empty/off case.
+          WEFTCUT_DECODE_E2E: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.decode_e2e)) && '1' || '' }}
+          # Whether the load crosses the capture deadline depends on the host
+          # (e2e/README.md § Tiers); a dispatch pairs it with
+          # e2e_args=motif-capture-load.spec.ts. Each CI leg runs one test at a
+          # time, so the burners slow no other test.
+          WEFTCUT_E2E_LOAD: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.load_e2e)) && '1' || '' }}
+          # One string, split into words by run-e2e.mjs (splitArgString): a
+          # shell expansion here would split a quoted grep at its spaces.
+          WEFTCUT_E2E_ARGS: ${{ inputs.e2e_args }}
+          PART: ${{ matrix.part }}
+          # Not `OS`: that name is already Windows's own (`Windows_NT`), and this
+          # is the matrix label the pack is keyed on.
+          MATRIX_OS: ${{ matrix.os }}
+        run: |
+          # THE SPLIT lives in e2e/slices.mjs — one home, read here per runner,
+          # by scripts/e2e-split.test.mjs (the gate against a spec that lands on
+          # no runner at all), and by `npm run e2e -- --slice=<name>` for
+          # replaying a red leg locally. Every spec file is packed onto one leg
+          # from the measured cost in e2e/timings.json, so a new spec
+          # needs no entry anywhere and a drifted pack is one snapshot refresh.
+          # playwright.config.ts (§WEFTCUT_E2E_ONLY) carries why this is not
+          # Playwright's own --shard.
+          #
+          # BOTH matrix dimensions go in: the pack is per OS.
+          e2e() { npm run e2e -- "$@"; }
+          # `all` is the scoped-dispatch path: unsplit, and run-e2e.mjs's own
+          # serial-then-parallel plan rather than this step's, with e2e_args
+          # arriving through WEFTCUT_E2E_ARGS.
+          if [ "$PART" = "all" ]; then
+            e2e
+          else
+            # Through a variable rather than `eval "$(...)"` directly: `set -e`
+            # fails a failed ASSIGNMENT but not a failed substitution inside
+            # eval, and an unknown PART must be a red leg — never an empty
+            # restriction under which this one runner repeats the whole suite.
+            SLICE_ENV="$(node e2e/slices.mjs --shell "$PART" "$MATRIX_OS")"
+            eval "$SLICE_ENV"
+            # The serial project owns the machine, so it runs on exactly ONE leg
+            # — CARRIERS.serial in slices.mjs, which the pack gives fewer files
+            # to make room.
+            if [ "$PART" = "e2e-1" ]; then e2e --project=serial; fi
+            # LANDMINE — the slice restriction rides the parallel invocation and
+            # nothing else, which is what the subshell enforces. Exported above
+            # the serial run instead, or written to $GITHUB_ENV, it narrows the
+            # serial project to this leg's files as well; most @serial tests
+            # live elsewhere, and Playwright kills the leg with "No tests found".
+            # The serial project is not sliced at all — it greps @serial across
+            # the whole suite.
+            ( export WEFTCUT_E2E_ONLY="$OWN"; e2e --project=parallel )
+          fi
+
+      # Upload Playwright traces/reports for any failing specs.
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.os }}-${{ matrix.part }}
+          retention-days: 14
+          path: apps/desktop/test-results/**
+
+      # Per-test durations for the run, one JSON per project (playwright.config.ts
+      # §reporter). Its own artifact rather than a path added to test-results-*
+      # above: timings stay separate from the per-app lifecycle diagnostics in
+      # test-results. The live JSONL survives interrupted runs. if: always() so a red or timed-out leg —
+      # the case that motivates looking at cost at all — still publishes them.
+      #
+      # One per leg, and the whole set is what the split is packed from:
+      # `npm run e2e:timings -- <run id>` folds them into e2e/timings.json.
+      - name: Upload e2e timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-timings-${{ matrix.os }}-${{ matrix.part }}
+          retention-days: 14
+          path: apps/desktop/e2e-report/**
+
+      # Deliberately NOT `npm run package`: that script re-runs napi:build +
+      # napi:build:decode for a one-shot local package, and both addons are
+      # already in place. `build` first, for a clean non-E2E bundle (no
+      # VITE_WEFTCUT_E2E). tauri names the installer by version; the release
+      # publishes it under the stable name release.mjs §INSTALLER expects.
+      #
+      # One leg only — riding CARRIERS.package in e2e/slices.mjs. The pack counts
+      # this step's measured wall clock (e2e/timings.json §package) as part of
+      # that leg's load and gives it fewer specs.
+      - name: Package (unsigned)
+        if: (github.event_name != 'workflow_dispatch' || inputs.package) && (matrix.part == 'e2e-2' || matrix.part == 'all')
+        shell: bash
+        run: |
+          npm run build
+          npm run stage
+          npx tauri build
+          mkdir -p release
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe release/WeftCut-win-x64.exe
+
+      # The step above verifies packaging on every push; this one only PERSISTS
+      # the installer, for a release or a manual dispatch: it is large, and
+      # uploading it on every push refills the account's artifact quota.
+      - name: Upload installer
+        if: success() && (matrix.part == 'e2e-2' || matrix.part == 'all') && ((github.event_name == 'workflow_dispatch' && inputs.package) || needs.release-plan.outputs.publish == 'true')
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.os }}
+          retention-days: 5
+          if-no-files-found: error
+          path: apps/desktop/release/WeftCut-win-x64.exe
+
+  release:
+    needs: [release-plan, e2e, checks, unit-linux, rust-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'WeftCut/WeftCut' && needs.release-plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Push runs are per commit (see the workflow's concurrency note), and two
+    # can still reach this job with one version: a bump reverted and pushed
+    # again. Publishing is the one step that must not interleave — a draft
+    # created by one run and uploaded to by another is exactly the "draft
+    # belongs to another commit" refusal in release.mjs — so it alone queues,
+    # never cancels. The second run then finds the version published and leaves
+    # it untouched.
+    concurrency:
+      group: ${{ github.workflow }}-release-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: installer-*
+          path: release-assets
+          merge-multiple: true
+      - name: Validate and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node apps/desktop/scripts/release.mjs publish release-assets
+
+  # The OS-independent TS test work: the unit suite, the build-script suite, and
+  # the two cheap gates the e2e legs also run.
+  #
+  # Deliberately NO `needs:` relationship with `e2e` in either direction — this
+  # job and the matrix start together. Wall clock is the objective, and gating
+  # would put these ~4 min in front of every leg's 18. The accepted cost: a red
+  # unit test here does not stop the e2e matrix, it only reddens the run. The
+  # failure class that WOULD waste the whole matrix is covered instead by the
+  # typecheck tripwire each leg still runs inline.
+  #
+  # Windows: the unit suite carries Windows path-handling coverage, and
+  # `unit-linux` runs it again for the cases Windows skips.
+  # `typecheck` and `mcp:catalog:check` appear here as well as inline in every
+  # e2e leg; the duplication is concurrent, so it costs nothing.
+  checks:
+    needs: release-plan
+    if: ${{ !github.event.pull_request.draft && needs.release-plan.outputs.reuse != 'true' }}
+    # A cold rust-artifacts miss can spend 15 min building the addons and
+    # analyzer before typecheck and the full unit suite even start. Leave
+    # those gates their own budget, plus dependency setup and cache cleanup.
+    timeout-minutes: 30
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      # Go for the `weftcut` binary the unit suite runs (see the e2e job).
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/desktop/cli/go.mod
+          cache: false
+
+      # Root lockfile, as in the e2e job.
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci
+
+      # The unit suite reads both ffmpeg trees, and each reader SKIPS without
+      # its tree, so a missing one loses tests silently instead of reddening.
+      # The sidecar: src/main/audioFx/graph.ffmpeg.test.ts runs the audio-effect
+      # graphs through resources/ffmpeg/win/ffmpeg.exe, found by path. It stays
+      # off PATH, so the build-script step below still skips its one encode.
+      # Both pairs restore + fetch only, no save: the e2e legs own these keys
+      # (see there for the split restore/save rationale) and one fewer racer on
+      # each is free.
+      - name: Restore ffmpeg cache
+        uses: actions/cache/restore@v6
+        with:
+          path: apps/desktop/resources/ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/fetch-ffmpeg.mjs') }}
+
+      - name: Fetch ffmpeg
+        run: npm run ffmpeg:fetch
+
+      # The LGPL set is dlopened, not run:
+      # src/main/export-decode-native.integration.test.ts loads the decode addon,
+      # which resolves the libav family through resources/ffmpeg-lgpl/win/bin
+      # and degrades to `mod = null` on any failure.
+      - name: Restore ffmpeg-lgpl cache
+        uses: actions/cache/restore@v6
+        with:
+          path: apps/desktop/resources/ffmpeg-lgpl
+          key: ffmpeg-lgpl-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/fetch-ffmpeg-lgpl.mjs') }}
+
+      - name: Fetch LGPL ffmpeg (native-decode)
+        run: npm run ffmpeg:fetch-lgpl
+
+      # LANDMINE — must stay AFTER the LGPL fetch above: the decode addon's build
+      # reads FFMPEG_DIR from resources/ffmpeg-lgpl/<os>. Saving is left on: this
+      # job builds the whole set on a miss, so it is a legitimate publisher and
+      # may even warm the key for the e2e legs.
+      - uses: ./.github/actions/rust-artifacts
+
+      - name: Put LGPL DLLs on PATH (native-decode runtime)
+        shell: bash
+        run: cygpath -w "$PWD/resources/ffmpeg-lgpl/win/bin" >> "$GITHUB_PATH"
+
+      - name: Typecheck (tsc -b)
+        run: npm run typecheck
+
+      # `npm run lint` from the repo root, so the github-format annotations carry
+      # repo-relative paths and land on the PR diff.
+      - name: Lint (oxlint)
+        working-directory: .
+        shell: bash
+        run: npx oxlint -c apps/desktop/.oxlintrc.json --format=github apps/desktop/src
+
+      - name: Unused code (knip)
+        run: npm run knip
+
+      # src/cli/integration.test.ts starts out/cli/weftcut.exe as a client would,
+      # and fails by name when it is missing. Built here, natively, by the script
+      # that builds the shipped one.
+      - name: Build weftcut binary
+        run: npm run build:cli
+
+      - name: Unit tests (vitest)
+        run: npm test
+
+      # The build scripts' own node:test suite. Separate from `npm test` because
+      # Vitest's `include` is pinned to the three src/ roots — these live in
+      # apps/desktop/scripts/ and e2e/ and are a different runner, so nothing
+      # else picks them up. They gate pure argv/env planning (E2E gate-flag
+      # splitting, preflight wiring, fixture recipe identity): fast, no build
+      # artifacts, OS-independent. The one exception — the shot fixture's real
+      # encode-and-measure — skips visibly here (no `ffmpeg` on this job's PATH)
+      # and is run for real by every e2e leg after its fixture step.
+      - name: Build-script tests (node:test)
+        run: npm run test:scripts
+
+      - name: MCP catalog snapshot up to date
+        shell: bash
+        run: npm run mcp:catalog:check
+
+  # The unit suite again, on Linux, for the cases `checks` skips on Windows:
+  # POSIX permission bits, symlinks, signals, a script started by its path, a
+  # case-sensitive temp folder. The whole suite rather than those files: the
+  # setup costs the same, and a file list would miss the next such case.
+  # Provisioned as `checks` is, so the addon- and ffmpeg-gated files run here
+  # too instead of skipping. The OS-independent gates stay on `checks` alone.
+  # macOS adds no case of its own here, and its runners are the scarce slots
+  # (see the e2e job's budget note).
+  unit-linux:
+    needs: release-plan
+    if: ${{ !github.event.pull_request.draft && needs.release-plan.outputs.reuse != 'true' }}
+    # A cold rust-artifacts miss builds the addons first, as in `checks`.
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/desktop/cli/go.mod
+          cache: false
+
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci
+
+      # Only a rust-artifacts miss needs it, for the decode addon's bindgen; the
+      # mirror fallback is explained on the rust-test job's copy.
+      - name: Linux deps (libclang)
+        run: |
+          missing=""
+          for pkg in libclang-dev; do dpkg -s "$pkg" >/dev/null 2>&1 || missing="$missing $pkg"; done
+          [ -z "$missing" ] && { echo "already installed: libclang-dev"; exit 0; }
+          try_install() { timeout "$1" sudo apt-get update && timeout "$1" sudo apt-get install -y --no-install-recommends $missing; }
+          if try_install 240; then exit 0; fi
+          echo "apt attempt 1 timed out or failed; dropping the Azure mirror"
+          if [ -f /etc/apt/apt-mirrors.txt ]; then sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt; fi
+          sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true
+          if try_install 600; then exit 0; fi
+          echo "apt attempt 2 timed out or failed; final attempt without a budget"
+          try_install 0
+
+      # Restore + fetch only, as in `checks`, which explains both trees.
+      - name: Restore ffmpeg cache
+        uses: actions/cache/restore@v6
+        with:
+          path: apps/desktop/resources/ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/fetch-ffmpeg.mjs') }}
+
+      - name: Fetch ffmpeg
+        run: npm run ffmpeg:fetch
+
+      - name: Restore ffmpeg-lgpl cache
+        uses: actions/cache/restore@v6
+        with:
+          path: apps/desktop/resources/ffmpeg-lgpl
+          key: ffmpeg-lgpl-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/fetch-ffmpeg-lgpl.mjs') }}
+
+      - name: Fetch LGPL ffmpeg (native-decode)
+        run: npm run ffmpeg:fetch-lgpl
+
+      # LANDMINE — must stay AFTER the LGPL fetch above: the decode addon's build
+      # reads FFMPEG_DIR from resources/ffmpeg-lgpl/<os>.
+      - uses: ./.github/actions/rust-artifacts
+
+      - name: Build weftcut binary
+        run: npm run build:cli
+
+      - name: Unit tests (vitest)
+        run: npm test
+
+  # `cargo test` plus the rustfmt/clippy gate for all three OSes, and the only
+  # remaining consumer of
+  # Swatinem/rust-cache: these tests need `target/`, which the rust-artifacts
+  # OUTPUT cache does not carry. Giving them their own job is what decouples that
+  # 537 MB compilation cache from every e2e leg. Concurrent with the e2e matrix,
+  # for the reason spelled out on `checks`.
+  rust-test:
+    needs: release-plan
+    if: ${{ !github.event.pull_request.draft && needs.release-plan.outputs.reuse != 'true' }}
+    # ~3.5 min warm. The cap covers the two cold paths that dwarf that: macOS
+    # compiling ffmpeg-lgpl from source (~10 min) and a cold rust-cache
+    # compiling the whole workspace.
+    timeout-minutes: 30
+    # Better Rust test logs in CI: full-colour cargo output + backtraces on panic.
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.os != 'all' && format('["{0}"]', inputs.os) || '["windows-latest", "ubuntu-latest", "macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/desktop
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      # Go for the `weftcut` binary's own gates below (see the e2e job).
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/desktop/cli/go.mod
+          cache: false
+
+      # Root lockfile, as in the e2e job. Nothing in this job imports a workspace
+      # dependency — the cargo tests and both fetch scripts below use node
+      # builtins only — so this is uniformity with the other jobs, not a need.
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci
+
+      # libclang-dev is what the media crate's ffmpeg-next build needs
+      # (clang-sys auto-discovers it on Linux; only Windows hard-sets
+      # LIBCLANG_PATH, in the tests below). mesa-vulkan-drivers is lavapipe, the
+      # software Vulkan device the engine's pixel tests draw on.
+      - name: Linux deps (libclang, software Vulkan)
+        if: runner.os == 'Linux'
+        run: |
+          # Install only what the image lacks (libclang-dev is not there), and do not let the runner's Azure apt mirror
+          # set the pace: it has served 2.7 MB in 12 minutes (run 40302096925)
+          # and failed to deliver 28.8 MB in three 5-minute attempts
+          # (40306227783). apt's mirror list only falls through on an ERROR,
+          # never on slowness, so a first attempt with a time budget is followed
+          # by attempts with the Azure mirror removed from the list, the last
+          # one unbounded — a slow install must end in a slow success, not a
+          # red leg.
+          missing=""
+          for pkg in libclang-dev libvulkan1 mesa-vulkan-drivers; do dpkg -s "$pkg" >/dev/null 2>&1 || missing="$missing $pkg"; done
+          [ -z "$missing" ] && { echo "already installed: libclang-dev, software Vulkan"; exit 0; }
+          # `timeout 0` is no limit.
+          try_install() { timeout "$1" sudo apt-get update && timeout "$1" sudo apt-get install -y --no-install-recommends $missing; }
+          if try_install 240; then exit 0; fi
+          echo "apt attempt 1 timed out or failed; dropping the Azure mirror"
+          if [ -f /etc/apt/apt-mirrors.txt ]; then sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt; fi
+          sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true
+          if try_install 600; then exit 0; fi
+          echo "apt attempt 2 timed out or failed; final attempt without a budget"
+          try_install 0
+
+      # Same key as the e2e job's, which owns the keying rationale; split
+      # restore/save for the reason its ffmpeg-lgpl pair gives.
+      - name: Restore ffmpeg cache
+        id: cache-ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: apps/desktop/resources/ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/fetch-ffmpeg.mjs') }}
+
+      - name: Fetch ffmpeg
+        run: npm run ffmpeg:fetch
+
+      - name: Save ffmpeg cache
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: apps/desktop/resources/ffmpeg
+          key: ${{ steps.cache-ffmpeg.outputs.cache-primary-key }}
+
+      - name: Put bundled ffmpeg on PATH
+        # The export / probe / jobs tests shell out to "ffmpeg" and SELF-SKIP
+        # when it is absent, so a runner without it loses coverage silently
+        # rather than going red. ffmpeg:fetch put it in resources/.
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cygpath -w "$PWD/resources/ffmpeg/win" >> "$GITHUB_PATH"
+          elif [ "$RUNNER_OS" = "Linux" ]; then
+            echo "$PWD/resources/ffmpeg/linux" >> "$GITHUB_PATH"
+          else
+            echo "$PWD/resources/ffmpeg/mac" >> "$GITHUB_PATH"
+          fi
+
+      # The decode crate needs this tree twice over: FFMPEG_DIR to build it and
+      # the bundled libav* on the loader path to run its tests. Split
+      # restore/save rather than the combined actions/cache — the e2e job owns
+      # why that split is load-bearing, and it matters most here, where a red
+      # cargo test would otherwise discard macOS's from-source ffmpeg build.
+      - name: Restore ffmpeg-lgpl cache
+        id: cache-ffmpeg-lgpl
+        uses: actions/cache/restore@v6
+        with:
+          path: apps/desktop/resources/ffmpeg-lgpl
+          key: ffmpeg-lgpl-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/fetch-ffmpeg-lgpl.mjs') }}
+
+      - name: Fetch LGPL ffmpeg (native-decode)
+        run: npm run ffmpeg:fetch-lgpl
+
+      - name: Save ffmpeg-lgpl cache
+        if: steps.cache-ffmpeg-lgpl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: apps/desktop/resources/ffmpeg-lgpl
+          key: ${{ steps.cache-ffmpeg-lgpl.outputs.cache-primary-key }}
+
+      - name: Put LGPL DLLs on PATH (native-decode runtime)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cygpath -w "$PWD/resources/ffmpeg-lgpl/win/bin" >> "$GITHUB_PATH"
+
+      # The COMPILATION cache and the toolchain that fills it, rather than
+      # ./.github/actions/rust-artifacts: that action restores build OUTPUTS, and
+      # `cargo test` needs `target/`.
+      #
+      # Third-party actions pinned to immutable commit SHAs (supply-chain
+      # hardening); version in the trailing comment. Bump deliberately at a
+      # checkpoint, not automatically — and in lockstep with the same pins in
+      # .github/actions/rust-artifacts. GitHub-owned actions/* stay on their
+      # major tag.
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch
+        with:
+          # Keep in sync with rust-toolchain.toml and rust-artifacts/action.yml.
+          # No wasm32 target: nothing here builds the wasm leaf.
+          toolchain: '1.98.1'
+          # For the lint step below; the tests themselves need neither.
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          # One workspace covers every crate under test (native/Cargo.toml
+          # members: eval, decode).
+          workspaces: apps/desktop/native
+
+      # The `weftcut` binary's module (apps/desktop/cli): formatting, vet and its
+      # unit tests. In this job because it is the one that runs a native
+      # toolchain's own tests on all three OSes, and the module has a file per
+      # OS family. Before the cargo steps: seconds, against their minutes. cgo
+      # off as in the build (scripts/build-weftcut-cli.mjs), so what is judged is
+      # the program that ships. gofmt exits 0 whatever it finds: the files it
+      # lists are the failure.
+      - name: Go gates (gofmt, vet, test)
+        shell: bash
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          unformatted="$(gofmt -l cli)"
+          if [ -n "$unformatted" ]; then
+            echo "gofmt would rewrite:"
+            echo "$unformatted"
+            exit 1
+          fi
+          go -C cli vet ./...
+          go -C cli test ./...
+
+      # Rust unit tests.  No xvfb needed (headless library tests, no display).
+      # Runs on ALL three OSes. The napi addon crate's `#[napi]` exports would
+      # otherwise leave unresolved `napi_*` symbols in a standalone `cargo test`
+      # binary (fatal on Linux, whose loader resolves imports at startup); the
+      # `test-noop` feature — NAPI-RS's official Cargo-test mode — stubs those
+      # wrappers so the domain logic links and runs identically on every runner.
+      # This replaced the old Linux skip + macOS `-undefined dynamic_lookup` link
+      # hack. test-noop is TEST-ONLY and must never enter napi:build's feature set.
+      # See docs/notes/napi-rs-multiplatform-testing.md.
+      - name: Rust tests
+        shell: bash
+        run: |
+          # weftcut-eval is the shared-math leaf; the snap cross-language golden
+          # lives here now (it moved off the napi crate). Pure Rust, no napi
+          # linkage, so it tests standalone. (Its wasm build is gated separately
+          # via the `checks` job's `npm test` TS goldens, which run the same fixtures.)
+          cargo test -p weftcut-eval --manifest-path native/Cargo.toml
+          cargo test -p weftcut-color --manifest-path native/Cargo.toml
+          cargo test -p weftcut-playback --manifest-path native/Cargo.toml
+          cargo test -p weftcut-video --manifest-path native/Cargo.toml
+          cargo test -p weftcut-project --manifest-path native/Cargo.toml
+          # Media and host tests load FFmpeg dynamically and the media crate
+          # runs bindgen from its build script. A subshell, so none of this
+          # reaches the tests below.
+          (
+            if [ "$RUNNER_OS" = "Windows" ]; then
+              export FFMPEG_DIR="$(cygpath -m "$PWD")/resources/ffmpeg-lgpl/win"
+              export LIBCLANG_PATH="C:\\Program Files\\LLVM\\bin"
+              cargo test -p weftcut-media --manifest-path native/Cargo.toml -- --show-output
+              cargo test -p weftcut-host --manifest-path native/Cargo.toml -- --show-output
+            elif [ "$RUNNER_OS" = "Linux" ]; then
+              export FFMPEG_DIR="$PWD/resources/ffmpeg-lgpl/linux"
+              export LD_LIBRARY_PATH="$PWD/resources/ffmpeg-lgpl/linux/lib"
+              cargo test -p weftcut-media --manifest-path native/Cargo.toml
+              cargo test -p weftcut-host --manifest-path native/Cargo.toml -- --include-ignored --test-threads=1
+            else
+              export FFMPEG_DIR="$PWD/resources/ffmpeg-lgpl/mac"
+              export DYLD_FALLBACK_LIBRARY_PATH="$PWD/resources/ffmpeg-lgpl/mac/lib"
+              cargo test -p weftcut-media --manifest-path native/Cargo.toml -- --test-threads=1
+              cargo test -p weftcut-host --manifest-path native/Cargo.toml -- --test-threads=1
+            fi
+          )
+          # The renderer's pixel tests are ignored by default because they need
+          # a wgpu adapter; Linux runs them on the software one installed above.
+          # Engine loop tests use the same adapter.
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cargo test -p weftcut-engine --manifest-path native/Cargo.toml -- --show-output
+          elif [ "$RUNNER_OS" = "Linux" ]; then
+            cargo test -p weftcut-engine --manifest-path native/Cargo.toml -- --include-ignored
+          else
+            cargo test -p weftcut-engine --manifest-path native/Cargo.toml -- --test-threads=1
+          fi
+          cargo test -p weftcut-conversion --manifest-path native/Cargo.toml
+          cargo test -p weftcut-reaper --manifest-path native/Cargo.toml
+          # weftcut-d3d compiles to an empty crate off Windows. The runner has
+          # no GPU, so its device tests pass by skipping: --show-output prints
+          # their "skipping: no ..." lines, here and in native-decode's run
+          # below. docs/agents/testing.md § Hardware run before a release.
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cargo test -p weftcut-d3d --manifest-path native/Cargo.toml -- --show-output
+          fi
+          # The production feature union is the crate `default` (jobs/export/mcp/
+          # speech — see native/Cargo.toml; motifs migrated to TS and is NOT a Cargo
+          # feature). Features are additive, so `--features test-noop` = defaults +
+          # test-noop, compiling every #[cfg(feature)] module PLUS the standalone-
+          # binary symbol-resolution shim. No hand-kept feature list here — it
+          # tracks Cargo.toml's default automatically. test-noop is test-only.
+          cargo test --manifest-path native/Cargo.toml --lib --bins --features test-noop
+          # Component crate (native-decode): binds N-API sessions to media.
+          # It needs FFMPEG_DIR + libclang to build and the bundled libav*.so/DLL
+          # on the loader path at run (Windows: DLLs already on PATH above; Linux:
+          # LD_LIBRARY_PATH below; macOS: DYLD_FALLBACK_LIBRARY_PATH — SIP strips
+          # DYLD_* only for system-protected binaries, not user test binaries).
+          # Its test-noop is ONLY napi/noop, NOT
+          # napi-derive/noop (see decode/Cargo.toml) — enough to resolve the
+          # standalone binary's napi_* symbols while keeping the ToNapiValue
+          # derives its ThreadsafeFunction<DecodeMsg> params require.
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            FFMPEG_DIR="$(cygpath -m "$PWD")/resources/ffmpeg-lgpl/win" \
+            LIBCLANG_PATH="C:\\Program Files\\LLVM\\bin" \
+            cargo test --manifest-path native/decode/Cargo.toml --features test-noop -- --show-output
+          elif [ "$RUNNER_OS" = "Linux" ]; then
+            FFMPEG_DIR="$PWD/resources/ffmpeg-lgpl/linux" \
+            LD_LIBRARY_PATH="$PWD/resources/ffmpeg-lgpl/linux/lib" \
+            cargo test --manifest-path native/decode/Cargo.toml --features test-noop
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            # VideoToolbox tests share the runner's finite hardware sessions;
+            # run every decode test serially while preserving all hardware
+            # assertions.
+            FFMPEG_DIR="$PWD/resources/ffmpeg-lgpl/mac" \
+            DYLD_FALLBACK_LIBRARY_PATH="$PWD/resources/ffmpeg-lgpl/mac/lib" \
+            cargo test --manifest-path native/decode/Cargo.toml --features test-noop -- --test-threads=1
+          fi
+
+      # The lint gate: rustfmt drift and every default-set clippy lint, on all
+      # targets (tests included), as errors. The baseline is zero on every crate
+      # and OS, and this step is what keeps it there — `cargo build` alone shows
+      # only rustc's own lints, and formatting drift is invisible until checked.
+      # Per OS because decode, media and engine have platform-specific halves
+      # that only that OS compiles. Clippy never links, so the `test-noop` shim
+      # is not needed; media still wants FFMPEG_DIR + libclang because its
+      # ffmpeg-sys-next build script runs bindgen even for a check. Runs after
+      # the tests: a red lint should not hide a red test.
+      - name: Rust lints (rustfmt + clippy, -D warnings)
+        shell: bash
+        run: |
+          cargo fmt --check --all --manifest-path native/Cargo.toml
+          cargo fmt --check --all --manifest-path src-tauri/Cargo.toml
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            export FFMPEG_DIR="$(cygpath -m "$PWD")/resources/ffmpeg-lgpl/win"
+            export LIBCLANG_PATH="C:\\Program Files\\LLVM\\bin"
+          elif [ "$RUNNER_OS" = "Linux" ]; then
+            export FFMPEG_DIR="$PWD/resources/ffmpeg-lgpl/linux"
+          else
+            export FFMPEG_DIR="$PWD/resources/ffmpeg-lgpl/mac"
+          fi
+          cargo clippy --manifest-path native/Cargo.toml --workspace --all-targets -- -D warnings
+
+  # The run page's summary of this run only: key numbers, test gates, failed
+  # and retried-then-passed tests, the job timeline, E2E split balance and
+  # Vitest cost (scripts/ci-summary.mjs). Cross-run trends are not its job.
+  # Nothing needs it, so it never holds back a release; it summarises red runs
+  # too, but not cancelled ones, and like the jobs it covers it skips draft PRs.
+  # release is not waited for: the summary covers the test jobs.
+  summary:
+    needs: [release-plan, checks, unit-linux, rust-test, e2e]
+    # A reused run has no tests to summarise; release-plan's step summary links
+    # the run that tested its tree.
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.release-plan.outputs.reuse != 'true' }}
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The run's job list, its artifacts and the checks / rust-test logs.
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # `gh run download`, not actions/download-artifact: with a single match
+      # (a one-leg dispatch) the action drops the per-artifact directory, and the
+      # script reads OS and leg from that directory's name. No match is no error:
+      # a run whose e2e legs never started simply has no E2E rows.
+      - name: Fetch e2e timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -R ${{ github.repository }} -p 'e2e-timings-*' -D e2e-timings || echo "no e2e-timings artifacts in this run"
+
+      - name: Write the run summary
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-summary.mjs --artifacts ../../e2e-timings
+
+  # What lets a push to main skip its tests (ADR 0190): a pull-request run tests
+  # refs/pull/N/merge, the pull request merged into main as it stood, so when
+  # main has not moved by the merge, the squashed commit holds this exact tree.
+  # Recorded only when every test gate passed: the `if` carries no status
+  # function, so a red or skipped gate skips the upload. The name is what
+  # scripts/ci-reuse.mjs looks up; it trusts a marker only from this workflow's
+  # run on the merged head, never on the name alone. continue-on-error: a lost
+  # marker costs one full run on main, and must not redden a green pull request.
+  tested-tree:
+    needs: [checks, unit-linux, rust-test, e2e]
+    if: github.event_name == 'pull_request'
+    continue-on-error: true
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the tested tree
+        id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha)
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          printf 'tree %s\ncommit %s\n' "$tree" "$GITHUB_SHA" > "$RUNNER_TEMP/tested-tree.txt"
+
+      # overwrite: re-running a failed gate re-runs this job in the same run,
+      # where an earlier attempt may already hold the name.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ci-tested-tree-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/tested-tree.txt
+          retention-days: 14
+          overwrite: true
+
+  # A reused push runs no tests, but main's cache scope is the one every pull
+  # request reads (a pull request's caches are its own), and the rust-artifacts
+  # key changes with every Rust edit. Without this job, every pull-request leg
+  # after a reused Rust merge would rebuild the addons cold until a run on main
+  # saved the key again. On a hit it builds nothing.
+  #
+  # LANDMINE — the LGPL fetch must precede rust-artifacts: the decode addon's
+  # build reads FFMPEG_DIR from resources/ffmpeg-lgpl/<os>.
+  main-cache:
+    needs: release-plan
+    if: needs.release-plan.outputs.reuse == 'true'
+    # A cold miss builds the whole set, as in `checks`.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci
+
+      # The rust-test job's install; its mirror fallback is explained on the
+      # e2e job's.
+      - name: Linux deps (libclang)
+        if: runner.os == 'Linux'
+        run: |
+          missing=""
+          for pkg in libclang-dev; do dpkg -s "$pkg" >/dev/null 2>&1 || missing="$missing $pkg"; done
+          [ -z "$missing" ] && { echo "already installed: libclang-dev"; exit 0; }
+          try_install() { timeout "$1" sudo apt-get update && timeout "$1" sudo apt-get install -y --no-install-recommends $missing; }
+          if try_install 240; then exit 0; fi
+          echo "apt attempt 1 timed out or failed; dropping the Azure mirror"
+          if [ -f /etc/apt/apt-mirrors.txt ]; then sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt; fi
+          sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true
+          if try_install 600; then exit 0; fi
+          echo "apt attempt 2 timed out or failed; final attempt without a budget"
+          try_install 0
+
+      - name: Restore ffmpeg-lgpl cache
+        id: cache-ffmpeg-lgpl
+        uses: actions/cache/restore@v6
+        with:
+          path: apps/desktop/resources/ffmpeg-lgpl
+          key: ffmpeg-lgpl-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/fetch-ffmpeg-lgpl.mjs') }}
+
+      - name: Fetch LGPL ffmpeg (native-decode)
+        run: npm run ffmpeg:fetch-lgpl
+
+      - name: Save ffmpeg-lgpl cache
+        if: steps.cache-ffmpeg-lgpl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: apps/desktop/resources/ffmpeg-lgpl
+          key: ${{ steps.cache-ffmpeg-lgpl.outputs.cache-primary-key }}
+
+      - uses: ./.github/actions/rust-artifacts

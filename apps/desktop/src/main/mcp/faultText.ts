@@ -3,7 +3,7 @@
 // Foreign failure text, said in the error model's words. Three kinds of text
 // reach a tool result from below the MCP layer and mean nothing to an agent:
 //
-// - Electron's wrapper around a rejected `ipcRenderer.invoke`
+// - the shell's wrapper around a rejected `ipcRenderer.invoke`
 //   (`Error invoking remote method 'resources:plan-export': Error: …`), which
 //   names an internal channel. A render or an export failure the renderer
 //   reports back carries it.

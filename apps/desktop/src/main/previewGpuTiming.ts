@@ -2,7 +2,7 @@
 // attribution. The MAIN process sees both ends of the renderer round-trip — it
 // passes on a session's `slot` message and receives its `release` — so it times
 // that round-trip in its OWN clock, with no cross-process clock sync. No
-// `electron` import, so this is unit-testable (see vitest.config.ts note); the
+// `#shell` import, so this is unit-testable (see vitest.config.ts note); the
 // session wiring lives in previewGpu.ts. One accumulator for every session.
 import { msSummary } from '../shared/msStats'
 import type { PreviewGpuTimingSummary } from '../shared/ipc'

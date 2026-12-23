@@ -1,9 +1,10 @@
+import type { WebContents, WebFrameMain } from '#shell'
 /** Motif work belongs to a renderer document, not its long-lived WebContents.
  * `retire` runs when that document goes away (navigation, reload, crash or
  * destroy) and closes what it held: texture leases and its reader port. */
-export function createMotifConsumers(retire: (owner: Electron.WebContents) => void) {
-  const consumers = new WeakMap<Electron.WebContents, { document: object | null }>()
-  return (owner: Electron.WebContents, frame: Electron.WebFrameMain | null): (() => boolean) => {
+export function createMotifConsumers(retire: (owner: WebContents) => void) {
+  const consumers = new WeakMap<WebContents, { document: object | null }>()
+  return (owner: WebContents, frame: WebFrameMain | null): (() => boolean) => {
     let consumer = consumers.get(owner)
     if (!consumer) {
       consumer = { document: {} }

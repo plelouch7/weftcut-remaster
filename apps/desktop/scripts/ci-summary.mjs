@@ -1,4 +1,4 @@
-// Write the run summary of one electron-ci run (rendering: ci-summary-lib.mjs).
+// Write the run summary of one CI run (rendering: ci-summary-lib.mjs).
 //
 //   node scripts/ci-summary.mjs [--run <id>] [--repo owner/name] [--artifacts <dir>] [--out <file>]
 //

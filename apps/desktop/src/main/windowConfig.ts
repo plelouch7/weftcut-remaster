@@ -1,5 +1,5 @@
 // Pure config for secondary BrowserWindows (Performance Monitor, Render & Play).
-// Kept electron-free (operates on plain options, returns a plain object) so it's
+// Kept shell-free (operates on plain options, returns a plain object) so it's
 // unit-testable without launching a BrowserWindow — same rule as metrics.ts.
 //
 // LANDMINE: a secondary window with NO frame and NO custom titlebar has no bar —
@@ -32,25 +32,10 @@ export interface SecondaryWindowConfig {
   resizable: boolean
   show: boolean
   frame: boolean
-  // macOS only: when a frameless popup keeps the native traffic lights (so it
-  // stays closable/movable while the renderer suppresses its own caption
-  // buttons — see WindowControls). Undefined on Win/Linux (truly frameless).
-  titleBarStyle?: 'hidden'
-  trafficLightPosition?: { x: number; y: number }
-  // Publishes the traffic-light geometry to CSS as env(titlebar-area-*) so the
-  // popup's own titlebar insets itself from the real buttons instead of a
-  // hardcoded width (perf.css). macOS only — on Windows this flag would have the
-  // OS paint native caption buttons over the renderer's own.
-  titleBarOverlay?: true
   backgroundColor: string
 }
 
-export function secondaryWindowConfig(
-  opts?: SecondaryWinOpts,
-  platform: NodeJS.Platform = process.platform,
-): SecondaryWindowConfig {
-  const frameless = opts?.decorations === false
-  const isMac = platform === 'darwin'
+export function secondaryWindowConfig(opts?: SecondaryWinOpts): SecondaryWindowConfig {
   return {
     width: opts?.width ?? 480,
     height: opts?.height ?? 320,
@@ -61,15 +46,7 @@ export function secondaryWindowConfig(
     // Show on create: a framed window surfaces reliably, and backgroundColor
     // avoids a white flash.
     show: true,
-    // See `titleBarStyle` above for why macOS keeps the frame.
-    frame: frameless && !isMac ? false : true,
-    ...(frameless && isMac
-      ? {
-          titleBarStyle: 'hidden' as const,
-          trafficLightPosition: { x: 10, y: 10 },
-          titleBarOverlay: true as const,
-        }
-      : {}),
+    frame: opts?.decorations !== false,
     backgroundColor: '#0a0a0a',
   }
 }

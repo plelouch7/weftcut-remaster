@@ -1,4 +1,4 @@
-import { protocol } from 'electron'
+import { protocol } from '#shell'
 import { PARAMS_PAGE_FILE } from '../../shared/motifs/catalog.js'
 import { CAPTURE_HOST_FILE } from '../../shared/motifs/frameMarker.js'
 import fs from 'node:fs'
@@ -55,14 +55,6 @@ export function captureHostPage(): string {
     + '</style></head><body><iframe></iframe></body></html>'
 }
 
-/// Exported so index.ts can spread it into the single registerSchemesAsPrivileged call.
-/// `standard:true` gives motif://<id>/… real origin semantics (same-origin assets +
-/// CSP); `secure:true` lets it host fonts; `supportFetchAPI:true` enables net.fetch.
-export const MOTIF_SCHEME_ENTRY = {
-  scheme: 'motif',
-  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
-} as const
-
 /// Serve motif://<host>/<rest> through the resolver, which says what a host
 /// names (`resolver.ts`). Captures pin packages under /.revisions/<hash>/ so
 /// relative companion URLs read the same immutable navigation snapshot. The
@@ -118,7 +110,7 @@ export function motifProtocolHandler(resolver: Pick<MotifResolver, 'readFile'>):
   }
 }
 
-export type MotifProtocolHandler = (request: Request) => Promise<Response>
+export type MotifProtocolHandler = (request: { url: string }) => Promise<Response>
 
 /// Serves `motif:` in the default session, where the editor frames a Motif's
 /// params page.

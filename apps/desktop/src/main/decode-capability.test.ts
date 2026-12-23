@@ -147,11 +147,11 @@ describe('resolveHwLane (advertisement-gated multi-lane HW probe)', () => {
   const store = () => createDecodeCapabilityStore({ fs: memFs(), path: '/x/c.json', dir: '/x' })
   // NVDEC/d3d11va/videotoolbox decode on the sole GPU/OS handle (device=null);
   // VAAPI enumerates DRM render nodes.
-  const twoNodeDevices = (lane: 'sw' | 'd3d11va' | 'nvdec' | 'vaapi' | 'videotoolbox') =>
+  const twoNodeDevices = (lane: 'sw' | 'd3d11va' | 'd3d11va-copy' | 'nvdec' | 'vaapi' | 'videotoolbox') =>
     lane === 'vaapi' ? ['/dev/dri/renderD128', '/dev/dri/renderD129'] : [null]
 
-  it('exposes the NVDEC > VAAPI > d3d11va > videotoolbox priority as a stable contract', () => {
-    expect(HW_LANE_PRIORITY).toEqual(['nvdec', 'vaapi', 'd3d11va', 'videotoolbox'])
+  it('exposes the NVDEC > VAAPI > d3d11va > d3d11va-copy > videotoolbox priority as a stable contract', () => {
+    expect(HW_LANE_PRIORITY).toEqual(['nvdec', 'vaapi', 'd3d11va', 'd3d11va-copy', 'videotoolbox'])
   })
 
   it('takes NVDEC first when it passes, never touching VAAPI', async () => {

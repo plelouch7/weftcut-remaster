@@ -1,4 +1,4 @@
-//! Electron consumes one completed picture per acknowledged ticket.
+//! The shell consumes one completed picture per acknowledged ticket.
 
 use super::Result;
 use serde_json::{json, Value};

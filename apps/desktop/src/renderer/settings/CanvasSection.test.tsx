@@ -121,7 +121,7 @@ describe("CanvasSection resolution", () => {
   /// A non-preset size must read as "Custom" rather than leaving the trigger
   /// blank — the size is still shown by the width/height fields below.
   it("reads a non-preset size as Custom", () => {
-    renderSection({ width: 1080, height: 1920 });
+    renderSection({ width: 1000, height: 1920 });
     expect(
       screen.getByRole("combobox", { name: "Resolution" }).textContent,
     ).toContain("Custom");
@@ -136,6 +136,18 @@ describe("CanvasSection resolution", () => {
 
     await waitFor(() => expect(ipc.setCompositionOf).toHaveBeenCalledTimes(1));
     expect(ipc.setCompositionOf).toHaveBeenCalledWith("comp-1", { width: 1280, height: 720 });
+  });
+});
+
+describe("CanvasSection format", () => {
+  it("turns a long video into a Short in ONE patch", async () => {
+    const user = userEvent.setup();
+    renderSection();
+    await unlock(user);
+    await user.click(screen.getByRole("radio", { name: /^Short/ }));
+
+    await waitFor(() => expect(ipc.setCompositionOf).toHaveBeenCalledTimes(1));
+    expect(ipc.setCompositionOf).toHaveBeenCalledWith("comp-1", { width: 1080, height: 1920 });
   });
 });
 
@@ -218,8 +230,8 @@ describe("CanvasSection custom size", () => {
   /// A size the ladder cannot represent has to show the fields unprompted —
   /// otherwise the panel would display no readout of the real size at all.
   it("reveals the fields unprompted for an off-ladder size", () => {
-    renderSection({ width: 1080, height: 1920 });
-    expect((screen.getByLabelText("Width") as HTMLInputElement).value).toBe("1080");
+    renderSection({ width: 1000, height: 1920 });
+    expect((screen.getByLabelText("Width") as HTMLInputElement).value).toBe("1000");
     expect((screen.getByLabelText("Height") as HTMLInputElement).value).toBe("1920");
   });
 

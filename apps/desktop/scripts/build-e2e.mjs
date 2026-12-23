@@ -2,7 +2,7 @@
 // `npm run build` tree-shakes window.__weftcutTest out of the bundle and every
 // export spec then times out in waitForHook — this wrapper exists so the flag
 // cannot be forgotten, and works on Windows where an inline env-var prefix
-// would need a bash shell. Goes through npm rather than invoking electron-vite
+// would need a bash shell. Goes through npm rather than invoking the build
 // directly so it inherits whatever `build` does — today that includes chaining
 // build:wasm, which `build` has to spell out because .npmrc sets
 // ignore-scripts=true and pre/post hooks never fire under it.
@@ -12,8 +12,6 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url))) // apps/desktop
 
-execSync('npm run build', {
-  stdio: 'inherit',
-  cwd: root,
-  env: { ...process.env, VITE_WEFTCUT_E2E: '1' },
-})
+// A debug build: only it opens the host process's inspector (link.rs).
+for (const command of ['npm run build', 'npm run stage', 'npx tauri build --debug --no-bundle'])
+  execSync(command, { stdio: 'inherit', cwd: root, env: { ...process.env, VITE_WEFTCUT_E2E: '1' } })

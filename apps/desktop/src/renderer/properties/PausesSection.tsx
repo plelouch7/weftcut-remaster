@@ -101,7 +101,7 @@ type Phase = "detecting" | "ready" | "waiting_waveform" | "failed";
 /// event to wait for (`native/src/mcp/tools.rs`), and this is what recognises
 /// it. Matched on the leading phrase rather than the whole sentence: the media
 /// id and the instruction are interpolated, and the message crosses IPC inside
-/// Electron's own prose (`errors/tryMutate.ts` documents that wrapping), so
+/// the shell's own prose (`errors/tryMutate.ts` documents that wrapping), so
 /// anything anchored at either end would break.
 function isWaveformPending(err: unknown): boolean {
   return /waveform not generated yet/.test(String(err));

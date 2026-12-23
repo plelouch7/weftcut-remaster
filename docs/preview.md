@@ -214,10 +214,13 @@ Export uses the same Automatic/Standard/Lite vocabulary through
 
 - **Lane pick at open** (`pickInitialLane`). Main walks the advertised
   hardware lanes (`HW_LANE_PRIORITY`: `nvdec`, `vaapi`, `d3d11va`,
-  `videotoolbox`) and keeps those eligible for the format
+  `d3d11va-copy`, `videotoolbox`) and keeps those eligible for the format
   (`shared/hwLaneEligibility.ts`). It then checks the capability cache or
-  probes. Windows `d3d11va` uses `GpuTransport`. The copy-back hardware lanes
-  (NVDEC, VAAPI, VideoToolbox) and software decode use `SwTransport`.
+  probes. `d3d11va` uses `GpuTransport`, which the Tauri shell cannot serve: no
+  texture handle reaches a WebView2 page, so `src/shell/native-decode.cjs`
+  hides that lane and Windows decodes on `d3d11va-copy`. The copy-back lanes
+  (`d3d11va-copy`, NVDEC, VAAPI, VideoToolbox) and software decode use
+  `SwTransport`.
 - **A seek lands at or before its target, in every lane.** ffmpeg's backward
   seek lands late on an index-less container (MPEG-PS/TS estimates a byte
   offset, so it lands after the target or at EOF), on an open-GOP keyframe

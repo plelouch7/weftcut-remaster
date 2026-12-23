@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { WebContents } from 'electron'
+import type { WebContents } from '#shell'
 import type { DecodeMsg } from '@weftcut/native-decode'
 import { installDecodeSessionIpc, ipcCarrierPort } from './ipcCarrierPort'
 

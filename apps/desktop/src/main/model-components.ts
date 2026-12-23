@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { net } from "electron";
+import { net } from "#shell";
 import type { ModelProfile } from "../shared/inference-models";
 
 const execute = promisify(execFile);

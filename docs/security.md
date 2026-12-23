@@ -8,12 +8,15 @@ invariants that must hold when the app is extended.
 ## The app renderer
 
 The editor UI is first-party code that loads no remote content. Its CSP
-(`CSP` in `apps/desktop/electron.vite.config.ts`) is injected as a `<meta>` into
-the packaged HTML at build time only; the dev server is untouched because HMR
-needs inline, eval and websockets.
+(`CSP` in `apps/desktop/scripts/build-app.mjs`) is injected as a `<meta>` into
+the HTML at build time. The pages are served from inside the app; the page
+server (`src/shell/page-server.ts`) answers on loopback for IPC and Motifs, and
+the shell (`src-tauri/src/media.rs`) for media files, each behind a random
+secret of its own. The memory a page and the host share for large messages
+(`src/shell/shared.ts`) has no name another process could open.
 
 - `default-src 'self'`, `object-src 'none'`, `base-uri 'self'`.
-- `frame-src motif:` only. The one framed document is a Motif's `params.html`,
+- `frame-src` is loopback only. The one framed document is a Motif's `params.html`,
   framed with `sandbox="allow-scripts"` and no `allow-same-origin`. `'self'` is
   absent so the app bundle cannot frame itself. The grant widens what may be
   framed, not what the framed page may reach (the `motif:` CSP below).
@@ -25,7 +28,7 @@ needs inline, eval and websockets.
   polyfill (`renderer/main.tsx`). The renderer still loads no remote or inline
   `<script>`, so the XSS vector stays closed.
 - `img-/media-/connect-src` include `blob:`/`data:` and the app's own schemes
-  (`weftcut-media:` everywhere, `motif:` for images and fetches): the renderer is
+  through the loopback servers, IPC's websocket included: the renderer is
   the trusted shell, the opposite of a Motif document.
 
 `screen-pick.html` uses the same packaged CSP with its own sandbox preload
@@ -61,14 +64,12 @@ capture frames ([motifs.md](motifs.md)). Three axes bound it:
 - **Process isolation.** The offscreen capture window (`main/motif/captureHost.ts`)
   is sandboxed, context-isolated, without Node and with **no preload**, so no
   IPC bridge exists. This bounds what a Motif can do to the host.
-- **A session of its own.** Capture windows run in the in-memory `motif-capture`
-  partition (`main/motif/captureSession.ts`), apart from the editor's session.
-  The browser process cancels every `http:`, `https:`, `ws:`, `wss:` and `file:`
-  request there and denies every permission, device, screen-capture request and
-  download. Only `motif:` has a handler in it. The webRequest listener runs
-  only for those schemes, though its presence sends every request of the
-  partition, a Motif's own `motif:` loads included, through Electron's request
-  proxy (a fraction of a millisecond each).
+- **A browser of its own.** Capture windows run in an incognito WebView2 with
+  its own data folder (`src-tauri/src/capture.rs`), apart from the editor's.
+  Every host name but `*.localhost` resolves to nothing there and no proxy is
+  used, so no request leaves the machine; every permission is denied, and a
+  window navigates only within its own Motif. Each Motif has an origin of its
+  own (`<id>.<secret>.localhost`), so none can read another's files.
 - **Content confinement.** Every render document is served by the `motif:`
   scheme (`MOTIF_CSP` in `main/motif/protocol.ts`):
 
@@ -76,16 +77,16 @@ capture frames ([motifs.md](motifs.md)). Three axes bound it:
   default-src 'none'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline' 'self'; connect-src 'self' data: blob:; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:
   ```
 
-  `'self'` is the page's own `motif://<id>` origin: local modules, styles,
+  `'self'` is the page's own origin: local modules, styles,
   models, textures, fonts, plus data/blob fetches. No HTTP(S), WebSocket,
   `file:`, other Motif origins or editor media schemes. JavaScript eval stays
   denied; the supplied Basis build disables dynamic execution rather than
   widening the grant.
 
-The CSP and the partition both refuse the network: the CSP in the page, the
-partition in the browser process, which a renderer that ignores its CSP cannot
+The CSP and the capture browser both refuse the network: the CSP in the page,
+the browser in its own process, which a renderer that ignores its CSP cannot
 reach. Neither stops a renderer exploit chained with a sandbox escape reaching
-the OS; the OS sandbox and a current Electron are what stand there.
+the OS; the OS sandbox and a current WebView2 are what stand there.
 
 **Trust decides whether a project Motif runs at all**
 ([ADR 0174](adr/0174-a-motif-runs-only-when-trusted-on-this-machine.md),

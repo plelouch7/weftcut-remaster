@@ -1,6 +1,6 @@
 // Dev-mode playback memory-ratchet gate. LOCAL-ONLY (like the rest of e2e):
 // the phenomenon it guards is dev-bundle-specific, so the prod-built e2e
-// suite can never catch it — this script measures the DEV renderer instead.
+// suite can never catch it — this script measures a development build instead.
 //
 // What it guards: a frame-rate value routed through React state above a leaf
 // re-renders that whole subtree per composition frame during playback; under
@@ -10,7 +10,7 @@
 //
 // Run it after touching the playback loop, playhead consumers, or anything
 // that subscribes per-frame:
-//   1. Have the dev server running:  npm run dev   (port 1420)
+//   1. NODE_ENV=development npm run build:e2e
 //   2. node apps/desktop/e2e/scripts/memory-ratchet.mjs [scenario]
 //
 // Scenarios (positional arg, default `text`):
@@ -42,20 +42,18 @@
 //                 frames, per layer, each probe minting a fresh cache entry.
 //                 Scenario shape: see `textBoxLayers` below.
 //
-// Method: assembles a throwaway shell package (isolated userData via a
-// distinct app name; node_modules junction into the repo; copy of out/) so
-// the probe NEVER touches the developer's own app instance, seeds a
-// synthesized no-media project, auto-opens it via
-// reopen_on_launch, plays 90 s, and compares forced-GC memory floors.
+// Method: launches on a throwaway profile, so the probe NEVER touches the
+// developer's own app instance, seeds a synthesized no-media project, auto-opens
+// it via reopen_on_launch, plays 90 s, and compares forced-GC memory floors.
 // PASS: ratchet < 30 MB (healthy runs measure ~10 MB; the regression this
 // gate exists for measured +197 MB on the same fixture).
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { electronBinPath } from '../lib/electron-bin.mjs';
+import { App, APP_EXE } from '../lib/app.mjs';
 
 const THRESHOLD_MB = 30;
 const PLAY_SECONDS = 90;
@@ -67,37 +65,16 @@ if (!SCENARIOS.includes(SCENARIO)) {
   process.exit(2);
 }
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const DESKTOP = path.resolve(HERE, '../..');
-const REPO = path.resolve(DESKTOP, '../..');
-const ELECTRON_EXE = electronBinPath();
-
 const log = (m) => console.log(`[memory-ratchet] ${m}`);
 
 // ── Preconditions ───────────────────────────────────────────────────────────
-const devUp = await fetch('http://localhost:1420/').then((r) => r.ok, () => false);
-if (!devUp) {
-  console.error('[memory-ratchet] dev server not reachable on http://localhost:1420 — start `npm run dev` first.');
-  process.exit(2);
-}
-if (!fs.existsSync(path.join(DESKTOP, 'out/main/index.js'))) {
-  console.error('[memory-ratchet] apps/desktop/out/main missing — run the dev server (or a build) once first.');
+if (!fs.existsSync(APP_EXE)) {
+  console.error('[memory-ratchet] no built app — run `NODE_ENV=development npm run build:e2e` first.');
   process.exit(2);
 }
 
-// ── Assemble the isolated shell + fixture ───────────────────────────────────
+// ── Fixture ─────────────────────────────────────────────────────────────────
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-memgate-'));
-const shell = path.join(work, 'shell');
-fs.mkdirSync(shell);
-fs.writeFileSync(path.join(shell, 'package.json'), JSON.stringify({
-  name: 'weftcut-memprobe-gate',
-  version: '0.0.0',
-  private: true,
-  main: 'out/main/index.js',
-}));
-fs.cpSync(path.join(DESKTOP, 'out'), path.join(shell, 'out'), { recursive: true });
-fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(shell, 'node_modules'), 'junction');
-
 const project = path.join(work, 'fixture');
 fs.mkdirSync(project);
 const DURATION_US = 120_000_000;
@@ -335,10 +312,8 @@ fs.writeFileSync(path.join(project, 'project.wcpr'), JSON.stringify({
   },
 }, null, 2));
 
-// userData derives from the shell package name.
-const appData = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming');
-const userData = path.join(appData, 'weftcut-memprobe-gate');
-fs.mkdirSync(userData, { recursive: true });
+const userData = path.join(work, 'profile');
+fs.mkdirSync(userData);
 fs.writeFileSync(path.join(userData, 'recents.json'), JSON.stringify({
   reopen_on_launch: true,
   entries: [{ path: project, name: `memory-ratchet-${SCENARIO}`, last_opened: '2026-01-01T00:00:00.000Z' }],
@@ -346,16 +321,7 @@ fs.writeFileSync(path.join(userData, 'recents.json'), JSON.stringify({
 }));
 
 // ── Probe ───────────────────────────────────────────────────────────────────
-const { _electron } = await import('@playwright/test');
-const app = await _electron.launch({
-  executablePath: ELECTRON_EXE,
-  args: [shell],
-  env: {
-    ...process.env,
-    WEFTCUT_SUPPRESS_ELEVATION_NOTICE: '1',
-    ELECTRON_RENDERER_URL: 'http://localhost:1420',
-  },
-});
+const app = await App.launch({ userDataDir: userData });
 let exitCode = 1;
 try {
   const page = await app.firstWindow({ timeout: 60_000 });
@@ -368,9 +334,9 @@ try {
   await new Promise((r) => setTimeout(r, 15_000));
 
   const rendererPrivMB = async () => {
-    const ms = await app.evaluate(async ({ app: a }) =>
-      a.getAppMetrics().map((m) => ({ type: m.type, privKB: m.memory.privateBytes ?? 0 })));
-    return Math.round(Math.max(...ms.filter((m) => m.type === 'Tab').map((m) => m.privKB), 0) / 1024);
+    const pids = (await app.metrics()).filter((m) => m.type === 'Tab').map((m) => m.pid);
+    const bytes = execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${pids.join(',')}).PrivateMemorySize64`], { encoding: 'utf8' });
+    return Math.round(Math.max(...bytes.trim().split(/\s+/).map(Number)) / 1024 / 1024);
   };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('HeapProfiler.enable').catch(() => {});
@@ -412,7 +378,6 @@ try {
   }
 } finally {
   await app.close().catch(() => {});
-  fs.rmSync(work, { recursive: true, force: true });
-  fs.rmSync(userData, { recursive: true, force: true });
+  fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(exitCode);

@@ -14,7 +14,7 @@ native/decode/*.so
 native/decode/*.so.*
 native/decode/*.dylib
 
-# Playwright-for-Electron e2e output (transient; S3b+)
+# Playwright e2e output (transient; S3b+)
 test-results/
 playwright-report/
 # JSON timing reports, one per Playwright invocation (run-e2e.mjs). Separate
@@ -34,17 +34,13 @@ resources/ffmpeg/*/SOURCE-OFFER.txt
 # bin/+include/+lib/+manifest.json are all download artifacts, never committed.
 resources/ffmpeg-lgpl/
 
-# electron-builder output (transient build artifacts)
-release/
+# The installed app's resources/, laid out by scripts/stage.mjs
+stage/
 
-# electron-builder buildResources: the root .gitignore ignores all build/ dirs,
-# but committed icon source assets live here. Re-include just those.
+# The root .gitignore ignores all build/ dirs; the icon's source lives here.
 !build/
 build/*
 !build/icon.png
-# Custom NSIS include (auto-detected by electron-builder as build/installer.nsh):
-# re-stamps the shortcut AppUserModelID on every install/update. Tracked source.
-!build/installer.nsh
 
 # determinism-artifacts/ — per-OS PNG captures; compared in CI, never committed
 determinism-artifacts/

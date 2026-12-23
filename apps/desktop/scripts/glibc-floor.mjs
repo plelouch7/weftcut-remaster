@@ -2,7 +2,7 @@
 // the shipped native code to it (issue #73).
 //
 // 2.28 is the highest requirement among the files that must load for the app
-// to start: Electron itself needs 2.25 and the BtbN libav* set needs 2.28. Our
+// to start: the BtbN libav* set needs 2.28. Our
 // own two addons are linked against napi-rs's glibc 2.17 sysroot
 // (napi-linux-sysroot.mjs), and the bundled libva is conda-forge's 2.17 build
 // (fetch-ffmpeg-lgpl.mjs), so they sit well under it.

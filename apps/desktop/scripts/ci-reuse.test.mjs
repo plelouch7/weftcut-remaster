@@ -27,7 +27,7 @@ function fakeApi({ pulls = [{ merge_commit_sha: SHA, head: { sha: HEAD } }], art
 const marker = (id, head = HEAD, extra = {}) => ({ expired: false, workflow_run: { id, head_sha: head }, ...extra })
 const prRun = (id, extra = {}) => ({ id, path: WORKFLOW_PATH, event: 'pull_request', html_url: `https://x/${id}`, ...extra })
 
-test('a marker from the merged pull request\'s electron-ci run is reused', async () => {
+test('a marker from the merged pull request\'s ci.yml run is reused', async () => {
   const { api } = fakeApi({ artifacts: [marker(7)], runs: { 7: prRun(7) } })
   const { tree, run } = await findTestedRun(api, REPO, SHA)
   assert.equal(tree, TREE)
@@ -67,12 +67,12 @@ test('an API error propagates, for the caller to turn into a full run', async ()
   await assert.rejects(findTestedRun(api, REPO, SHA), /502/)
 })
 
-const workflow = parse(readFileSync(new URL('../../../.github/workflows/electron-ci.yml', import.meta.url), 'utf8'))
+const workflow = parse(readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8'))
 const jobs = workflow.jobs
 
 test('the marker is uploaded only by a pull-request run whose every gate passed, under the name the lookup reads', () => {
   const job = jobs['tested-tree']
-  assert.deepEqual([...job.needs].sort(), ['checks', 'compare', 'e2e', 'rust-test', 'unit-linux'])
+  assert.deepEqual([...job.needs].sort(), ['checks', 'e2e', 'rust-test', 'unit-linux'])
   assert.equal(job.if, "github.event_name == 'pull_request'", 'no status function: a red or skipped gate skips the upload')
   const upload = job.steps.find((s) => String(s.uses).startsWith('actions/upload-artifact@'))
   assert.ok(upload.with.name.startsWith(MARKER_PREFIX), upload.with.name)

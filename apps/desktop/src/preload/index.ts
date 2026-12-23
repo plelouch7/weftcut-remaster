@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer, sharedTexture, webUtils } from 'electron'
+import type { IpcRendererEvent } from '#shell/preload'
+import { contextBridge, ipcRenderer, pathsForFiles, sharedTexture } from '#shell/preload'
 import { installMotifFrames } from './motifFrames'
 import { MotifReadBarrier } from './motifReadBarrier'
 import { createDecodeSessionPorts } from './decodeSessionPorts'
@@ -32,7 +33,6 @@ import type {
   DataRootMigrateResult,
   DataRootPendingCleanup,
 } from '../shared/data-root'
-import type { MenuProjection } from '../shared/menu'
 import type { UpdateDownloadResult, UpdateRestartResult, UpdateResume, UpdateStatus } from '../shared/updates'
 import type { RecordingStopRequest } from '../shared/recording'
 import type { DecodeWireMsg, ExportDecodeOpenInfo, PreviewDecodeOpenInfo } from '../shared/frameCarrier/wire'
@@ -83,7 +83,7 @@ installMotifFrames(
 // renderer can ask the main process to do. Grouped, named methods rather than a
 // generic `invoke(channel)` passthrough: a compromised renderer can only reach
 // these specific operations, and the IPC surface is auditable at a glance
-// (Electron security guidance: expose APIs, not channels). The one generic
+// (expose APIs, not channels). The one generic
 // channel is `backend.invoke`, which fronts the napi/Rust command dispatcher —
 // a single controlled capability that validates its own commands.
 const api: WeftcutApi = {
@@ -97,7 +97,7 @@ const api: WeftcutApi = {
     planExport: request => ipcRenderer.invoke('resources:plan-export', request),
     estimateDecoder: path => ipcRenderer.invoke('resources:estimate-decoder', path),
     onExportWaiting: cb => {
-      const listener = (_event: Electron.IpcRendererEvent, value: import('../shared/export-resources').ExportResourceBlock & { id: string }) => cb(value);
+      const listener = (_event: IpcRendererEvent, value: import('../shared/export-resources').ExportResourceBlock & { id: string }) => cb(value);
       ipcRenderer.on('resources:export-waiting', listener);
       return () => { ipcRenderer.removeListener('resources:export-waiting', listener); };
     },
@@ -110,16 +110,11 @@ const api: WeftcutApi = {
     info: refresh => ipcRenderer.invoke('performanceResources:info', refresh),
     probe: () => ipcRenderer.invoke('performanceResources:probe'),
   },
-  performanceCalibration: {
-    status: () => ipcRenderer.invoke('performanceCalibration:status'),
-    start: () => ipcRenderer.invoke('performanceCalibration:start'),
-    cancel: () => ipcRenderer.invoke('performanceCalibration:cancel'),
-  },
   colorPick: {
     start: request => ipcRenderer.invoke('colorpick:start', request),
     cancel: id => ipcRenderer.invoke('colorpick:cancel', id),
     onHover: callback => {
-      const listener = (_e: Electron.IpcRendererEvent, event: import('../shared/screenPick').ScreenPickHover): void => callback(event)
+      const listener = (_e: IpcRendererEvent, event: import('../shared/screenPick').ScreenPickHover): void => callback(event)
       ipcRenderer.on('colorpick:hover', listener)
       return () => ipcRenderer.removeListener('colorpick:hover', listener)
     },
@@ -135,12 +130,12 @@ const api: WeftcutApi = {
     cancel: id => ipcRenderer.invoke('recording:cancel', id),
     paused: (id, paused) => ipcRenderer.invoke('recording:paused', id, paused),
     onStopRequested: callback => {
-      const listener = (_e: Electron.IpcRendererEvent, id: string, by: RecordingStopRequest): void => callback(id, by)
+      const listener = (_e: IpcRendererEvent, id: string, by: RecordingStopRequest): void => callback(id, by)
       ipcRenderer.on('recording:stop-requested', listener)
       return () => ipcRenderer.removeListener('recording:stop-requested', listener)
     },
     onPauseRequested: callback => {
-      const listener = (_e: Electron.IpcRendererEvent, id: string): void => callback(id)
+      const listener = (_e: IpcRendererEvent, id: string): void => callback(id)
       ipcRenderer.on('recording:pause-requested', listener)
       return () => ipcRenderer.removeListener('recording:pause-requested', listener)
     },
@@ -247,16 +242,8 @@ const api: WeftcutApi = {
     motifColdStart: (dir: string): Promise<MotifColdStartResult> => ipcRenderer.invoke('dev:motifColdStart', dir),
   },
 
-  menu: {
-    // Push what this renderer surface can currently run into the macOS
-    // application menu; main rebuilds from it. Off macOS main ignores the call
-    // (there is no application menu there — see src/main/appMenu.ts).
-    sync: (projection: MenuProjection): Promise<void> =>
-      ipcRenderer.invoke('menu:sync', projection) as Promise<void>,
-  },
-
-  // OS shell + desktop notification — native main-process concerns, handled by
-  // Electron directly (no Rust round-trip; the Rust dispatcher owns project
+  // OS shell + desktop notification — native concerns, handled by
+  // the shell directly (no Rust round-trip; the Rust dispatcher owns project
   // state, not the OS shell).
   shell: {
     open: (target: string): Promise<void> => ipcRenderer.invoke('shell:open', { target }) as Promise<void>,
@@ -271,7 +258,7 @@ const api: WeftcutApi = {
   font: {
     index: () => ipcRenderer.invoke('font:index'),
     onIndex: cb => {
-      const listener = (_e: Electron.IpcRendererEvent, index: import('../shared/fonts/types').FontIndex): void => cb(index)
+      const listener = (_e: IpcRendererEvent, index: import('../shared/fonts/types').FontIndex): void => cb(index)
       ipcRenderer.on('evt:fonts:index', listener)
       return () => { ipcRenderer.removeListener('evt:fonts:index', listener) }
     },
@@ -289,7 +276,7 @@ const api: WeftcutApi = {
       return () => { ipcRenderer.removeListener('evt:project-fonts:changed', listener) }
     },
     onProgress: cb => {
-      const listener = (_e: Electron.IpcRendererEvent, progress: import('../shared/fonts/types').FontCopyProgress | null): void => cb(progress)
+      const listener = (_e: IpcRendererEvent, progress: import('../shared/fonts/types').FontCopyProgress | null): void => cb(progress)
       ipcRenderer.on('evt:project-fonts:progress', listener)
       return () => { ipcRenderer.removeListener('evt:project-fonts:progress', listener) }
     },
@@ -298,7 +285,7 @@ const api: WeftcutApi = {
   // Event subscription: main relays core events via webContents.send →
   // `evt:<event>` → here.
   on(event: string, cb: Listener): () => void {
-    const handler = (_e: Electron.IpcRendererEvent, payload: unknown) => cb(payload)
+    const handler = (_e: IpcRendererEvent, payload: unknown) => cb(payload)
     ipcRenderer.on(`evt:${event}`, handler)
     return () => ipcRenderer.removeListener(`evt:${event}`, handler)
   },
@@ -316,7 +303,7 @@ const api: WeftcutApi = {
   // it reaches the page as a window message (`openVideoSinkPort`).
   videoSinkPort(): Promise<void> {
     return new Promise((resolve, reject) => {
-      const onPort = (event: Electron.IpcRendererEvent) => {
+      const onPort = (event: IpcRendererEvent) => {
         window.postMessage({ weftcutVideoSinkPort: true }, '*', event.ports)
         resolve()
       }
@@ -404,10 +391,8 @@ const api: WeftcutApi = {
 contextBridge.exposeInMainWorld('api', api)
 
 // Resolve drag-drop file paths in the preload's own drop listener.
-// Background: in Electron 30+, a File passed across the contextBridge loses its
-// disk-backing, so webUtils.getPathForFile() returns '' when called from the
-// renderer side (electron/electron#44600). The fix is to intercept drop events
-// here in the preload where the File objects are still native-backed.
+// Here and not in the page: only the preload can ask the shell for the path
+// behind a dropped File.
 function wireFileDrop(): void {
   window.addEventListener('dragover', (e) => {
     if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) e.preventDefault()
@@ -416,22 +401,15 @@ function wireFileDrop(): void {
     if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return
     if (!(e.target instanceof Element && e.target.closest('.media-pool'))) return
     e.preventDefault()
-    const paths = Array.from(e.dataTransfer.files)
-      .flatMap((f) => {
-        try {
-          const path = webUtils.getPathForFile(f)
-          return path.length > 0 ? [path] : []
-        } catch {
-          return []
-        }
-      })
-    if (paths.length > 0) void ipcRenderer.invoke('media:dropped', paths)
+    void pathsForFiles(e.dataTransfer.files).then((paths) => {
+      if (paths.length > 0) return ipcRenderer.invoke('media:dropped', paths)
+    })
   })
 }
 wireFileDrop()
 
 // Frameless-window drag regions. The renderer marks its titlebars with the
-// `data-drag-region` attribute; Electron doesn't treat it as draggable on its
+// `data-drag-region` attribute; the shell doesn't treat it as draggable on its
 // own — it uses the CSS `-webkit-app-region` property. Bridge the two by
 // injecting a stylesheet
 // (interactive descendants get `no-drag` so window controls / buttons stay

@@ -17,7 +17,6 @@ import {
   type Locale,
 } from "../i18n";
 import { setLocale } from "../settings/appSettingsStore";
-import { useNativeMenu } from "../menu/nativeMenu";
 import {
   useShortcuts,
   type HandlerMap,
@@ -60,11 +59,12 @@ import {
 import {
   DEFAULT_CANVAS,
   FPS_OPTIONS,
-  RESOLUTION_PRESETS,
   canvasSizeError,
   fpsLabel,
   resolutionLabel,
+  resolutionPresetsFor,
 } from "./canvasPresets";
+import { CanvasFormatPicker } from "./CanvasFormatPicker";
 import { LogoPulsePaths } from "./LogoPulsePaths";
 import { validateProjectName } from "../../shared/newProject";
 import {
@@ -193,7 +193,6 @@ export function StartupScreen({ onWorkspaceReady }: Props) {
   };
   const overrides = keybindings as OverrideMap;
   useShortcuts({ handlers, overrides });
-  useNativeMenu({ handlers, overrides });
 
   const openRecent = useCallback(
     async (entry: RecentEntry) => {
@@ -654,6 +653,18 @@ export function NewProjectForm({
         <p className="new-project-hint">{t("new_project.collects_hint")}</p>
 
         <div className="new-project-row">
+          <span>{t("canvas.kind")}</span>
+          <CanvasFormatPicker
+            size={size}
+            disabled={busy}
+            onPick={(next) => {
+              setCustomSize(false);
+              setSize(next);
+            }}
+          />
+        </div>
+
+        <div className="new-project-row">
           <span>{t("new_project.resolution")}</span>
           <AppSelect
             value={resolutionValue}
@@ -671,7 +682,7 @@ export function NewProjectForm({
             disabled={busy}
             ariaLabel={t("new_project.resolution")}
             options={[
-              ...RESOLUTION_PRESETS.map((r) => ({
+              ...resolutionPresetsFor(size).map((r) => ({
                 value: `${r.width}x${r.height}`,
                 label: resolutionLabel(r),
               })),

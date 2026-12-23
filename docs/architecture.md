@@ -1,7 +1,7 @@
 # Architecture
 
-WeftCut is an Electron desktop video editor with a Rust core loaded as a napi
-addon. The Electron **main** process (TypeScript) owns the authoritative
+WeftCut is a Tauri desktop video editor with a Rust core loaded as a napi
+addon. The **main** process (TypeScript, in a Node process the shell starts) owns the authoritative
 project, persistence, config stores and the MCP host. The Rust core owns native
 runtime services (derivative jobs, caches, ffmpeg, the export audio mixer and
 video sink, speech/VLM backends, logs, resource admission) and receives the
@@ -10,6 +10,7 @@ and the PixiJS compositor that draws both preview and export. External agents
 connect over MCP. The project folder *is* the project, and auto-save means
 closing the app loses nothing ([data-model.md](data-model.md#on-disk-format-workspace-folder)).
 Runtime choice and the stateless-Rust split:
+[ADR 0207](adr/0207-the-shell-is-tauri-on-windows.md),
 [ADR 0024](adr/0024-desktop-runtime-electron-napi.md).
 
 ## Processes
@@ -18,18 +19,16 @@ Paths are under `apps/desktop/`.
 
 | Process | Entry | Role |
 |---|---|---|
-| Main | `src/main/entry.ts` → `index.ts` | Registers the `weftcut-media:` and `motif:` schemes, loads `@weftcut/core`, runs the project actor, IPC routing, MCP host, export jobs, audio-effect baker and Motif capture. |
+| Shell | `src-tauri/src/main.rs` | Windows, dialogs, file associations, Motif capture; starts main and ends with it. |
+| Main | `src/main/entry.ts` → `index.ts` | Serves media and Motifs to pages on loopback addresses, reaches the shell through `#shell` (`src/shell/`), loads `@weftcut/core`, runs the project actor, IPC routing, MCP host, export jobs, audio-effect baker and Motif capture. |
 | Rust core (in main) | `native/` → `@weftcut/core` | `Backend.invoke(cmd, argsJson)` dispatch (`native/src/napi_backend.rs`); events return through a thread-safe function (`events.rs`). Never links libav. |
 | Native decode (in main, optional) | `native/decode/` → `@weftcut/native-decode` | N-API sessions and the carrier for the Standard-engine preview and export. FFmpeg decode lives in `native/media/`. Loaded once in a try/catch (`src/main/native-decode.ts`); a failure only disables that engine ([ADR 0030](adr/0030-decode-engine-overlay-and-native-component.md)). |
 | Renderer | `src/renderer/index.html`, preload `src/preload/index.ts` | React UI, PixiJS compositor, decoded-frame intake, Web Audio preview mixer. |
 | Renderer workers | `render/worker/exportWorker.ts`, `render/motifs/motifReaderWorker.ts`, `render/positionConversion.worker.ts`, `recording/recorder.worker.ts` | Export render and encode on an `OffscreenCanvas`; Motif frame reads; offline position conversion; recording encode ([ADR 0194](adr/0194-a-screen-recording-is-constant-frame-rate-by-construction.md)). |
 | Utility processes | `src/main/motif-reader-host.ts`, `decode-probe-host.ts` (macOS), `hardware-probe-host.ts` (Linux) | Motif frame decode off main ([ADR 0154](adr/0154-motif-frames-are-read-at-preview-scale-through-one-reader.md)); crash-isolated hardware probes. |
-| Hidden windows | `src/main/motif/captureHost.ts`, `svgRaster.ts`, `screenPick.ts` | Offscreen Motif capture over CDP ([ADR 0017](adr/0017-motifs-cdp-webcap-clock-takeover.md), [motifs.md](motifs.md#capture-host)); SVG rasterizing on import; screen color pick. |
+| Hidden windows | `src-tauri/src/capture.rs`, `src/main/motif/captureHost.ts`, `svgRaster.ts` | Motif capture over CDP ([ADR 0017](adr/0017-motifs-cdp-webcap-clock-takeover.md), [motifs.md](motifs.md#capture-host)); SVG rasterizing on import. |
 | Child processes | `native/src/ffmpeg/`, `native/src/guard.rs`, `speech/`, `vlm/`, `native/reaper/` | ffmpeg/ffprobe via `ffmpeg-sidecar`; local speech (whisper.cpp, FunASR) and VLM engines as sidecars; on macOS and Linux the `weftcut-reaper` that ends ffmpeg children and the Motif reader after the app ([ADR 0155](adr/0155-an-ffmpeg-child-never-outlives-the-app.md)). |
 | `weftcut` binary | `apps/desktop/cli/` (Go); black-box tests in `src/cli/` | `weftcut mcp` is the stdio MCP server an agent client starts: a passthrough to the app's HTTP endpoint that also runs while the app is closed ([mcp.md](mcp.md#transport--deployment), [ADR 0165](adr/0165-the-stdio-mcp-entry-is-a-native-weftcut-binary.md)). |
-
-`src/main/calibration-host.ts` is a Windows-only developer prototype, selected
-by `--weftcut-calibration` and built only into E2E builds.
 
 ## Principles
 
@@ -118,7 +117,7 @@ The Motif reader utility is held the same way from its spawn to its exit.
 | Renderer → main | contextBridge capabilities (`src/preload/index.ts`), mostly `api.backend.invoke(channel, args)` → `ipcMain.handle('backend:invoke')` in `src/main/index.ts`. Main first intercepts channels that need main-held state (clip compute, audio effects, and the single-media and export channels, which get the project slice injected). `routeChannel` (`src/main/state/router.ts`) sends the rest to the TS host, or to `Backend.invoke` when pure-native. |
 | Clip compute | `transcribe_clip`, `detect_pauses` and `describe_clip` from the UI call the MCP host's `callClipComputeTool` (`src/main/mcp/server.ts`), so the human and agent paths are one function. |
 | Main → renderer | `webContents.send('evt:<event>', payload)`, received via `api.on(event, …)`. Carries actor events and Rust events relayed from the thread-safe function. |
-| Renderer → files | `weftcut-media://localhost/<encoded-abs-path>` (privileged, fetch + stream, HTTP `Range`) for media reads; `motif:` for Motif documents; `fs:*` IPC confined by `fsGuard.ts` to temp, userData, the data root and the open workspace. |
+| Renderer → files | `weftcut-media://localhost/<encoded-abs-path>` for media reads, served by the shell with HTTP `Range` (`src-tauri/src/media.rs`); `motif:` for Motif documents; `fs:*` IPC confined by `fsGuard.ts` to temp, userData, the data root and the open workspace. |
 | Native decode → renderer | Windows hardware preview hands over persistent D3D11 shared textures (`src/main/previewGpu.ts`); other lanes copy frame bytes ([preview.md](preview.md#decode-engine)). |
 | Agent → main | MCP streamable HTTP on `127.0.0.1` (`src/main/mcp/`, `@modelcontextprotocol/sdk` + express), bearer token in `<userData>/mcp_auth.json`. The catalog merges TS tool defs with Rust compute/hybrid tools (`mcpCatalog.ts`). |
 | Rust → ffmpeg | `ffmpeg-sidecar` subprocesses resolved through `native/src/ffmpeg/mod.rs`. |
@@ -163,9 +162,9 @@ renderer supply transport observations and present the picture in the Viewer.
 | Speech, captions, video understanding | `native/src/speech/`, `subtitles/`, `vlm/`, `inference/`; clip-compute jobs `src/main/compute/` | [captions.md](captions.md), [mcp.md](mcp.md#video-understanding-optional-user-supplied) |
 | Resource admission and performance | `native/src/resources.rs`, `src/main/resources.ts` | [performance-settings.md](performance-settings.md) |
 | Logs and status | `native/src/logs/`, `src/renderer/logs/` | [status-log.md](status-log.md) |
-| Security: CSP, protocols, Motif sandbox | `electron.vite.config.ts`, `src/main/windows.ts`, `src/main/motif/protocol.ts` | [security.md](security.md) |
+| Security: CSP, protocols, Motif sandbox | `scripts/build-app.mjs`, `src/main/windows.ts`, `src/main/motif/protocol.ts` | [security.md](security.md) |
 | UI shell: Dock, panels, focus, widgets | `src/renderer/workspace/`, `focus/`, `components/` | [ui-tokens.md](ui-tokens.md) (incl. [icons](ui-tokens.md#icons)), [ADR 0018](adr/0018-ui-widgets-on-base-ui-with-tailwind-tokens.md) |
-| Build, packaging, releases | `electron.vite.config.ts`, `electron-builder.yml`, `scripts/` | [setup.md](setup.md), [releases.md](releases.md), [licensing.md](licensing.md) |
+| Build, packaging, releases | `src-tauri/tauri.conf.json`, `scripts/` | [setup.md](setup.md), [releases.md](releases.md), [licensing.md](licensing.md) |
 
 The Rust workspace (`native/Cargo.toml`) also includes `conversion/` (offline
 position conversion, native + wasm), `reaper/`, `d3d/` and `decode/`.

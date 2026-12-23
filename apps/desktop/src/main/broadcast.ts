@@ -3,7 +3,7 @@
 // the preload's `on()` delivers it to any `listen()` subscriber. This is also
 // how the main editor streams on-demand telemetry snapshots to the independent
 // Dev Performance Monitor.
-// Kept electron-free (operates on any window-like) so it's unit-testable without
+// Kept shell-free (operates on any window-like) so it's unit-testable without
 // spinning up a BrowserWindow.
 
 interface BroadcastTarget {

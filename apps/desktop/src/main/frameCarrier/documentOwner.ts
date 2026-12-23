@@ -1,7 +1,7 @@
 // Ties main-process work to the renderer document that asked for it, so the
 // work ends when that document does.
 
-import type { WebContents } from 'electron'
+import type { WebContents } from '#shell'
 
 /** The document currently loaded in one `WebContents`. */
 export interface DocumentOwner {

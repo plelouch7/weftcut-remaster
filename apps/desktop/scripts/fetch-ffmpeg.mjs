@@ -10,8 +10,7 @@
 // (nonfree builds are non-redistributable under ANY license), and records the
 // provenance in manifest.json + SOURCE-OFFER.txt beside the binaries. The GPL
 // license text itself ships from resources/licenses/GPL-3.0.txt via
-// electron-builder extraResources; after-pack-licensing.mjs re-asserts the
-// whole set at package time.
+// scripts/stage.mjs, which checks the whole set again.
 import { existsSync, mkdirSync, chmodSync, rmSync, statSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, dirname } from 'node:path'
@@ -77,7 +76,7 @@ const SOURCES = {
 }
 const PROJECT_ISSUES_URL = 'https://github.com/WeftCut/WeftCut/issues'
 
-/** Pure gate, exported for the packaging assert (after-pack-licensing.mjs):
+/** Pure gate, exported for the packaging assert (stage.mjs):
  *  throws unless the sidecar's configuration banner is redistributable. GPL is
  *  EXPECTED here (x264/x265 power proxy + export lanes) — the only hard
  *  blocker is `--enable-nonfree`, which makes a binary non-redistributable

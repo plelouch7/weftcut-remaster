@@ -1,4 +1,4 @@
-// Per-workspace timeline view state, shared by the Electron main process
+// Per-workspace timeline view state, shared by the main process
 // (persistence owner, src/main/view-state.ts) and the renderer (owner of the
 // live copy, renderer/state/viewState.ts). One definition → no main↔renderer
 // drift.

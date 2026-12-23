@@ -47,7 +47,7 @@ export function motifErrorCode(error: unknown): MotifErrorCode | undefined {
 }
 
 /** A message that crossed a process boundary as a `MotifError`, wherever its
- * tag sits (Electron prefixes `Error invoking remote method '…': Error: `).
+ * tag sits (the shell prefixes `Error invoking remote method '…': Error: `).
  * Untagged input comes back unchanged. */
 export function decodeMotifError(error: unknown): unknown {
   if (error instanceof MotifError) return error

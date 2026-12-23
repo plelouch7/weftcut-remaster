@@ -2,7 +2,7 @@
 // IPC. A session's commands and close travel the decode-session channels
 // (frameCarrier/ipcCarrierPort.ts, installed beside this); what is here opens
 // sessions and reads the diagnostics that belong to no one session.
-import { ipcMain } from 'electron'
+import { ipcMain } from '#shell'
 import type { NativeDecode } from '@weftcut/native-decode'
 import { openPreviewGpu, takeTimingsPreviewGpu, hwBudget, type PreviewGpuRequest } from './previewGpu'
 import { takeMainTimings } from './previewGpuTiming'

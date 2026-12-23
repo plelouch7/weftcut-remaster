@@ -49,7 +49,7 @@ interface TelemetryProps {
   engineRef: React.RefObject<PlaybackEngine | null>;
 }
 
-/// Chromium-private `performance.memory` reading (Electron's Chromium exposes it).
+/// Chromium-private `performance.memory` reading (WebView2 exposes it).
 /// `null` when the runtime doesn't have it (e.g. non-Chromium).
 export interface PerfMemory {
   usedJSHeapSize: number;
@@ -463,7 +463,7 @@ function PerfDashboard({
             value={<>{sys.cpu_percent.toFixed(0)}<span className="perf-tile-unit">%</span></>}
             meta={`${formatMb(sys.rss_bytes)} MB RSS · ${sys.process_count}p · ${sys.logical_cores}c`}
             warn={sys.cpu_percent > 80}
-            title={`${sys.process_count} processes across the Electron/Chromium tree · ${sys.logical_cores} logical cores`}
+            title={`${sys.process_count} processes across the Chromium tree · ${sys.logical_cores} logical cores`}
           />
         ) : null}
         {hwBudget ? (
@@ -714,7 +714,7 @@ export function PerfTelemetryBridge({ compositorRef, engineRef }: TelemetryProps
   // dropped automatically (the ref map is rebuilt from the live clips).
   const [fpsByLayer, setFpsByLayer] = useState<Map<string, number>>(new Map());
   const prevSamplesRef = useRef<Map<string, ThroughputSample>>(new Map());
-  // Process-tree resource snapshot (CPU%/RSS) from Electron's app.getAppMetrics()
+  // Process-tree resource snapshot (CPU%/RSS) from the shell's app.getAppMetrics()
   // via the main process. Null only until the first poll resolves.
   const [sys, setSys] = useState<SystemStats | null>(null);
   // Main's HW-session budget, polled on the same slow cadence as the process

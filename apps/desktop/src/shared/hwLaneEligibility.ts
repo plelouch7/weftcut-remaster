@@ -18,11 +18,12 @@
 // (seek behavior validated with the lane's conformance e2e), so it carries its
 // own set.
 
-/// The four HW decode lanes the native component can advertise
-/// (`capabilities()`): `d3d11va` is Windows, `nvdec`/`vaapi` are Linux,
+/// The HW decode lanes the native component can advertise
+/// (`capabilities()`): `d3d11va` is Windows,
+/// `d3d11va-copy` the same decoder with frames copied back, `nvdec`/`vaapi` are Linux,
 /// `videotoolbox` is macOS. Order is NOT priority (that lives in main's
 /// `HW_LANE_PRIORITY`); this is the eligibility vocabulary only.
-export const HW_DECODE_LANES = ["nvdec", "vaapi", "d3d11va", "videotoolbox"] as const;
+export const HW_DECODE_LANES = ["nvdec", "vaapi", "d3d11va", "d3d11va-copy", "videotoolbox"] as const;
 
 export function isHwDecodeLane(lane: string): boolean {
   return (HW_DECODE_LANES as readonly string[]).includes(lane);
@@ -49,7 +50,7 @@ function eligibleEightBitInterframe(codec: string | null, pixFmt: string | null)
 /// - `videotoolbox`: the interframe trio PLUS ProRes, with 10-bit pixel
 ///   formats allowed (ProRes 422 is yuv422p10le; 10-bit HEVC/VP9 decode on the
 ///   same OS engine). The preview session ships such sources as I420P10.
-/// - `nvdec` / `vaapi` / `d3d11va`: `eligibleEightBitInterframe`.
+/// - `nvdec` / `vaapi` / `d3d11va` / `d3d11va-copy`: `eligibleEightBitInterframe`.
 export function hwEligibleOnLane(
   lane: string,
   codec: string | null,
@@ -58,7 +59,7 @@ export function hwEligibleOnLane(
   if (lane === "videotoolbox") {
     return codec === "h264" || codec === "hevc" || codec === "vp9" || codec === "prores";
   }
-  if (lane === "nvdec" || lane === "vaapi" || lane === "d3d11va") {
+  if (lane === "nvdec" || lane === "vaapi" || lane === "d3d11va" || lane === "d3d11va-copy") {
     return eligibleEightBitInterframe(codec, pixFmt);
   }
   return false;

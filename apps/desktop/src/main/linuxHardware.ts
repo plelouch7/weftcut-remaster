@@ -83,7 +83,7 @@ function fallbackName(vendor: number | null, device: number | null): string {
 /** Enumeration never assumes a render-node number, first GPU or PCI name is the active adapter. */
 export async function collectLinuxHardware(info: unknown, host: LinuxHardwareIO = io): Promise<HardwareDiagnostics> {
   const value = info as { gpuDevice?: { active?: boolean; vendorId?: number; deviceId?: number; deviceString?: string; driverVersion?: string }[] } | null;
-  const electron = Array.isArray(value?.gpuDevice) ? value.gpuDevice : [];
+  const reported = Array.isArray(value?.gpuDevice) ? value.gpuDevice : [];
   const names = await pciNames(host);
   const devices: HardwareDevice[] = [];
   let inventoryReason: HardwareFailure | null = null;
@@ -138,18 +138,18 @@ export async function collectLinuxHardware(info: unknown, host: LinuxHardwareIO 
       } catch (error) { inventoryReason ??= hardwareFailure(error); }
     }
   } catch (error) { inventoryReason = hardwareFailure(error); }
-  // Electron can identify a GPU even when the sandbox cannot enumerate DRM.
-  for (const [index, device] of electron.entries()) {
+  // The shell can identify a GPU even when the sandbox cannot enumerate DRM.
+  for (const [index, device] of reported.entries()) {
     // Vulkan headless Chromium reports a zero-ID placeholder, not a third GPU.
     if (!device.vendorId && !device.deviceId && !device.deviceString?.trim()) continue;
     const matches = devices.filter(d => d.vendor_id === device.vendorId && d.device_id === device.deviceId);
     if (matches.length === 1) {
       matches[0].driver_version = device.driverVersion || null;
-      if (device.deviceString?.trim()) { matches[0].name = device.deviceString.trim(); matches[0].name_source = 'electron'; }
-    } else if (matches.length === 0) devices.push({ id: `electron:${index}`, pci_address: null,
+      if (device.deviceString?.trim()) { matches[0].name = device.deviceString.trim(); matches[0].name_source = 'browser'; }
+    } else if (matches.length === 0) devices.push({ id: `browser:${index}`, pci_address: null,
       vendor_id: device.vendorId ?? null, device_id: device.deviceId ?? null,
   name: device.deviceString?.trim() || names.get(key(device.vendorId ?? 0, device.deviceId ?? 0)) || fallbackName(device.vendorId ?? null, device.deviceId ?? null),
-      name_source: device.deviceString?.trim() ? 'electron' : 'device-id', driver: null,
+      name_source: device.deviceString?.trim() ? 'browser' : 'device-id', driver: null,
       driver_version: device.driverVersion || null, render_nodes: [], memory: unknownMemory(inventoryReason) });
   }
   let native: NativeMemoryInfo;
@@ -167,7 +167,7 @@ export async function collectLinuxHardware(info: unknown, host: LinuxHardwareIO 
         used_mib: measurement.usedMib, free_mib: measurement.freeMib, reason: measurement.reason };
     } else if (device.memory.source === 'unknown') device.memory.reason = native.reason ?? device.memory.reason;
   }
-  const active = electron.filter(d => d.active);
+  const active = reported.filter(d => d.active);
   const renderMatches = active.length === 1 ? devices.filter(d => d.vendor_id === active[0].vendorId && d.device_id === active[0].deviceId) : [];
   return { platform: 'linux', sampled_at: Date.now(), devices, render_device_id: renderMatches.length === 1 ? renderMatches[0].id : null,
     inventory_reason: inventoryReason, chromium: { compositing: 'unknown', rasterization: 'unknown', video_decode: 'unknown', video_encode: 'unknown' },

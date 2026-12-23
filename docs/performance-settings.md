@@ -46,7 +46,7 @@ Retry; telemetry failure never blocks editing.
   time, never at module init. Lowering a value governs new work and safe
   eviction; it never revokes a live lease, texture or displayed picture.
 - The native `resources::Governor` is the single working-memory/processing
-  ledger for native jobs and Electron-held leases. Admission precedes the
+  ledger for native jobs and leases main holds. Admission precedes the
   allocation; release follows teardown, including cancellation and errors.
   IPC owners cannot release other windows' leases; navigation and renderer
   death return allocations.
@@ -102,7 +102,7 @@ default and applies to the next export.
 
 ## Memory telemetry and pressure
 
-Process-tree RSS (Electron plus native children; Linux thread entries
+Process-tree RSS (the app plus native children; Linux thread entries
 excluded) and host available memory are sampled once per second through
 sysinfo. This is a conservative pressure signal, not unique physical RAM or VRAM.
 
@@ -165,43 +165,14 @@ baseline (scaled above 32 GiB RAM); GPU transport = dedicated VRAM/8, else
 416 MiB. These are heuristics, not measured optima. The shared-texture limit
 covers transport textures only, not total VRAM.
 
-## Computer test (experimental, Windows)
+## Saved computer test
 
-**Settings → Performance → Test this computer** measures simultaneous H.264
-4K/60 playback in an isolated Electron calibration host that builds scenes in
-memory and reuses the production decode, GPU IPC, `Compositor` and
-`PlaybackEngine` (no project, import or derivative jobs). macOS reports it
-unavailable (`platform`); Linux hides it unless a saved profile exists.
-
-- Protocol v1 (`shared/playback-calibration.ts`): always runs counts 1–8 in
-  order; nothing (hardware, history, user budgets, earlier cells) selects a
-  start or skips a cell. Per cell: start at 2 s, 1.5 s warm-up, 8 s sample,
-  4×2 layout in a 3840×2160/60 fps composition on a 1280×720 canvas.
-  Thresholds (≤ 2 % dropped+late, ≤ 100 ms longest hold) are experimental.
-- Decoder identity comes from each session's D3D11 device; missing identity,
-  device change, software fallback or a broken pipeline invalidates the cell.
-- The parent reserves the run's full working set in the authority before
-  launch; insufficient capacity rejects the whole run. A 6-minute watchdog
-  bounds it; app exit cancels it.
-- Recommendation: the contiguous passing prefix sets `maximum`
-  (`preview_gpu_sessions`, `preview_gpu_pixel_area`); only `maximum` is applied.
-  All-slow yields a one-video *conservative* result, not a pass; invalid or
-  missing cells yield none.
-- **Save recommendation** stores the profile (recommendation, current cache
-  budget, machine id, app version, protocol). **Apply test profile** applies it
-  as throughput guards; it is disabled when machine/build/protocol differ.
-  Restore defaults keeps the profile; **Clear test record** deletes it. A test
-  never certifies other codecs, macOS/Linux or whole-app memory.
-- Reference media is generated on first use with the bundled FFmpeg into the
-  app cache (`performance-calibration/`) and reused only when recipe, FFmpeg
-  hash, size and SHA-256 match. Run reports go to the OS temp directory under
-  `weftcut-performance-calibration/run-*`.
-
-Developer runner (from `apps/desktop`, after `napi:build:decode` and
-`build:e2e`): `npm run bench:calibration:reference`, then
-`npm run bench:calibration:controlled [-- --plan-only]`. Reports land in
-`.scratch/performance-calibration/controlled-<timestamp>/`; the CLI never
-applies settings. Past observations:
+Releases up to 0.9 on Windows could measure how many H.264 4K/60 sources the
+machine plays at once. The measurement went with the shell that ran it, since it
+timed a texture lane this one does not have. A profile saved then is still read
+(`performance_test_profile`): **Settings → Performance** shows it, applies it as
+throughput guards while machine, build and protocol match, and clears it. Past
+observations:
 [calibration observations](notes/performance-calibration-observations-2026-10-05.md).
 
 ## Hardware view and diagnostics
@@ -223,6 +194,6 @@ H.264/HEVC/VP9 fixtures through the production Standard-engine probes and the
 FFmpeg encoder registry probes, in a utility process under common admission,
 with a 90 s deadline that kills the process group. Results measure
 availability, not throughput, and do not poison production capability caches.
-Electron's active graphics adapter is shown independently of native capacity.
+The active graphics adapter is shown independently of native capacity.
 These views never change the saved policy or decoder selection. The
 **Shared texture transfer buffers** counter is hidden on copy-back platforms.

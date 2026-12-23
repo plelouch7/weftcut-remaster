@@ -29,7 +29,7 @@ import { join, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execSync } from 'node:child_process'
 import { cpus, tmpdir } from 'node:os'
-import { assertMacPortable, macMinimumSystemVersion } from './macho-portability.mjs'
+import { assertMacPortable, MAC_MINIMUM_SYSTEM_VERSION } from './macho-portability.mjs'
 
 // Win/Linux: one BtbN/FFmpeg-Builds release. Pin a month-end `autobuild-*`
 // tag: BtbN deletes its daily releases after about two weeks and keeps the
@@ -379,7 +379,7 @@ function buildMacFromSource(cfg, dest, manifestPath) {
     // LGPL-clean by construction: --enable-shared without --enable-gpl /
     // --enable-nonfree; x264/x265 (GPL) stay off. --disable-ffplay keeps the
     // build independent of an SDL2 that may or may not be installed.
-    const floor = macMinimumSystemVersion()
+    const floor = MAC_MINIMUM_SYSTEM_VERSION
     // configure tries pkg-config before the SDK for some enabled libraries; an
     // empty search path keeps a host's Homebrew .pc files out of that lookup.
     const pkgConfigDir = join(work, 'no-pkg-config')

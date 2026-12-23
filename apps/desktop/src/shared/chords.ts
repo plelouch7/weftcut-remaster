@@ -4,11 +4,11 @@
 // different targets and a token added to only one of them fails silently:
 //   • src/renderer/shortcuts/match.ts — `parseBinding` into KeyboardEvent flags,
 //     `resolveAccelerator` into a display label;
-//   • src/main/appMenu.ts — `toElectronAccelerator` into an Electron accelerator
+//   • src/main/systemShortcuts.ts — `toAccelerator` into an accelerator
 //     (a spelling it doesn't know yields NO accelerator on the native item).
 //
 // `mod` stays canonical rather than resolving to ctrl/meta here: which one it
-// means is a per-platform question, and Electron has its own token for it
+// means is a per-platform question, and the shell has its own token for it
 // (`CommandOrControl`) that must not be pre-resolved.
 
 /// Accepted spellings (lower-cased) → the canonical modifier they name.
@@ -62,7 +62,7 @@ const MAC_OPTION_BRACKETS: Record<string, string> = { "“": "[", "”": "[", "�
 /// The key a pressed or written character names when something other than the
 /// key changed the character. Captured events and stored bindings both go
 /// through here, so they agree on every spelling: Shift turns `[` into `{`, a
-/// Chinese input method types `、` for `\`, and Electron on macOS can report
+/// Chinese input method types `、` for `\`, and the shell on macOS can report
 /// "=" for Command+Shift+Equal even on a US layout.
 export function normaliseTypedKey(
   key: string, mac: boolean, mods: { meta: boolean; shift: boolean; alt: boolean },
@@ -134,10 +134,10 @@ export function chordIdentity(spec: string, mac: boolean): string {
   return [Number(ctrl), Number(meta), Number(shift), Number(alt), key.toLowerCase()].join("");
 }
 
-/// Each canonical modifier in Electron's spelling. The accepted SPELLINGS live
+/// Each canonical modifier in the shell's spelling. The accepted SPELLINGS live
 /// in shared/chords.ts, so a token added there reaches this converter too.
-/// `mod` keeps Electron's own platform-dependent token rather than resolving.
-const ELECTRON_MODIFIERS: Record<ChordModifier, string> = {
+/// `mod` keeps the shell's own platform-dependent token rather than resolving.
+const ACCELERATOR_MODIFIERS: Record<ChordModifier, string> = {
   mod: 'CommandOrControl',
   ctrl: 'Control',
   meta: 'Command',
@@ -169,14 +169,14 @@ const KEYS: Record<string, string> = {
   PageDown: 'PageDown',
 }
 
-/// Convert one catalogue chord ("Mod+Shift+S") to an Electron accelerator, or
+/// Convert one catalogue chord ("Mod+Shift+S") to an accelerator, or
 /// null when it cannot be expressed. The two notations are close enough to look
 /// interchangeable and are not — hence one converter with tests, rather than
 /// string building at each call site.
 ///
 /// Null, never a guess: an accelerator is a CLAIM on a chord in the menu bar,
 /// and a wrong one would show the user a shortcut nothing dispatches.
-export function toElectronAccelerator(chord: string, mac = true): string | null {
+export function toAccelerator(chord: string, mac = true): string | null {
   const parts = splitChord(chord)
   if (parts.length === 0) return null
   const key = parts[parts.length - 1]!
@@ -184,7 +184,7 @@ export function toElectronAccelerator(chord: string, mac = true): string | null 
   for (const raw of parts.slice(0, -1)) {
     const modifier = chordModifier(raw)
     if (!modifier) return null
-    out.push(modifier === "meta" && !mac ? "Super" : ELECTRON_MODIFIERS[modifier])
+    out.push(modifier === "meta" && !mac ? "Super" : ACCELERATOR_MODIFIERS[modifier])
   }
   const resolved = Object.hasOwn(KEYS, key) ? KEYS[key] : (key.length === 1 ? key.toUpperCase() : functionKey(key))
   if (!resolved) return null
@@ -192,7 +192,7 @@ export function toElectronAccelerator(chord: string, mac = true): string | null 
   return out.join('+')
 }
 
-/// F1–F24, the one open-ended key family Electron accepts verbatim.
+/// F1–F24, the one open-ended key family the shell accepts verbatim.
 function functionKey(key: string): string | null {
   return /^F([1-9]|1\d|2[0-4])$/.test(key) ? key : null
 }

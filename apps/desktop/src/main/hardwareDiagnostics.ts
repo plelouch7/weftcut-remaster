@@ -1,4 +1,4 @@
-import { app, utilityProcess, type UtilityProcess } from 'electron';
+import { app, utilityProcess, type UtilityProcess } from '#shell';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -32,9 +32,7 @@ export function createLinuxHardwareDiagnostics(ffmpeg: string) {
         directory = await fs.mkdtemp(path.join(os.tmpdir(), 'weftcut-hardware-probe-'));
         if (closed) throw failure('probe-failed');
         const result = await new Promise<HardwareAccelerationDiagnostics>((resolve, reject) => {
-          const child = utilityProcess.fork(path.join(import.meta.dirname, 'hardwareProbe.js'), [], {
-            stdio: 'ignore', serviceName: 'WeftCut hardware diagnostics',
-          });
+          const child = utilityProcess.fork(path.join(import.meta.dirname, 'hardwareProbe.js'));
           running = child;
           let grouped = false;
           let pid: number | undefined;

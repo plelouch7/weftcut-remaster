@@ -13,7 +13,7 @@ const { shell, stat, spawn } = vi.hoisted(() => ({
   spawn: vi.fn(),
 }))
 
-vi.mock('electron', () => ({ shell }))
+vi.mock('#shell', () => ({ shell }))
 vi.mock('node:fs/promises', () => ({ stat }))
 vi.mock('node:child_process', () => ({ spawn }))
 

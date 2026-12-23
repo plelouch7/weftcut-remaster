@@ -83,11 +83,11 @@ const ALL_CHANNELS: readonly string[] = [
  *  each before `routeChannel` is consulted. */
 const NEVER_ROUTED: ReadonlySet<string> = new Set([
   'agent_activity_snapshot', 'agent_chat_send', 'agent_chat_stop', 'agent_connections', 'agent_unlock_history',
-  'calibration_devices', 'calibration_input', 'calibration_publish',
   'companion_attach', 'companion_detach', 'companion_mirror_chunk', 'companion_mirror_config',
   'companion_mirror_failed', 'companion_transport',
   'compute_job_cancel', 'compute_jobs_snapshot',
   'get_filmstrip_tile', 'get_waveform_levels', 'get_waveform_tile', 'import_diagnostic_milestone',
+  'social_cancel', 'social_connect', 'social_disconnect', 'social_post', 'social_status', 'social_target',
   'models_cancel', 'models_clear_downloads', 'models_install_components', 'models_list',
   'models_remove_custom', 'models_unselect', 'models_use',
   'motif_bake_reconcile', 'motif_bake_session', 'motif_bake_snapshot', 'motif_capture_frame',

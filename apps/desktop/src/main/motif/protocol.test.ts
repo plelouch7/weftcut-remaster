@@ -1,4 +1,4 @@
-// `electron` can't load under Vitest, so the module is stubbed down to the one
+// `#shell` can't load under Vitest, so the module is stubbed down to the one
 // call `registerMotifProtocol` makes (`protocol.handle`) plus the `app` shape
 // `builtinAssets` reads at import time. The captured handler is then driven
 // with plain `Request`s — this is the served-response contract, not a mock of it.
@@ -9,7 +9,7 @@ import path from 'node:path'
 
 let handler: ((request: Request) => Promise<Response>) | null = null
 
-vi.mock('electron', () => ({
+vi.mock('#shell', () => ({
   app: { isPackaged: false },
   protocol: {
     handle: (_scheme: string, fn: (request: Request) => Promise<Response>) => {

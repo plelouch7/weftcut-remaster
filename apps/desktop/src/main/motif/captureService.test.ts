@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { NativeImage, OffscreenSharedTexture, WebContents } from 'electron';
+import type { NativeImage, OffscreenSharedTexture, WebContents } from '#shell';
 import type { MotifOsrFrame } from './offscreenFrames';
 import type { CaptureOptions, CaptureRun } from './captureQueue';
 import { MotifCaptureService, parseMotifCaptureControl, parseMotifCaptureRequest, parseMotifPresence, type CaptureServiceDeps } from './captureService';

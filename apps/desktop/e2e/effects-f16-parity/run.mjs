@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// LOCAL-ONLY parity gate — skipped in CI (no GPU, no Electron binary).
+// LOCAL-ONLY parity gate — skipped in CI (no GPU).
 //
 // Proves that setting TexturePool.textureOptions.format = "rgba16float" at
 // export-worker init preserves filter precision on the 10-bit path and guards
@@ -11,9 +11,7 @@
 // Or from apps/desktop/e2e (where the script is declared):
 //   npm run gate:effects-f16-parity
 //
-// No environment variables are needed — it resolves the repo's own Electron.
-// Override that only for a checkout that keeps Electron elsewhere:
-//   ELECTRON_BIN=/path/to/electron node run.mjs
+// It runs in Edge, the browser engine WebView2 ships.
 //
 // What it checks — every catalog filter gets a phase, each driven by a
 // non-neutral parameter (the colour trio at amount -40, a gain below 1 so
@@ -30,71 +28,45 @@
 // dual-source sharpen and highlights on a real WebGPU device — the backend the PREVIEW uses,
 // and one nothing else in the repo executes.
 
-import { execFileSync } from "child_process";
-import { existsSync } from "fs";
+import { chromium } from "@playwright/test";
+import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
-import path from "path";
 
-import { electronBinPath } from "../lib/electron-bin.mjs";
+const page = (file) => new URL(file, import.meta.url).href;
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/// The product's own shader text, which the pages build their filters from.
+const SOURCES = Object.fromEntries(["chromaKeySources", "sharpenSources", "highlightsSources"].map((name) =>
+  [name, readFileSync(fileURLToPath(new URL(`../../src/renderer/render/effects/filters/${name}.ts`, import.meta.url)), "utf8")]));
 
-// The repo's own Electron; override with ELECTRON_BIN when running from a
-// checkout that keeps Electron elsewhere.
-const ELECTRON_BIN = process.env.ELECTRON_BIN ?? electronBinPath();
-
-if (!existsSync(ELECTRON_BIN)) {
-  console.error(
-    `[f16-parity] BLOCKED: Electron binary not found at ${ELECTRON_BIN}\n` +
-    `  Run \`npm install\` at the repo root, or set ELECTRON_BIN env var to the correct path and retry.`,
-  );
-  process.exit(2);
-}
-
-const MAIN = path.join(__dirname, "main.cjs");
-const WGSL_MAIN = path.join(__dirname, "wgsl.cjs");
-
-/// Run one Electron host and parse its single `<PREFIX>_RESULT <json>` line.
-function runHost(label, main, env, prefix, timeout) {
+/// Open one page in a browser of its own and take what it hands to `finish`.
+async function runPage(label, url) {
   console.log(`[f16-parity] running condition: ${label} ...`);
-  let stdout;
+  const browser = await chromium.launch({ channel: "msedge" });
   try {
-    stdout = execFileSync(ELECTRON_BIN, [main], {
-      env: { ...process.env, ...env },
-      timeout,
-      encoding: "utf8",
+    const tab = await browser.newPage({ viewport: { width: 1280, height: 64 } });
+    tab.on("console", (message) => console.log(`CONSOLE ${message.text()}`));
+    const result = new Promise((resolve, reject) => {
+      setTimeout(() => reject(new Error(`no result from ${label} in 30s`)), 30_000).unref();
+      void tab.exposeFunction("finish", resolve).then(async () => {
+        await tab.addInitScript((sources) => { window.SOURCES = sources; }, SOURCES);
+        await tab.goto(url);
+      }).catch(reject);
     });
-  } catch (err) {
-    const output = err.stdout ?? "";
-    console.error(`[f16-parity] Electron exited with error for ${label}:\n${output}`);
-    throw new Error(`Electron run failed for ${label}: ${err.message}`);
+    const data = await result;
+    if (data.fatal) throw new Error(`Gate reported error for ${label}: ${data.fatal}`);
+    console.log(`[f16-parity] ${label} result:`, JSON.stringify(data, null, 2));
+    return data;
+  } finally {
+    await browser.close();
   }
-
-  const resultLine = stdout
-    .split("\n")
-    .find((l) => l.startsWith(`${prefix}_RESULT `) || l.startsWith(`${prefix}_ERROR `));
-  if (!resultLine) {
-    console.error(`[f16-parity] No ${prefix}_RESULT line in output:\n${stdout}`);
-    throw new Error(`No ${prefix}_RESULT line for ${label}`);
-  }
-  if (resultLine.startsWith(`${prefix}_ERROR `)) {
-    const data = JSON.parse(resultLine.slice(`${prefix}_ERROR `.length));
-    throw new Error(`Gate reported error for ${label}: ${JSON.stringify(data)}`);
-  }
-  const data = JSON.parse(resultLine.slice(`${prefix}_RESULT `.length));
-  console.log(`[f16-parity] ${label} result:`, JSON.stringify(data, null, 2));
-  return data;
 }
-
-const runCondition = (f16) =>
-  runHost(f16 ? "f16-pool" : "default-pool", MAIN, { POOL_F16: f16 ? "1" : "0" }, "GATE", 35_000);
 
 let failed = false;
 
 // --- Condition A: default pool ---
-const defaultResult = runCondition(false);
+const defaultResult = await runPage("default-pool", page("index.html"));
 // --- Condition B: f16 pool ---
-const f16Result = runCondition(true);
+const f16Result = await runPage("f16-pool", page("index.html#f16"));
 
 const DEFAULT_THRESHOLD = 260;
 const F16_THRESHOLD = 900;
@@ -210,9 +182,7 @@ for (const [label, result] of [["default-pool", defaultResult], ["f16-pool", f16
 // WGSL half of a dual-source filter, which is the half the PREVIEW runs. This
 // condition renders the shipped WGSL text through a WebGPU renderer and checks
 // the same hand-derived step ring, at 8 bits: 0.28 x 255 = 71, 0.72 x 255 = 184.
-// Its own Electron host, because WebGPU needs --enable-features=Vulkan on Linux
-// and that switch also moves ANGLE's WebGL backend underneath A and B.
-const wgsl = runHost("wgsl-webgpu", WGSL_MAIN, {}, "WGSL", 40_000);
+const wgsl = await runPage("wgsl-webgpu", page("wgsl.html"));
 if (wgsl.unavailable) {
   // A box with no WebGPU adapter cannot run it. Loud, not silent: the WGSL half
   // is then UNVERIFIED on this machine, which is a real gap in the evidence and

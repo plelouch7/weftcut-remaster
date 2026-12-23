@@ -349,7 +349,7 @@ a glyphless layer reports one em by one line.
 
 **CJK.** `fonts/lineBreak.ts` (`installCjkLineBreaking`) is called
 unconditionally in the `Compositor` constructor, outside the preview-only font
-branch. Gate: `e2e/electron/text-box-cjk-export.spec.ts` exports one CJK
+branch. Gate: `e2e/specs/text-box-cjk-export.spec.ts` exports one CJK
 string auto-wrapped and once with explicit `\n`, and SSIM-compares the two.
 
 **Shrink-to-fit** (Fixed only): `textBox.ts` `fitFontSize` binary-searches
@@ -453,7 +453,7 @@ key. Same phase (stacked copies, trims of one pass) shares one decoder; ring
 eviction takes the group minimum. Different phases get separate pipelines,
 because one ring holding the gap would exhaust the ~13-slot decoder pool and
 deadlock. Keying by bare `mediaId` let overlapping clips race one packet
-cursor and froze the export; gate: `e2e/electron/export_overlap_same_source.spec.ts`.
+cursor and froze the export; gate: `e2e/specs/export_overlap_same_source.spec.ts`.
 Source time per pipeline is monotonic in `t`, so export never seeks backward.
 
 ### Export source resolution
@@ -542,7 +542,7 @@ encoder's defaults.
 DNxHR (`dnxhd`, lb/sq/hq, yuv422p) are native-only and MOV-only; the profile
 fixes rate control, so bit-depth/CRF/preset/GOP controls are hidden.
 
-Guard: `e2e/electron/export_codecs.spec.ts` (AV1/HEVC, 10-bit HEVC step
+Guard: `e2e/specs/export_codecs.spec.ts` (AV1/HEVC, 10-bit HEVC step
 counts above the 8-bit ceiling, pinned-native H.264 tags, ProRes, DNxHR).
 
 ## Preview canvas
@@ -594,7 +594,7 @@ the URL hash (the page has no i18next); each window gets a unique
 `render-play-<ts>` label. Beside it, a reveal button (`shell:reveal`) reads
 "Reveal in Finder" / "Reveal in Explorer", and "Show in folder" on Linux,
 where `main/openPath.ts` opens the containing folder through a detached
-`xdg-open` because Electron's `showItemInFolder` wedges GTK file managers.
+`xdg-open` because `showItemInFolder` wedges GTK file managers.
 Main `stat`s the file first, since `showItemInFolder` ignores a missing file.
 
 ## Regression gates

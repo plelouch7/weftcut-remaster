@@ -17,7 +17,7 @@ node apps/desktop/e2e/scripts/profile-marker-drag.mjs `
 
 Add `--renderer-url http://localhost:1420` to drive a running `npm run dev`
 renderer. The script copies the project, media/cache and Motif library into the
-work directory once (later runs reuse it) and runs a separate Electron profile;
+work directory once (later runs reuse it) and runs a separate app profile;
 every mutation and autosave targets the copy. After a 12 s warm-up it makes
 `--samples` (default 4) 40 px drags of one marker, 2.8 s apart, and writes
 `<label>.timings.json`, `<label>.summary.json` and optional `.cpuprofile` /
@@ -29,7 +29,7 @@ visible-window measurement, refresh stays below `--max-refresh-ms` (100), and
 autosave timer lateness stays below 100 ms; autosaved positions are checked
 without forcing a save. Compare like with like (build mode, layout, project,
 zoom, playback state, cache warmth, profiler flags); profiling adds overhead.
-`e2e/electron/edit-latency.spec.ts` is the CI gate with synthetic dense markers.
+`e2e/specs/edit-latency.spec.ts` is the CI gate with synthetic dense markers.
 
 ## Manual capture
 

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import type { App } from 'electron'
+import type { App } from '#shell'
 import { describe, expect, it, vi } from 'vitest'
 import { openHandoff } from './openTarget.js'
 import { createOpenRequestInbox, receiveOpenRequests } from './openRequests.js'

@@ -8,6 +8,7 @@ import type { TFunction } from "i18next";
 
 import { AppDialog } from "../components/AppDialog";
 import { Button } from "@/components/ui/button";
+import { SocialPostDialog } from "../social/SocialPostDialog";
 import { rendererOS, type RendererOS } from "@/platform";
 
 export interface ExportProgress {
@@ -123,6 +124,7 @@ export function ExportPanel({
   const [retryFilename, setRetryFilename] = useState("");
   const [actionError, setActionError] = useState("");
   const [pendingAction, setPendingAction] = useState(false);
+  const [posting, setPosting] = useState(false);
   const cancelling = state.job?.phase === "cancelling";
   const dismissable = !cancelling && (state.kind === "complete" || state.kind === "error");
   const retryable = !cancelling && state.kind === "error" && !!state.onRetry;
@@ -227,6 +229,9 @@ export function ExportPanel({
             <Button variant={onReveal ? "secondary" : "default"} size="lg"
               onClick={() => onPlay(state.payload.outputPath)} title={t("export.play_hint")}>{t("export.play")}</Button>
           )}
+          {state.kind === "complete" && state.job?.settings.includeVideo && (
+            <Button variant="secondary" size="lg" onClick={() => setPosting(true)} title={t("social.post_hint")}>{t("social.post_open")}</Button>
+          )}
           {state.kind === "complete" && onReveal && (
             <Button variant="default" size="lg" onClick={() => onReveal(state.payload.outputPath)}
               title={t("export.reveal_hint")}>{t(REVEAL_KEY[rendererOS])}</Button>
@@ -243,6 +248,10 @@ export function ExportPanel({
               onClick={() => { void runAction(() => state.onRetry!(renaming ? retryFilename.trim() : undefined)); }}>{t("export.retry_finalize")}</Button>
           )}
         </div>
+      )}
+      {posting && state.kind === "complete" && state.job && (
+        <SocialPostDialog jobId={state.job.job_id} outputPath={state.payload.outputPath} durationUs={state.payload.durationUs}
+          onClose={() => setPosting(false)} />
       )}
     </AppDialog>
   );

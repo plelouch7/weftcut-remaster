@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/WeftCut/WeftCut/releases/latest"><img alt="Download the latest release" src="https://img.shields.io/github/v/release/WeftCut/WeftCut?style=flat-square&label=Download&labelColor=475569&color=6696E6&logo=github&logoColor=white" /></a>
-  <img alt="Runs on Windows, macOS and Linux" src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-5B7196?style=flat-square&labelColor=475569" />
+  <img alt="Runs on Windows" src="https://img.shields.io/badge/Platform-Windows-5B7196?style=flat-square&labelColor=475569" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/WeftCut/WeftCut?style=flat-square&label=License&labelColor=475569&color=5B7196" /></a>
   <a href="https://discord.gg/SjsFCpzDe"><img alt="Join the WeftCut Discord community" src="https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?style=flat-square&labelColor=475569&logo=discord&logoColor=white" /></a>
   <a href="https://glama.ai/mcp/servers/WeftCut/WeftCut"><img alt="Glama MCP server score" src="https://glama.ai/mcp/servers/WeftCut/WeftCut/badges/score.svg" /></a>
@@ -33,11 +33,11 @@ Most editors bolt AI on as a generate button or a sidebar. WeftCut hands your ag
 
 ## Quick start
 
-1. **Install.** On macOS: `brew install --cask weftcut`. On Windows, Linux or macOS without Homebrew, grab the installer from the [latest release](https://github.com/WeftCut/WeftCut/releases/latest).
+1. **Install.** Run the installer from the [latest release](https://github.com/WeftCut/WeftCut/releases/latest).
 2. **Connect.** Open **Settings → Agent**, click **Copy setup prompt** and paste it into your agent's chat. It sets up the connection itself.
 3. **Ask and enjoy.** Request an edit, watch it land on the timeline, then keep it or roll it back.
 
-Release builds run on Windows 10 or 11 (x64), macOS 13 or newer on Apple silicon, and x86_64 Linux with glibc 2.28 or newer. If your system isn't listed, build from source.
+Release builds run on Windows 10 or 11 (x64).
 
 ## Ask your agent
 
@@ -103,6 +103,7 @@ WeftCut opens in **A/B Roll view**, organized the way stories are cut: an **A ro
 
 - **Timeline**: filmstrips and waveforms, frame-accurate trims, ripple delete, linked audio and video, groups and nested compositions.
 - **Footage understanding**: shot-change detection and plain-language descriptions of what a clip shows, so an agent can cut on content.
+- **Voice processing**: noise, hum and click removal, gate, de-esser, voice enhancer, leveler, pitch and limiter, on audio clips and on the sound of video clips.
 - **Titles, effects and transitions**: styled text, effect stacks with chroma key, and transitions between clips.
 - **Export**: H.264, HEVC, AV1 and ProRes, up to 10-bit, on hardware or software encoders.
 - **Portable projects**: a project is one folder. Pack it into a single `.wcpk` file, media and fonts included, and open it on another machine.
@@ -111,7 +112,7 @@ WeftCut opens in **A/B Roll view**, organized the way stories are cut: an **A ro
 
 | Layer               | Stack                                                        |
 | ------------------- | ------------------------------------------------------------ |
-| **Shell**           | Electron 44 · TypeScript 7 · electron-vite · Vite 8 · Node 24 |
+| **Shell**           | Tauri 2 · WebView2 · TypeScript 7 · Vite 8 · Node 24 host process |
 | **UI**              | React 19 · Zustand · Immer · Tailwind CSS v4 · Base UI · shadcn/ui · Dockview · lucide · i18next (`en-US` / `zh-CN`) · fuzzysort |
 | **Preview**         | PixiJS v8 · WebGPU / WebGL · WebCodecs `VideoDecoder` pool · mediabunny · own YUV→RGB shaders · Web Audio clock |
 | **Export**          | Worker + `OffscreenCanvas` · GPU YUV pack pass · PBO readback · rawvideo over IPC · native ffmpeg sink · WebCodecs encoder (pin) · stream-copy mux |
@@ -120,9 +121,9 @@ WeftCut opens in **A/B Roll view**, organized the way stories are cut: an **A ro
 | **Shared math**     | `weftcut-eval` crate · native + wasm32 · snap · keyframe eval · envelope · role gate |
 | **ffmpeg**          | GPL CLI sidecar (jobs, encode, mux) · LGPL shared libs (in-process decode) |
 | **Agent surface**   | MCP · streamable HTTP on localhost · stdio through the `weftcut` binary (Go, standard library only) · `@modelcontextprotocol/sdk` · bearer token · TS + Rust tool catalog |
-| **Motifs**          | Offscreen BrowserWindow · Chrome DevTools Protocol · `motif:` scheme · CSP `default-src 'none'` |
+| **Motifs**          | Hidden WebView2 window · Chrome DevTools Protocol · `motif:` scheme · CSP `default-src 'none'` |
 | **Speech & vision** | Cloud providers over reqwest · whisper.cpp · FunASR · on-demand model download |
-| **Tests & CI**      | Vitest · cargo test · go test · Playwright · `node --test` · Stryker · GitHub Actions (Windows / macOS / Linux) |
+| **Tests & CI**      | Vitest · cargo test · go test · Playwright · `node --test` · Stryker · GitHub Actions |
 
 Design decisions: [ADRs](docs/adr/).
 

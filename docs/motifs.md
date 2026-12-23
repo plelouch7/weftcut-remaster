@@ -2,7 +2,7 @@
 
 A Motif is a parameterized, time-varying overlay (a lower-third, a countdown, a
 title card) placed as a `Motif` layer. It is **a real web page** — any
-HTML/CSS/SVG/canvas/WebGL — rendered by one path: an offscreen Electron window
+HTML/CSS/SVG/canvas/WebGL — rendered by one path: an offscreen browser window
 driven to a time `t` over the DevTools Protocol (CDP) and captured to a bitmap
 ([ADR 0017](adr/0017-motifs-cdp-webcap-clock-takeover.md)). The export Worker
 has no DOM, so main captures and the Worker receives bitmaps; preview and
@@ -256,7 +256,7 @@ its host the measured build plus first-step time before it enters
   probation too: a Motif can crash its renderer, and so can a host under load.
   A thrown script and a latched lane reject with code `content`.
 - **Bitmap host canvases** are forced CPU-backed (`willReadFrequently`) by
-  `bitmapCanvasRuntime.ts` (ADR 0078): Electron's bitmap backend omitted an
+  `bitmapCanvasRuntime.ts` (ADR 0078): Chromium's bitmap backend omitted an
   accelerated 2D layer after navigation.
 
 ## Frame cache

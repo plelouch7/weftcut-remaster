@@ -6,7 +6,7 @@
 // frame of its animation while the window still reads as not maximized, so the
 // window is read a turn after its events rather than inside them.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import type { BrowserWindow } from '#shell'
 import { markInternalWindow, quitWithEditor, rememberGeometry, userFacingWindows } from './windows'
 import type { Rect, WindowGeometry, WindowGeometryStore } from './windowGeometry'
 
@@ -17,7 +17,7 @@ const { listed, quits } = vi.hoisted(() => ({
   quits: [] as number[],
 }))
 
-vi.mock('electron', () => ({
+vi.mock('#shell', () => ({
   app: { quit: () => void quits.push(1) },
   BrowserWindow: class {
     static getAllWindows(): unknown[] {

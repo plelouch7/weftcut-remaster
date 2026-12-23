@@ -16,7 +16,7 @@ export interface HardwareDevice {
   vendor_id: number | null;
   device_id: number | null;
   name: string;
-  name_source: 'nvml' | 'pci-ids' | 'electron' | 'device-id';
+  name_source: 'nvml' | 'pci-ids' | 'browser' | 'device-id';
   driver: string | null;
   driver_version: string | null;
   render_nodes: string[];

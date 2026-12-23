@@ -74,7 +74,8 @@ export const QUIT_EXPORT_DRAIN_MS = 10_000
 /** Map a bare file extension (no dot) to its canonical image MIME type: the
  *  renderer's fallback when a response carries no usable type
  *  (`imageMimeFor` in `renderer/render/sprite/animatedImageCache.ts`). Twin of
- *  the image cases in `main/mediaMime.ts`, which its test checks against this. */
+ *  the image cases of `mime` in `src-tauri/src/media.rs`, whose test checks them
+ *  against this. */
 export const EXT_MIME: Readonly<Record<string, string>> = {
   gif: "image/gif",
   webp: "image/webp",

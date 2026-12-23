@@ -30,7 +30,7 @@ beforeEach(() => {
   ipc.modelsUse.mockResolvedValue(undefined); ipc.modelsCancel.mockResolvedValue(undefined);
 });
 // Base UI's pointer-open path is timing-sensitive in jsdom (see CanvasSection
-// tests). Exercise keyboard opening here and real pointer input in Electron.
+// tests). Exercise keyboard opening here and real pointer input in the shell.
 async function openPicker(user: ReturnType<typeof userEvent.setup>, name = "Current model") {
   const trigger = await screen.findByRole("button", { name });
   await waitFor(() => expect((trigger as HTMLButtonElement).disabled).toBe(false));

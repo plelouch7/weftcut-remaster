@@ -1,5 +1,5 @@
 // The file types WeftCut owns, and the names each OS registers them under
-// (ADR 0181). The installers carry copies in electron-builder.yml, held to this
+// (ADR 0181). The installer carries a copy in src-tauri/tauri.conf.json, held to this
 // table by fileTypes.test.ts; an AppImage registers itself from it
 // (appImageRegistration.ts).
 import { PACK_EXTENSION, PROJECT_EXTENSION } from '../../shared/projectFile.js'

@@ -5,7 +5,7 @@ import type { DecodeMsg } from '@weftcut/native-decode'
 import type { DocumentOwner } from './documentOwner'
 
 /** The port a session is served on, as its host sees it. `ipcCarrierPort`
- * reaches a port the renderer's preload holds; Electron's `MessagePortMain`
+ * reaches a port the renderer's preload holds; the shell's `MessagePortMain`
  * fits as it is. `close` fires when the consumer closed the session. */
 export interface CarrierPort {
   on(event: 'message', listener: (event: { data: unknown }) => void): unknown

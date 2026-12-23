@@ -1,5 +1,5 @@
 // What `npm run check` runs, as data, so the per-OS environment is testable from
-// any host. Commands must stay identical to electron-ci's `checks` and `rust-test`
+// any host. Commands must stay identical to ci.yml's `checks` and `rust-test`
 // jobs; check.test.mjs holds every cargo and Go line to that.
 import path from 'node:path'
 

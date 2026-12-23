@@ -17,7 +17,7 @@ window close (the app's `Mod+W` is `closeProject`) and Cmd+Z to DOM text undo.
 Windows/Linux windows are frameless, so a native menu bar never renders there;
 macOS owns its menu bar and `role: 'appMenu'` has no Settings slot.
 
-Measured on Electron 42 ([electron-chromium-behavior.md](../notes/electron-chromium-behavior.md)):
+Measured on Electron 42 ([chromium-behavior.md](../notes/chromium-behavior.md)):
 
 1. On macOS the renderer sees every chord before the menu, and its
    `preventDefault()` suppresses the matching item (role and custom alike).

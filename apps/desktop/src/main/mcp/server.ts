@@ -1,3 +1,4 @@
+import { stillThumbnail } from './stillThumbnail'
 import { EXPORT_TOOL_DEFS, EXPORT_TOOLS, EXPORT_PRESET_TOOLS, EXPORT_STATUS_MAX_WAIT_S, exportRefusal, unknownExportArguments } from "./exportTools";
 import { beatSamples } from "./frameSamples";
 import { runExportPresetTool } from './exportPresetTools';
@@ -854,18 +855,6 @@ function readPlayhead(tsHost: TsActorHost): Promise<Record<string, unknown>> {
   return tsHost.playhead ? tsHost.playhead() : Promise.reject(new EditorNotReadyError())
 }
 
-/** A still's thumbnail, 640 px wide, as base64 JPEG; null where Electron's
- *  decoder cannot read it (or outside Electron). */
-async function stillThumbnail(file: string): Promise<string | null> {
-  try {
-    const { nativeImage } = await import('electron')
-    const img = nativeImage?.createFromPath(file)
-    if (!img || img.isEmpty()) return null
-    const { width } = img.getSize()
-    return (width > 640 ? img.resize({ width: 640, quality: 'good' }) : img).toJPEG(85).toString('base64')
-  } catch { return null }
-}
-
 /** ReadResource routing (tsHost present): project:// state views served in TS from
  *  the actor (sole state owner); the Rust-compute resources (project://compiled,
  *  media://*, composition://meter) forwarded to the backend with an injected
@@ -1128,7 +1117,7 @@ export interface McpServerOptions {
   onHostSession?: (session: string) => void
   /** What `initialize` reports as the server version. `startMcpHost` injects
    *  `app.getVersion()`, which is package.json's — this file stays
-   *  Electron-free so Vitest can load it, so the real value can only arrive as
+   *  Shell-free so Vitest can load it, so the real value can only arrive as
    *  a seam. Absent (tests, a direct `buildMcpServer`) reports `0.0.0-dev`. */
   version?: string
   getTsHost?: () => TsActorHost | null
@@ -1168,8 +1157,7 @@ export function buildMcpServer(backend: Backend, opts: McpServerOptions = {}): S
   // `instructions` rides on `initialize`: the ten-line etiquette every client
   // reads before its first call (`instructions.ts`), closed by the version a
   // skill copy must match. `version` is the app's (`app.getVersion()` in
-  // `mcp/index.ts`); a bare `electron.exe out/main` dev launch reports
-  // Electron's, since there is no package.json in that path.
+  // `mcp/index.ts`).
   const version = opts.version ?? '0.0.0-dev'
   const server = new Server(
     { name: 'weftcut', version },

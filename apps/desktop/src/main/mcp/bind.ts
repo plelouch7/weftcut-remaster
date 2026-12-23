@@ -58,8 +58,8 @@ export function loopbackHosts(port: number): string[] {
 /// alone. Re-picking is a supported outcome downstream — the stdio shim
 /// re-reads mcp_auth.json on every connect attempt to follow a moved port.
 ///
-/// Electron-free on purpose (the app rides in as an argument) so Vitest can
-/// cover the retry policy — `electron` cannot load under the unit runner.
+/// Shell-free on purpose (the app rides in as an argument) so Vitest can
+/// cover the retry policy — `#shell` cannot load under the unit runner.
 export async function listenLoopback(target: Listenable, hintPort: number): Promise<Bound> {
   if (hintPort !== 0) {
     const hinted = await attempt(target, hintPort)

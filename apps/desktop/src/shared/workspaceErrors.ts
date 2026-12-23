@@ -75,7 +75,7 @@ export const WORKSPACE_ERROR_CODES: Readonly<Record<WorkspaceError['error'], tru
  *  Unlike CommandFailure — whose `message` is the bare code, re-serialized by
  *  the host's command arm on the way out — this one supers the JSON itself.
  *  The open / newWorkspace routes have no such arm: they let the throw
- *  propagate untouched, and Electron keeps only `message`, so the structure has
+ *  propagate untouched, and the shell keeps only `message`, so the structure has
  *  to already be in it. */
 export class WorkspaceFailure extends Error {
   constructor(public readonly err: WorkspaceError) {

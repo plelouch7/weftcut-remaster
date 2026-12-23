@@ -1,4 +1,4 @@
-// Dev Performance Monitor window ownership. The renderer asks Electron for a
+// Dev Performance Monitor window ownership. The renderer asks the shell for a
 // labelled singleton, then explicitly shows and focuses it. Keeping this
 // operation outside the dashboard component lets the Dev menu reopen/focus the
 // monitor without mounting any telemetry UI in the editor.

@@ -1922,7 +1922,7 @@ mod tests {
         assert!(probe.calls().is_empty());
     }
 
-    /// The pack-time sidecar gate (`scripts/after-pack-encoders.mjs`) reads its
+    /// The packaging check (`scripts/sidecar-encoders.mjs`) reads its
     /// requirement from `scripts/sidecar-encoders.json`; this rebuilds that file
     /// from the catalog so the two cannot drift. Each hardware adapter an OS can
     /// pick is its own group (a missing one silently falls back to software);

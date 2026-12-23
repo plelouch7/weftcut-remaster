@@ -1,8 +1,5 @@
-// Electron-free keyboard/menu policy, kept pure so the rules are verifiable
-// without launching a BrowserWindow. Owns the `before-input-event` predicates
-// (which developer affordance a
-// key maps to) and the platform decision for clearing the native application
-// menu. See ADR 0031.
+// Keyboard policy, kept pure so the rules are verifiable without launching a
+// window: which developer affordance a `before-input-event` key maps to.
 export interface KeyInput {
   type: string
   key: string
@@ -43,18 +40,4 @@ export function matchDevKeyAction(input: KeyInput, isDev: boolean): DevKeyAction
   }
 
   return null
-}
-
-// Whether to remove Electron's default application menu at startup, per platform.
-// win32/linux: true — the window is frameless (the renderer draws its own menu
-// bar), so a native menu never renders yet its accelerators still preempt the
-// renderer's useShortcuts for chords like Mod+W / Mod+C / Mod+Z. Clearing it makes
-// the renderer the single, uncontested owner of every shortcut.
-// Everything else (incl. macOS): false. macOS installs an EXPLICIT menu instead
-// of clearing (src/main/appMenu.ts): the menu bar belongs to the system there,
-// and it wants the App/Edit/Window roles. Returning false is therefore only
-// half the macOS answer — the caller must install that menu, or Electron's
-// default one (Reload, DevTools, a Cmd+W that closes the window) stays live.
-export function shouldClearApplicationMenu(platform: NodeJS.Platform): boolean {
-  return platform === 'win32' || platform === 'linux'
 }

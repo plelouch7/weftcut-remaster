@@ -1,4 +1,4 @@
-//! WeftCut domain core, exposed to Electron via napi-rs (`Backend`).
+//! WeftCut domain core, exposed to the shell via napi-rs (`Backend`).
 //! Architecture: see `docs/architecture.md` and `docs/mcp.md`.
 
 // imbl's persistent collections have deep type chains (`Vector<T>` → internal
@@ -30,6 +30,10 @@ mod events;
 #[cfg(windows)]
 mod gpu_hardware;
 mod guard;
+#[cfg(windows)]
+mod hotkeys;
+#[cfg(windows)]
+mod key_storage;
 #[cfg(target_os = "linux")]
 mod linux_gpu_memory;
 mod motif_alpha;
@@ -80,6 +84,8 @@ mod jobs;
 mod mcp;
 
 mod logs;
+#[cfg(windows)]
+mod shared_memory;
 pub mod state;
 pub mod subtitles;
 #[cfg(windows)]

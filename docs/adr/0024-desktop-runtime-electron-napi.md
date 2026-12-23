@@ -6,6 +6,9 @@ status: accepted
 
 Date: 2026-06-27
 
+The shell choice is superseded by
+[ADR 0207](0207-the-shell-is-tauri-on-windows.md).
+
 ## Context
 
 WeftCut ships on Windows, macOS and Linux. A system-webview runtime

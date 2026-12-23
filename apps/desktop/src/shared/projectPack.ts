@@ -64,7 +64,7 @@ export class PackFailure extends Error {
 
 const REFUSALS: ReadonlySet<string> = new Set<PackRefusal['refusal']>(['PackBusy', 'NoProjectOpen', 'NotAPack', 'FolderNotEmpty', 'NotEnoughSpace'])
 
-/** The refusal in an IPC rejection, read from the first `{` (Electron only
+/** The refusal in an IPC rejection, read from the first `{` (the shell only
  *  prefixes the message); null for anything else. */
 export function parsePackRefusal(err: unknown): PackRefusal | null {
   const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : null

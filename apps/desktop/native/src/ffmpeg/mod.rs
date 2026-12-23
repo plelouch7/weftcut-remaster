@@ -3,9 +3,9 @@
 //!
 //! WHY THIS EXISTS INSTEAD OF `ffmpeg_sidecar::paths::ffmpeg_path()`
 //! (issue #7 boundary #7): that resolver prefers a binary sitting **adjacent
-//! to the running executable** over anything on PATH. Electron main puts the
+//! to the running executable** over anything on PATH. main puts the
 //! version-pinned build on PATH (`main/index.ts`), so an unrelated `ffmpeg`
-//! left next to the Electron binary — a stale `auto_download` from an older
+//! left next to the shell binary — a stale `auto_download` from an older
 //! checkout is the observed source — silently outranks it for every spawn.
 //! The failure is invisible by construction: the shadow is a real ffmpeg, so
 //! nothing errors; it just has different encoders. On this repo's Linux host
@@ -229,7 +229,7 @@ pub async fn bootstrap() -> Result<BootstrapStatus> {
             // Linux deliberately does NOT auto-download (issue #5 Block A). Its
             // Standard-engine sidecar is a version-pinned fetched build, and an
             // auto-download would drop an unversioned binary next to the
-            // Electron exe — the shadow this module now refuses, but a refused
+            // the shell exe — the shadow this module now refuses, but a refused
             // shadow is still a machine with no working ffmpeg. Fail with an
             // actionable hint instead. Windows/macOS keep the fallback.
             if cfg!(target_os = "linux") {

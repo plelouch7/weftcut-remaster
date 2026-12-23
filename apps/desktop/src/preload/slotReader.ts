@@ -10,7 +10,7 @@
 // slot only once the reader proves the copy ran (the page's slot fence for
 // video, `MotifReadBarrier` for Motif; docs/preview.md § The Standard engine).
 
-import type { SharedTextureImported } from 'electron'
+import type { SharedTextureImported } from '#shell/preload'
 import type { SlotTag } from '../shared/frameCarrier/wire'
 
 /** One slot read into a bitmap, and what `getVideoFrame` and
@@ -33,7 +33,7 @@ export interface SlotReader {
   drop(key: string): void
   /** Releases every texture and keeps none from now on: the document is going.
    * A document reload destroys the preload without closing its WebContents,
-   * and Electron frees a shared texture only once every import of it is
+   * and the shell frees a shared texture only once every import of it is
    * released. */
   close(): void
 }

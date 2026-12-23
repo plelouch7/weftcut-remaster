@@ -24,7 +24,11 @@
   scroll-timeline: --timeline-scroll-x x;
 }
 .timeline-follow-scroll-x {
-  animation: timeline-follow-scroll-x linear both;
+  /* LANDMINE: longhands. Lightning CSS folds `animation` and
+     `animation-timeline` into one shorthand, which Chromium refuses whole. */
+  animation-name: timeline-follow-scroll-x;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
   animation-timeline: --timeline-scroll-x;
 }
 @keyframes timeline-follow-scroll-x {
@@ -1894,6 +1898,38 @@
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A video clip's two chains, its picture's and its linked sound's. */
+.effect-panel-sides {
+  display: flex;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.effect-panel-sides > button {
+  flex: 1;
+  min-height: calc(24 * var(--ui-px));
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  color: var(--muted-foreground);
+}
+
+.effect-panel-sides > button:hover {
+  background: var(--surface-raised);
+}
+
+.effect-panel-sides > button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+
+.effect-panel-sides > button[aria-selected="true"] {
+  color: var(--foreground);
+  border-bottom-color: var(--selection);
 }
 
 /* Effect chain cards. The grip is a pointer-only reorder affordance; Dockview

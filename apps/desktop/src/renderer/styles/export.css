@@ -386,3 +386,9 @@
 .export-preset-default { flex-shrink: 0; margin-left: calc(8 * var(--ui-px)); font-size: var(--font-size-caption); color: var(--muted-foreground); }
 .export-preset-empty { padding: calc(6 * var(--ui-px)) calc(12 * var(--ui-px)); color: var(--muted-foreground); font-size: var(--font-size-caption); }
 .export-preset-delete { color: var(--destructive); }
+
+.social-post-field {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--ui-px));
+}

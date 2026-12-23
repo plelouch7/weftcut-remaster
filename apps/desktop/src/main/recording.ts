@@ -1,14 +1,15 @@
 // Main's side of recording: the source list, the one display-capture
 // grant, the staging file and its finish into the project's Media/ folder.
 // Encoding runs in the editor window (renderer/recording).
+import type { DesktopCapturerSource, ShellDisplay, ShellRect } from '#shell'
 import { RecordingShortcuts } from './systemShortcuts';
 import type { KeybindingsMap } from '../shared/keybindings';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen, systemPreferences } from 'electron';
-import type { IpcMainEvent, IpcMainInvokeEvent, Session, WebContents } from 'electron';
+import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen, systemPreferences } from '#shell';
+import type { IpcMainEvent, IpcMainInvokeEvent, session, WebContents } from '#shell';
 import { hardenWindow, markInternalWindow, userFacingWindows } from './windows';
 import { foldCase, MEDIA, portableFileName } from '../shared/projectPath';
 import { toNative } from './state/projectPathNative';
@@ -33,7 +34,7 @@ export interface RecordingDependencies {
   shortcuts?: RecordingShortcuts;
   keybindings?: () => KeybindingsMap;
   /** The session the editor window loads in. */
-  session(): Session;
+  session(): typeof session.defaultSession;
   /** The open project's folder, or null with none open. */
   projectDir(): Promise<string | null>;
   /** The bundled ffmpeg executable. */
@@ -102,8 +103,8 @@ function wayland(): boolean {
   return ozone === 'wayland' || (ozone !== 'x11' && (!!process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland'));
 }
 
-type DisplayLike = Pick<Electron.Display, 'id' | 'bounds'> & Partial<Pick<Electron.Display, 'label'>>;
-type ScreenSourceLike = Pick<Electron.DesktopCapturerSource, 'id' | 'display_id'>;
+type DisplayLike = Pick<ShellDisplay, 'id' | 'bounds'> & Partial<Pick<ShellDisplay, 'label'>>;
+type ScreenSourceLike = Pick<DesktopCapturerSource, 'id' | 'display_id'>;
 
 /**
  * Each display source's monitor, and its number as the prompt shows it.
@@ -190,7 +191,7 @@ export function registerRecording(deps: RecordingDependencies): void {
   // 5 s and leaves every other window without a picture
   // (docs/notes/screen-recording-capture-2026-12-10.md). The prompt previews
   // the picked source through a capture of its own instead.
-  const listSources = async (types: Array<'screen' | 'window'>): Promise<Electron.DesktopCapturerSource[]> => {
+  const listSources = async (types: Array<'screen' | 'window'>): Promise<DesktopCapturerSource[]> => {
     let timer: NodeJS.Timeout | undefined;
     try {
       return await Promise.race([
@@ -245,7 +246,7 @@ export function registerRecording(deps: RecordingDependencies): void {
   };
 
   /** Bottom centre of the recorded display, or of the editor's display for a window recording. */
-  const controlBounds = (owner: BrowserWindow, source: { display: number | null } | undefined): Electron.Rectangle => {
+  const controlBounds = (owner: BrowserWindow, source: { display: number | null } | undefined): ShellRect => {
     const scale = LAYOUT_THEMES[readLayoutTheme(deps.layoutTheme())].fontScale;
     const width = Math.round((source ? CONTROL.namedWidth : CONTROL.width) * scale);
     const height = Math.round(CONTROL.height * scale);
@@ -264,23 +265,18 @@ export function registerRecording(deps: RecordingDependencies): void {
     sourceName: string | null): Control => {
     const source = sourceId === null ? (sourceName ? { name: sourceName, display: null } : undefined) : listedSources.get(sourceId);
     const win = new BrowserWindow({ ...controlBounds(owner, source), show: false, frame: false,
-      thickFrame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+      resizable: false,
       // Never takes focus: a click on it leaves the recorded app in front.
-      focusable: false, acceptFirstMouse: true, skipTaskbar: true, backgroundColor: '#18181b',
+      focusable: false, skipTaskbar: true, backgroundColor: '#18181b',
       webPreferences: { preload: path.join(import.meta.dirname, '../preload/recordingControl.js'),
-        contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
         backgroundThrottling: false },
     });
     markInternalWindow(win); // must happen before the window loads anything
-    hardenWindow(win, { allowExternalOpen: false });
-    win.setMenu(null);
+    hardenWindow(win);
     // Before the window is ever shown: no recorded picture may contain it.
     win.setContentProtection(true);
-    if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     win.setAlwaysOnTop(true, 'screen-saver');
-    const dev = process.env.ELECTRON_RENDERER_URL;
-    const load = dev ? win.loadURL(new URL('/recording-control.html', dev).href)
-      : win.loadFile(path.join(import.meta.dirname, '../renderer/recording-control.html'));
+    const load = win.loadFile(path.join(import.meta.dirname, '../renderer/recording-control.html'));
     // The recording goes on without its control: the shortcut and the editor still stop it.
     load.catch(error => {
       deps.log(`[recording] floating control failed to load: ${String(error).slice(0, 256)}`);
@@ -342,13 +338,13 @@ export function registerRecording(deps: RecordingDependencies): void {
     const owner = owned(e);
     if (!owner) return { kind: 'error', reason: 'capture' };
     if (wayland()) return { kind: 'system-picker' };
-    let listed: Electron.DesktopCapturerSource[];
+    let listed: DesktopCapturerSource[];
     try {
       // Asked even when macOS reports the access denied: it reports that before
       // it was ever asked too, and only a request makes it show its prompt and
       // list the app in its privacy settings.
       // Two calls, never one for both kinds: on X11 with no window to list
-      // (no window manager), Electron's combined call now and then answers
+      // (no window manager), the shell's combined call now and then answers
       // with no source at all, displays included.
       listed = (await Promise.all([listSources(['screen']), listSources(['window'])])).flat();
     } catch {

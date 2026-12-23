@@ -1,5 +1,5 @@
 // App-level Workspace document persisted at <userData>/workspaces.json, owned by
-// the Electron main process. One document across every project — it does NOT
+// the main process. One document across every project — it does NOT
 // touch app settings, Project data, Project view state, or Project history, so a
 // layout mutation can never dirty the Project or enter undo.
 //

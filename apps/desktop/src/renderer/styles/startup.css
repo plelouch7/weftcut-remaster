@@ -292,7 +292,7 @@ html.platform-mac :is(.startup-titlebar, .agent-titlebar, .perf-titlebar) {
 
 /* Development-only splash toggle rendered by Root. It intentionally lives
  * above both the startup screen and editor so the launch motion can be
- * started and exited explicitly without restarting Electron. */
+ * started and exited explicitly without restarting the shell. */
 .dev-splash-toggle {
   position: fixed;
   left: calc(14 * var(--ui-px));

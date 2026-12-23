@@ -1,4 +1,4 @@
-import { app, nativeImage, type Session } from 'electron'
+import { app, nativeImage } from '#shell'
 import type { MotifOsrFrame } from './offscreenFrames.js'
 import type { MotifMarkerReader, MotifTextureReader } from './native.js'
 import { CaptureQueue, type CaptureArgs, type CaptureOptions, type CaptureRun, type Rendered } from './captureQueue.js'
@@ -31,8 +31,6 @@ export interface MotifCapturerDeps {
   /// (`motif_register_runtime`); main injects it via
   /// addScriptToEvaluateOnNewDocument. Null until then.
   runtimeSource: () => string | null
-  /// Every host's session: the capture partition (./captureSession.ts).
-  session: Session
   /// The native marker reader, where it exists. Without it the hosts take
   /// bitmaps, which need no native reader.
   markerReader: Pick<MotifMarkerReader, 'read'> | null
@@ -64,7 +62,6 @@ export class MotifCapturer {
   private readonly tuning: CaptureTuning
   private readonly store: CaptureStore
   private readonly runtimeSource: () => string | null
-  private readonly session: Session
   private readonly markerReader: Pick<MotifMarkerReader, 'read'> | null
   private readonly textureReader: Pick<MotifTextureReader, 'read'> | null
 
@@ -105,7 +102,6 @@ export class MotifCapturer {
     this.tuning = deps.tuning
     this.store = deps.store
     this.runtimeSource = deps.runtimeSource
-    this.session = deps.session
     this.markerReader = deps.markerReader
     this.textureReader = deps.textureReader
     this.pool = new HostPool({
@@ -162,7 +158,7 @@ export class MotifCapturer {
         : await this.texturePng(frame)
       if (a.scale === undefined || a.scale === 1) return (Buffer.isBuffer(png) ? png : png.toPNG()).toString('base64')
       const image = Buffer.isBuffer(png) ? nativeImage.createFromBuffer(png) : png
-      return image.resize({ width: Math.max(1, Math.round(a.width * a.scale)), height: Math.max(1, Math.round(a.height * a.scale)), quality: 'best' }).toPNG().toString('base64')
+      return image.resize({ width: Math.max(1, Math.round(a.width * a.scale)), height: Math.max(1, Math.round(a.height * a.scale)) }).toPNG().toString('base64')
     }, { priority }).result
   }
 
@@ -212,7 +208,7 @@ export class MotifCapturer {
   ///
   /// The latch is the load-bearing half, not the teardown. Quitting closes every
   /// window ASYNCHRONOUSLY, and a capture already running resumes inside that
-  /// gap: were it to open a host, Electron's window list would never empty,
+  /// gap: were it to open a host, the shell's window list would never empty,
   /// `will-quit` would never fire, and the process would run forever. Retiring
   /// the hosts without also refusing later captures re-opens that race.
   shutdown(): void {
@@ -257,7 +253,7 @@ export class MotifCapturer {
     // the host exists releases it here.
     const started = performance.now()
     return CaptureHost.open(key, { width: a.width, height: a.height }, pin, {
-      runtime, session: this.session, markerReader: this.markerReader, tuning: this.tuning,
+      runtime, markerReader: this.markerReader, tuning: this.tuning,
       timed: (phase, run) => this.timed(phase, run),
       firstStep: ms => remember(this.firstStepMs, ms),
     }).then(host => { remember(this.buildMs, performance.now() - started); return host },

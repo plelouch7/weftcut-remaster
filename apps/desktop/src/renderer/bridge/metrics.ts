@@ -1,4 +1,4 @@
-// Process-tree resource snapshot, backed by the Electron main process
+// Process-tree resource snapshot, backed by the main process
 // (app.getAppMetrics()); available in dev and release.
 
 import type { SystemStats } from '../../shared/ipc'

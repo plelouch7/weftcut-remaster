@@ -1,7 +1,7 @@
 # Data Model
 
 The project state is the single source of truth, owned by the single-writer
-actor in the Electron **main** process (`apps/desktop/src/main/state/`). The
+actor in the **main** process (`apps/desktop/src/main/state/`). The
 types live in `state/model.ts` plus `src/shared/` (`keyframe.ts`,
 `position.ts`, `timeMapping.ts`, `decode-route.ts`); the Rust serde twin in
 `native/src/state/` holds no resident copy — it deserializes the slice it is

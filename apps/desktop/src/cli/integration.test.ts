@@ -1,6 +1,6 @@
 // `weftcut mcp` as a black box, over real transports: the binary is spawned as
 // a client would spawn it and bridged to an app on real Streamable HTTP — the
-// server shape the Electron main process hosts. The cases are what the stdio
+// server shape the main process hosts. The cases are what the stdio
 // server owes a client and the app. They run the binary `npm run build:cli`
 // builds, or the one WEFTCUT_CLI_BIN names (`shimHarness.ts`).
 //
@@ -378,13 +378,13 @@ describe('weftcut mcp over real stdio + HTTP', () => {
 
     // A shell script stands in for the app; Windows starts no script by its path.
     it.skipIf(process.platform === 'win32')(
-      'launch_weftcut starts WEFTCUT_APP without ELECTRON_RUN_AS_NODE and answers once the endpoint is up',
+      'launch_weftcut starts WEFTCUT_APP and answers once the endpoint is up',
       async () => {
         const userData = profile(await unusedPort())
         const marker = path.join(userData, 'launched')
         const script = path.join(userData, 'fake-app.sh')
-        fs.writeFileSync(script, `#!/bin/sh\nprintf '%s' "\${ELECTRON_RUN_AS_NODE-unset}" > '${marker}'\n`, { mode: 0o755 })
-        const client = open(target, userData, { WEFTCUT_APP: script, ELECTRON_RUN_AS_NODE: '1' })
+        fs.writeFileSync(script, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 })
+        const client = open(target, userData, { WEFTCUT_APP: script })
         await client.initialize()
         const mark = client.received.items.length
         const launching = client.start('tools/call', { name: 'launch_weftcut', arguments: {} })
@@ -395,7 +395,6 @@ describe('weftcut mcp over real stdio + HTTP', () => {
         const answer = await launching.answer()
         expect(answer.result.isError).toBeUndefined()
         expect(textOf(answer)).toContain('launched and its MCP endpoint is up')
-        expect(fs.readFileSync(marker, 'utf8')).toBe('unset')
         await catalogChanged(client, mark)
         expect(await toolNames(client)).toContain('add_marker')
       },

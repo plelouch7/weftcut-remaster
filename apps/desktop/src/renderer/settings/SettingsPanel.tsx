@@ -38,6 +38,7 @@ import { GridOpacitySection } from "./GridOpacitySection";
 import { PerformanceSection } from "./PerformanceSection";
 import { ModelSection } from "./ModelSection";
 import { VlmSection } from "./VlmSection";
+import { SocialSection } from "../social/SocialAccountCard";
 import { ProjectFontsSection } from "./ProjectFontsSection";
 import {
   setAppSettings,
@@ -56,11 +57,13 @@ import { FontSelect } from "../components/FontSelect";
 import { setPreferProxies, useProxyPrefStore } from "../state/proxyPreferenceStore";
 import {
   FPS_OPTIONS,
-  RESOLUTION_PRESETS,
   canvasSizeError,
+  isPresetSize,
+  resolutionPresetsFor,
   fpsLabel,
   resolutionLabel,
 } from "../startup/canvasPresets";
+import { CanvasFormatPicker } from "../startup/CanvasFormatPicker";
 // Straight from the shared module the main process clamps against, so the
 // slider's ends and the persisted range cannot drift apart.
 import {
@@ -94,6 +97,7 @@ export type SettingsCategory =
   | "vlm"
   | "voiceover"
   | "recording"
+  | "social"
   | "agent";
 
 /// Sidebar order. Every pane stays mounted (toggled via `hidden`) so
@@ -109,6 +113,7 @@ const CATEGORIES: ReadonlyArray<{ id: SettingsCategory; labelKey: string }> = [
   { id: "vlm", labelKey: "settings.cat_vlm" },
   { id: "voiceover", labelKey: "settings.cat_voiceover" },
   { id: "recording", labelKey: "settings.cat_recording" },
+  { id: "social", labelKey: "settings.cat_social" },
   { id: "agent", labelKey: "settings.cat_agent" },
 ];
 
@@ -440,6 +445,16 @@ export function SettingsPanel({
             className="settings-pane"
           >
             <RecordingSection onError={setError} stopKey={(keybindings.stopRecording ?? ACTION_DEFS.stopRecording.defaultKeys)[0]} />
+          </div>
+
+          <div
+            role="tabpanel"
+            id="settings-panel-social"
+            aria-labelledby="settings-tab-social"
+            hidden={category !== "social"}
+            className="settings-pane"
+          >
+            <SocialSection />
           </div>
 
           <div
@@ -1114,9 +1129,7 @@ export function CanvasSection({
   /// A size off the preset ladder forces custom mode: the ladder can't represent
   /// it, so the fields are the only honest readout (and a project can arrive here
   /// with any size an MCP caller set).
-  const matchesPreset =
-    composition !== null &&
-    RESOLUTION_PRESETS.some((p) => p.width === composition.width && p.height === composition.height);
+  const matchesPreset = composition !== null && isPresetSize(composition);
   const isCustom = composition !== null && (customMode || !matchesPreset);
   const presetValue =
     composition === null ? "" : isCustom ? "custom" : `${composition.width}x${composition.height}`;
@@ -1148,6 +1161,20 @@ export function CanvasSection({
         </span>
       </label>
 
+      {composition !== null && (
+        <div className="settings-choice-group">
+          <span className="settings-toggle-label">{t("canvas.kind")}</span>
+          <CanvasFormatPicker
+            size={composition}
+            disabled={disabled}
+            onPick={(next) => {
+              setCustomMode(false);
+              void patch({ ...next });
+            }}
+          />
+        </div>
+      )}
+
       <div className="settings-control-row">
         <span className="settings-toggle-label">{t("settings.canvas_resolution")}</span>
         <AppSelect
@@ -1167,7 +1194,7 @@ export function CanvasSection({
             void patch({ width: w, height: h });
           }}
           options={[
-            ...RESOLUTION_PRESETS.map((p) => ({
+            ...(composition === null ? [] : resolutionPresetsFor(composition)).map((p) => ({
               value: `${p.width}x${p.height}`,
               label: resolutionLabel(p),
             })),

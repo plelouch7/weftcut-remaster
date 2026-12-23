@@ -38,12 +38,12 @@ describe('recommendLayoutTheme', () => {
 describe('layout theme launch argument', () => {
   it('round-trips every preset through the renderer argv', () => {
     for (const id of LAYOUT_THEME_IDS) {
-      expect(readLayoutThemeArgument(['electron', '--type=renderer', layoutThemeArgument(id)])).toBe(id);
+      expect(readLayoutThemeArgument(['weftcut', '--type=renderer', layoutThemeArgument(id)])).toBe(id);
     }
   });
 
   it('ignores a missing or unknown preset', () => {
-    expect(readLayoutThemeArgument(['electron', '--type=renderer'])).toBeNull();
+    expect(readLayoutThemeArgument(['weftcut', '--type=renderer'])).toBeNull();
     expect(readLayoutThemeArgument(['--weftcut-layout-theme=8k-standard'])).toBeNull();
   });
 });

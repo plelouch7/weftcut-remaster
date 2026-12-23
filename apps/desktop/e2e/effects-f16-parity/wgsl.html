@@ -2,6 +2,7 @@
 <html>
   <head><meta charset="utf-8" /><title>WGSL twin gate (WebGPU)</title></head>
   <body>
+    <script src="../../../../node_modules/pixi.js/dist/pixi.min.js"></script>
     <script>
       // Renderer side of the gate's WGSL condition.
       //
@@ -19,7 +20,6 @@
       // ("not copy compatible"). Extracting from a RenderTexture WE created as
       // rgba8unorm avoids the mismatch. (Same bug makes the app's e2e frame
       // capture hook unusable under WebGPU — noted so it is not rediscovered.)
-      const { ipcRenderer } = require("electron");
 
       (async () => {
         const out = { condition: "wgsl-webgpu", phases: {} };
@@ -27,7 +27,6 @@
           try { out.phases[name] = await fn(); } catch (e) { out.phases[name] = { error: String((e && e.stack) || e) }; }
         };
         try {
-          const PIXI = require("pixi.js");
           const {
             autoDetectRenderer, RenderTexture, Sprite, Container, Texture,
             BufferImageSource, Filter, GlProgram, GpuProgram, UniformGroup,
@@ -39,14 +38,14 @@
           try {
             renderer = await autoDetectRenderer({ preference: "webgpu", width: W, height: H, antialias: false });
           } catch (e) {
-            ipcRenderer.send("wgsl-result", { ...out, unavailable: `renderer init failed: ${String(e)}` });
+            finish({ ...out, unavailable: `renderer init failed: ${String(e)}` });
             return;
           }
           // Pixi's RendererType: 1 = WebGL, 2 = WebGPU. A silent fallback is
           // exactly the failure this condition exists to catch, so it is
           // reported as unavailable rather than measured.
           if (renderer.type !== 2) {
-            ipcRenderer.send("wgsl-result", { ...out, unavailable: `no WebGPU adapter (renderer.type=${renderer.type})` });
+            finish({ ...out, unavailable: `no WebGPU adapter (renderer.type=${renderer.type})` });
             return;
           }
           out.diag = { pixi: PIXI.VERSION, rendererType: renderer.type };
@@ -72,10 +71,7 @@
           // is type-annotation-free JS by contract and a unit test replays this
           // path). Both programs are built, as SharpenFilter does — on this
           // renderer only the WGSL one can run.
-          const fsMod = require("fs");
-          const pathMod = require("path");
-          const srcText = fsMod
-            .readFileSync(pathMod.resolve(__dirname, "../../src/renderer/render/effects/filters/sharpenSources.ts"), "utf8")
+          const srcText = SOURCES.sharpenSources
             .replace(/^export /gm, "");
           const SH = new Function(srcText + "\nreturn { SHARPEN_FRAG_GL, SHARPEN_WGSL, SHARPEN_UNIFORM_DEFAULTS };")();
 
@@ -164,7 +160,7 @@
             };
           });
 
-          const hlText = fsMod.readFileSync(pathMod.resolve(__dirname, "../../src/renderer/render/effects/filters/highlightsSources.ts"), "utf8").replace(/^export /gm, "");
+          const hlText = SOURCES.highlightsSources.replace(/^export /gm, "");
           const HL = new Function(hlText + "\nreturn { HIGHLIGHTS_FRAG_GL, HIGHLIGHTS_WGSL };")();
           function throughHighlights(amount) {
             const rt=RenderTexture.create({width:W,height:H});
@@ -184,10 +180,10 @@
             return {zero:[zero[100],zero[900]],lower:[lower[100],lower[900]],lift:[lift[100],lift[900]]};
           });
 
-          ipcRenderer.send("wgsl-result", out);
+          finish(out);
         } catch (err) {
           out.fatal = String((err && err.stack) || err);
-          ipcRenderer.send("wgsl-error", out);
+          finish(out);
         }
       })();
     </script>

@@ -5,7 +5,7 @@
 // two of the in-flight flag and two of the optimistic-fill rule.
 //
 // Sampling, focus and language are the user's
-// Settings → Video understanding, and Electron main injects all three into
+// Settings → Video understanding, and main injects all three into
 // `describe_clip` and into the `media://{id}/description` read from one provider
 // (`main/index.ts` `getVlm`) — the only arrangement under which the view a run
 // writes and the view the rows read cannot disagree. A default restated here

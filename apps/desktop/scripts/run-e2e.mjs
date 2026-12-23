@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -41,7 +42,7 @@ export function splitFullFlag(args) {
   return { full: args.includes('--full'), args: args.filter((arg) => arg !== '--full') }
 }
 
-/** `--slice=<name>` reproduces one electron-ci runner's share of the suite (the
+/** `--slice=<name>` reproduces one CI runner's share of the suite (the
  * pack is e2e/slices.mjs), so a red CI slice is debuggable locally. It selects
  * a set of spec files rather than naming a Playwright option, so like the flags
  * above it has to leave the argv; last one wins. */
@@ -53,7 +54,7 @@ export function splitSliceFlag(args) {
   }
 }
 
-/** The words of `WEFTCUT_E2E_ARGS`, the argument string electron-ci's dispatch
+/** The words of `WEFTCUT_E2E_ARGS`, the argument string CI's dispatch
  * input arrives as. Whitespace separates words; single or double quotes keep
  * their content in one word and may join the text around them, as
  * `--grep="edge drop"` does. Backslashes are plain text, so a grep such as
@@ -133,7 +134,7 @@ function projectForRun(args) {
 }
 
 /** Narrow the planned runs to one CI slice, returning each run with the env it
- * needs. Mirrors electron-ci's E2E step: the serial project runs only on the
+ * needs. Mirrors CI's E2E step: the serial project runs only on the
  * slice that owns it, and the file restriction rides the other run.
  *
  * LANDMINE — that restriction must never reach the serial project. It narrows
@@ -303,12 +304,6 @@ export function prepareE2EEnv(
   noteAnalyzerBin({ platform, root }, notes)
   noteMatrixTier(env, notes)
   checkE2EBuild({ root }, errors)
-  // CI wraps the run in xvfb-run (which sets DISPLAY for the child); locally a
-  // missing DISPLAY only surfaces as Electron launch failures deep in a spec.
-  if (platform === 'linux' && !env.CI && !env.DISPLAY && !env.WAYLAND_DISPLAY)
-    errors.push(
-      'no DISPLAY on Linux — Electron cannot start; run with DISPLAY=:0 (local desktop) or under `xvfb-run -a`',
-    )
   return { env, errors, notes }
 }
 
@@ -368,24 +363,9 @@ export function runE2E(argv = process.argv.slice(2)) {
 function sweepStrandedApps(when) {
   if (process.platform !== 'win32') return
   const skip = (why) => console.log(`[e2e] ${when}: not looking for apps earlier runs left running: ${why}`)
-  let electron, loader
-  try {
-    const exe = require('electron')
-    electron = [exe, realpathSync.native(exe)]
-    // Where Playwright's Electron launch takes its `-r` loader from:
-    // playwright-core, reached the way @playwright/test reaches it, since it
-    // is not a dependency of ours.
-    const playwright = createRequire(require.resolve('@playwright/test/package.json'))
-    const core = createRequire(playwright.resolve('playwright/package.json'))
-    loader = path.join(path.dirname(core.resolve('playwright-core/package.json')), 'lib', 'server', 'electron', 'loader.js')
-  } catch (error) {
-    skip(error.message)
-    return
-  }
-  // LANDMINE: the loader's path inside playwright-core is Playwright's own.
-  // If it moved, no app would match and the sweep would stop nothing quietly.
-  if (!existsSync(loader)) return skip(`Playwright's Electron loader is not at ${loader}`)
-  const { stopped, failure } = stopStrandedTestApps({ electron, loader })
+  const { stopped, failure } = stopStrandedTestApps({
+    exe: path.join(ROOT, 'src-tauri', 'target', 'debug', 'WeftCut.exe'), profile: `--user-data-dir=${tmpdir()}`,
+  })
   if (failure) skip(failure)
   else if (stopped.length)
     console.log(`[e2e] ${when}: stopped the apps earlier runs left running (main process ${stopped.join(', ')})`)

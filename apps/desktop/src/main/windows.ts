@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { app, BrowserWindow, screen, shell } from 'electron'
+import { app, BrowserWindow, screen } from '#shell'
 import { secondaryWindowConfig, type SecondaryWinOpts } from './windowConfig.js'
 import { broadcastEvent } from './broadcast.js'
 import { matchDevKeyAction } from './inputPolicy.js'
@@ -16,7 +16,8 @@ import {
 } from './windowGeometry.js'
 
 const wins = new Map<string, BrowserWindow>()
-const isDev = !!process.env['ELECTRON_RENDERER_URL']
+/// `npm run dev` sets it.
+const isDev = process.env.WEFTCUT_DEV === '1'
 
 /// Windows serving another window's workflow: the offscreen Motif capture host
 /// and desktop-pick overlays. Neither may start a screen pick (screenPick.ts).
@@ -44,31 +45,22 @@ export function userFacingWindows(): BrowserWindow[] {
 /// host is a listed BrowserWindow, so once a Motif has been rendered that event
 /// never fires again, and the `before-quit` teardown that destroys the host is
 /// reachable only through app.quit() — host and process each waiting on the other,
-/// leaving a live app with no window. See docs/notes/electron-chromium-behavior.md.
+/// leaving a live app with no window. See docs/notes/chromium-behavior.md.
 ///
 /// LANDMINE: no macOS exemption, and deliberately no platform parameter to hang
 /// one on. WeftCut is a single-window app, so a Dock-resident windowless process
 /// would hold decode sessions and ffmpeg children alive behind nothing the user
-/// can see or close — the Electron quick-start's `platform !== 'darwin'` guard
-/// does not belong here. Rationale: docs/notes/electron-chromium-behavior.md.
+/// can see or close — the usual quick-start's `platform !== 'darwin'` guard
+/// does not belong here. Rationale: docs/notes/chromium-behavior.md.
 export function quitWithEditor(editor: BrowserWindow): void {
   editor.on('closed', () => app.quit())
 }
 
-// Lock down navigation + window creation on a window. The renderer only ever
-// loads local content (the dev server in dev, file:// in prod), so: deny every
-// renderer-initiated `window.open`, and block any navigation that would leave
-// the app origin. Defense-in-depth beneath the powerful fs:* / backend:invoke
-// IPC surface (Electron security checklist). Apply to EVERY BrowserWindow.
-//
-// `allowExternalOpen` (default true) routes a vetted https `window.open` to the
-// OS browser — right for the trusted app shell. Windows hosting UNTRUSTED content
-// (the Motif capture host) MUST pass `false`: a malicious Motif could otherwise
-// pop the user's browser to an arbitrary https URL via `window.open`.
-export function hardenWindow(win: BrowserWindow, opts?: { allowExternalOpen?: boolean }): void {
-  const allowExternalOpen = opts?.allowExternalOpen ?? true
-  // The explicit menus omit page-zoom roles. Cancelling before-input-event
-  // would also suppress timeline zoom and prevent recording the chord.
+// Every window's page zoom and developer keys. Navigation and new windows are
+// locked by the shell itself (src-tauri/src/windows.rs, capture.rs).
+export function hardenWindow(win: BrowserWindow): void {
+  // Cancelling before-input-event would also suppress timeline zoom and prevent
+  // recording the chord.
   const resetPageZoom = (): void => win.webContents.setZoomFactor(1)
   resetPageZoom()
   win.webContents.on('did-finish-load', resetPageZoom)
@@ -84,15 +76,6 @@ export function hardenWindow(win: BrowserWindow, opts?: { allowExternalOpen?: bo
     else if (devAction === 'forceReload') wc.reloadIgnoringCache()
     else if (devAction === 'toggleDevTools') wc.toggleDevTools()
     else if (devAction === 'toggleFullscreen') win.setFullScreen(!win.isFullScreen())
-  })
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (allowExternalOpen && /^https:\/\//i.test(url)) void shell.openExternal(url)
-    return { action: 'deny' }
-  })
-  win.webContents.on('will-navigate', (e, url) => {
-    const dev = process.env['ELECTRON_RENDERER_URL']
-    const allowed = dev ? url.startsWith(dev) : url.startsWith('file://')
-    if (!allowed) e.preventDefault()
   })
 }
 
@@ -120,7 +103,7 @@ export function restoreGeometry(
 /// LANDMINE: capture getNormalBounds(), NOT getBounds(). While maximized (or
 /// fullscreen) getBounds() returns the *maximized* rect — persist that and the
 /// next launch restores a window whose "restore down" size equals its maximized
-/// size, so un-maximizing appears to do nothing. getNormalBounds() is Electron's
+/// size, so un-maximizing appears to do nothing. getNormalBounds() is the
 /// accessor for the pre-maximize rect and is exactly what we want to keep.
 ///
 /// Minimized windows are skipped: their reported bounds are unreliable on
@@ -130,7 +113,7 @@ export function restoreGeometry(
 ///
 /// `requested` is `restoreGeometry`'s own return value — the exact object spread
 /// into the BrowserWindow constructor — and passing it is what stops the window
-/// growing a few pixels per launch. Electron reports back a slightly different
+/// growing a few pixels per launch. The shell reports back a slightly different
 /// rect than it was given on a fractionally-scaled display (see
 /// BOUNDS_DEADBAND_PX for the measured ratchet), so while the measurement stays
 /// within that slop we persist `requested` verbatim rather than the measurement.
@@ -182,7 +165,7 @@ export function rememberGeometry(
   // Read on the next turn of the event loop, once per burst of events.
   //
   // LANDMINE (macOS): AppKit runs a zoom animation inside one blocking call and
-  // Electron emits `resize` for every frame of it, with isMaximized() still
+  // the shell emits `resize` for every frame of it, with isMaximized() still
   // false and getNormalBounds() returning the frame in flight. Reading inside
   // the handler stores the last of those frames as the restore-down rect, so
   // the next launch un-maximizes to an almost full-screen window. A turn later
@@ -231,7 +214,6 @@ export function createSecondary(label: string, opts: SecondaryWinOpts | undefine
     webPreferences: {
       preload: path.join(import.meta.dirname, '../preload/index.js'),
       additionalArguments: [layoutThemeArgument(layoutTheme), motifTuningArgument(motifTuning)],
-      contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
     },
   })
   wins.set(label, win)
@@ -252,19 +234,12 @@ export function createSecondary(label: string, opts: SecondaryWinOpts | undefine
     broadcastEvent(BrowserWindow.getAllWindows(), WIN_CLOSED_EVENT, { label })
   })
   // Pass the caller's renderer-relative url straight through (e.g. '/?perfHud=1').
-  const rel = opts?.url ?? '/'
-  if (isDev) {
-    void win.loadURL(process.env['ELECTRON_RENDERER_URL']! + rel)
-  } else {
-    const u = new URL(rel, 'http://x') // parse path/search/hash of the relative url
-    const file = u.pathname === '/' ? 'index.html' : u.pathname.replace(/^\/+/, '')
-    // Reconcile loadFile's option semantics against the installed Electron 42:
-    // `search` is the query string (sans leading '?'), `hash` the fragment (sans '#').
-    void win.loadFile(path.join(import.meta.dirname, '../renderer', file), {
-      search: u.search ? u.search.slice(1) : undefined,
-      hash: u.hash ? u.hash.slice(1) : undefined,
-    })
-  }
+  const u = new URL(opts?.url ?? '/', 'http://x')
+  const file = u.pathname === '/' ? 'index.html' : u.pathname.replace(/^\/+/, '')
+  void win.loadFile(path.join(import.meta.dirname, '../renderer', file), {
+    search: u.search ? u.search.slice(1) : undefined,
+    hash: u.hash ? u.hash.slice(1) : undefined,
+  })
 }
 export function actOnSecondary(label: string, action: 'show' | 'hide' | 'close' | 'center' | 'focus'): void {
   const win = wins.get(label)

@@ -222,7 +222,7 @@ pub fn version_info() -> String {
 /// The decode lanes THIS build actually compiled in — the component's capability
 /// advertisement (ADR 0029). `"software"` is unconditional
 /// (the libavcodec SW lane builds on every platform); the `"d3d11va"` HW-preview
-/// lane rides the SAME `#[cfg(windows)]` gate as the `preview_gpu` module it
+/// lane (with `"d3d11va-copy"`, the same decoder copied back) rides the SAME `#[cfg(windows)]` gate as the `preview_gpu` module it
 /// names, so the advertisement can never claim a lane the addon didn't compile.
 /// On Linux (issue #5 Block C) the copy-back HW lanes are advertised: `"nvdec"`
 /// unconditionally (a missing libcuda makes the probe Err cleanly, no abort) and
@@ -255,7 +255,7 @@ pub fn capabilities() -> Vec<String> {
     #[allow(unused_mut)]
     let mut lanes = vec!["software".to_string()];
     #[cfg(windows)]
-    lanes.push("d3d11va".to_string());
+    lanes.extend(["d3d11va", "d3d11va-copy"].map(String::from));
     #[cfg(target_os = "linux")]
     {
         lanes.push("nvdec".to_string());
@@ -572,6 +572,7 @@ impl NativeDecode {
                 device: options.device.unwrap_or_default(),
             },
             Some("videotoolbox") => DecodeAccel::VideoToolbox,
+            Some("d3d11va-copy") => DecodeAccel::D3d11va,
             _ => DecodeAccel::Software,
         };
         let out_format = match options.out_format.as_deref() {
@@ -687,7 +688,7 @@ impl NativeDecode {
     }
 
     /// One-frame HARDWARE decode probe (issue #5 Block C; `videotoolbox`: issue
-    /// #10). `lane` is `"nvdec"`, `"vaapi"`, or `"videotoolbox"`; for `vaapi`,
+    /// #10). `lane` is a copy-back lane of [`capabilities`]; for `vaapi`,
     /// `device` is the DRM render node this probe targets
     /// (main enumerates the nodes and probes each). Opens a throwaway stream on
     /// that hardware lane, decodes one frame, and confirms the surface came back
@@ -713,6 +714,7 @@ impl NativeDecode {
                 device: device.unwrap_or_default(),
             },
             "videotoolbox" => DecodeAccel::VideoToolbox,
+            "d3d11va-copy" => DecodeAccel::D3d11va,
             other => {
                 return Ok(PreviewGpuProbeResult {
                     ok: false,

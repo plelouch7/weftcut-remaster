@@ -1,6 +1,5 @@
-// Addresses on the app's own URL schemes. Electron serves the schemes
-// themselves; a shell whose webview cannot (apps/tauri) serves them on
-// addresses of its own and names those before the page's scripts run.
+// Addresses on the app's own URL schemes. WebView2 cannot serve them, so the
+// shell serves each on a loopback address it names before the page's scripts run.
 
 type Scheme = 'weftcut-media' | 'motif'
 

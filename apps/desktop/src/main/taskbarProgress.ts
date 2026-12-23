@@ -1,8 +1,8 @@
 // The renderer's taskbar progress request (`renderer/app/useExportFlow.ts`,
-// statuses from `renderer/bridge/window.ts` `ProgressBarStatus`) as Electron's
+// statuses from `renderer/bridge/window.ts` `ProgressBarStatus`) as the shell's
 // `BrowserWindow.setProgressBar(progress, { mode })` arguments.
 //
-// Electron's progress is a fraction: below 0 removes the bar, above 1 is
+// The shell's progress is a fraction: below 0 removes the bar, above 1 is
 // indeterminate where the platform has no mode for it. `mode` is honoured on
 // Windows only; macOS and Linux read the fraction alone, which is why every
 // status also picks a fraction that means the same thing without its mode.

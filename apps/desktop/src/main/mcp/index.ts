@@ -1,5 +1,5 @@
 import express from 'express'
-import { app } from 'electron'
+import { app } from '#shell'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'

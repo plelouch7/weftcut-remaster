@@ -1,5 +1,5 @@
 // E2E builds only: the Motif reader conformance spec
-// (e2e/electron/motif-frame-reader.spec.ts, ADR 0154) needs a read that is
+// (e2e/specs/motif-frame-reader.spec.ts, ADR 0154) needs a read that is
 // inside the utility process, admitted under a workspace generation, and not
 // answered yet, so it can kill the process or switch the workspace mid-read.
 // The utility entry wires this in only when the build carries the E2E flag.

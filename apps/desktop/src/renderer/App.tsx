@@ -99,7 +99,6 @@ import {
   type HandlerMap,
   type OverrideMap,
 } from "./shortcuts/useShortcuts";
-import { useNativeMenu } from "./menu/nativeMenu";
 import { StatusBar } from "./logs/StatusBar";
 import { LogConsole } from "./logs/LogConsole";
 import { useLogStore } from "./logs/store";
@@ -938,7 +937,6 @@ export function App({ onCloseProject, onWorkspaceReady, onProjectReplaced }: App
   useEscapeRestoresPanel(workspaceSnapshot.maximizedPanel !== null, () =>
     workspaceController?.restoreMaximizedPanel(),
   );
-  useNativeMenu({ handlers: availableShortcuts, lookup, overrides: shortcutOverrides });
 
   // Shared by the Insert menu and the search palette — one implementation,
   // two entry points. Both name the FOCUSED composition at event time: a menu

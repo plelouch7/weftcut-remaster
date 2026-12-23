@@ -903,10 +903,10 @@ impl Backend {
         // Only native / persistence-store / slice-injected-read channels reach
         // here. Every project mutation, history op, project-summary read, and
         // project_open/save persistence op routes to the TS state actor (the sole
-        // writer) in Electron main; their Rust fallback arms were deleted with the
+        // writer) in main; their Rust fallback arms were deleted with the
         // actor. The kept set covers the router's 'rust' allowlist (PURE_NATIVE ∪
         // PERSISTENCE ∪ SLICE_INJECTED_READS — the latter take their state slice as
-        // a call argument) PLUS the channels Electron main forwards straight to
+        // a call argument) PLUS the channels main forwards straight to
         // `invoke` without consulting the router: SINGLE_MEDIA_CHANNELS
         // (state/single-media-forward.ts) and the model-verification arms
         // main/model-feature.ts invokes. The hybrid compute halves are dispatched

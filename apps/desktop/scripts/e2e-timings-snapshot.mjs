@@ -1,10 +1,10 @@
 // Refresh e2e/timings.json — the measured cost the e2e split is packed from
-// (e2e/slices.mjs) — from one electron-ci run's `e2e-timings-<os>-<part>`
+// (e2e/slices.mjs) — from one CI run's `e2e-timings-<os>-<part>`
 // artifacts and the step timings of its carrier legs.
 //
 //   node scripts/e2e-timings-snapshot.mjs <run-id> [--repo owner/name]
 //
-// The run should be a GREEN push run of all three OSes: a red leg stops at its
+// The run should be a GREEN push run: a red leg stops at its
 // `maxFailures`, and a scoped dispatch runs one OS on one `all` slice, so neither
 // measures what a leg costs. The script refuses a run that is not a green push
 // run, and a run whose timings reports are missing an OS or whose parallel
@@ -15,28 +15,23 @@
 // spec on disk that no parallel report mentions ran and selected nothing there
 // (its tests are all @serial), so it is recorded at 0 — distinct from a spec
 // ADDED after the snapshot, which is absent and gets slices.mjs's default cost.
-// A spec an OS skips (slices.mjs §SKIP_ON) was not run there at all: its cost
-// on that OS is carried over from the previous snapshot, or left absent if it
-// was never measured, so that lifting the skip later packs it at a real or
-// default cost rather than at zero.
 // The three once-per-OS extras — the serial project, the packaging step and
 // the decode-bench fixture generation — are recorded by their wall clock, since
-// each rides one leg whole. Reading cost per OS matters: a spec that is 2 min on
-// Linux is often 1 min on macOS, and the split is balanced per OS.
+// each rides one leg whole.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { SKIP_ON } from '../e2e/slices.mjs'
+import { LEGS } from '../e2e/slices.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const SNAPSHOT = path.resolve(HERE, '..', 'e2e', 'timings.json')
 
-export const SPEC_DIR = path.resolve(HERE, '..', 'e2e', 'electron')
+export const SPEC_DIR = path.resolve(HERE, '..', 'e2e', 'specs')
 
-export const OSES = ['windows-latest', 'ubuntu-latest', 'macos-latest']
+export const OSES = Object.keys(LEGS)
 
 /// Workflow step names whose wall clock is an extra's cost. Kept here, next to
 /// the one reader, and asserted against the workflow text by
@@ -70,15 +65,14 @@ export function fileCostsFromReport(report) {
 
 /** `e2e-timings-<os>-<part>` → { os, part }, or null for any other name. */
 export function parseArtifactName(name) {
-  const m = /^e2e-timings-(windows-latest|ubuntu-latest|macos-latest)-(.+)$/.exec(name)
+  const m = /^e2e-timings-(windows-latest)-(.+)$/.exec(name)
   return m ? { os: m[1], part: m[2] } : null
 }
 
 /** Fold the downloaded artifact directories into the snapshot's `seconds`
  * table. `dirs` maps artifact name → { parallel?, serial? } parsed JSON;
- * `specs` is every spec file the run covered (the checkout's, by default);
- * `previous` is the snapshot being replaced, for the per-OS skips. */
-export function foldReports(dirs, specs = specFilesOnDisk(), { skipOn = SKIP_ON, previous = null } = {}) {
+ * `specs` is every spec file the run covered (the checkout's, by default). */
+export function foldReports(dirs, specs = specFilesOnDisk()) {
   const parallel = {}
   const serial = {}
   const seen = new Set()
@@ -100,22 +94,12 @@ export function foldReports(dirs, specs = specFilesOnDisk(), { skipOn = SKIP_ON,
     }
   }
   for (const want of OSES) {
-    if (!seen.has(want)) throw new Error(`no e2e-timings-${want}-* artifact — the snapshot needs all three OSes`)
+    if (!seen.has(want)) throw new Error(`no e2e-timings-${want}-* artifact in this run`)
     if (serial[want] === undefined) throw new Error(`no leg of ${want} reports the serial project`)
   }
   for (const spec of specs) parallel[spec] ??= {}
   for (const [file, byOs] of Object.entries(parallel)) {
-    for (const want of OSES) {
-      if (skipOn[want]?.includes(file)) {
-        // Not run there. Keep what the last snapshot knew, in milliseconds to
-        // match the rest of the table; absent stays absent.
-        const kept = previous?.seconds?.parallel?.[file]?.[want]
-        if (kept !== undefined) byOs[want] = kept * 1000
-        else delete byOs[want]
-      } else {
-        byOs[want] ??= 0
-      }
-    }
+    for (const want of OSES) byOs[want] ??= 0
   }
   const round = (table) => Object.fromEntries(Object.entries(table).map(([k, v]) => [k, Math.round(v / 1000)]))
   return {
@@ -134,7 +118,7 @@ export function specFilesOnDisk(dir = SPEC_DIR) {
 export function extrasFromJobs(jobs) {
   const out = Object.fromEntries(Object.keys(EXTRA_STEPS).map((k) => [k, {}]))
   for (const job of jobs) {
-    const m = /^e2e \((windows-latest|ubuntu-latest|macos-latest), /.exec(job.name)
+    const m = /^e2e \((windows-latest), /.exec(job.name)
     if (!m) continue
     for (const [extra, stepName] of Object.entries(EXTRA_STEPS)) {
       const step = (job.steps ?? []).find((s) => s.name === stepName && s.conclusion === 'success')

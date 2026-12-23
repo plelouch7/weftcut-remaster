@@ -25,7 +25,7 @@ beforeEach(() => {
   ipc.appSettingsSet.mockReset().mockResolvedValue(APP_SETTINGS_DEFAULTS);
   useAppSettingsStore.setState({ settings: APP_SETTINGS_DEFAULTS, loaded: true });
   (window as unknown as { api: unknown }).api = {
-    app: { versions: vi.fn().mockResolvedValue({ app: "0.9.0", electron: "", chrome: "", platform: "linux", arch: "x64" }) },
+    app: { versions: vi.fn().mockResolvedValue({ app: "0.9.0", platform: "linux", arch: "x64" }) },
   };
 });
 afterEach(() => {

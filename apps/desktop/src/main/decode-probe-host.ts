@@ -3,7 +3,7 @@ import { loadNativeDecode } from './native-decode'
 import type { DecodeProbeRequest } from './decodeProbeProcess'
 
 // A one-shot macOS host. Loading the addon is inside the parent's deadline,
-// too. Do not import Electron main bootstrap or create a window here.
+// too. Do not import the main bootstrap or create a window here.
 const port = process.parentPort
 function finish(message: object, code: number) {
   port.once('message', event => {

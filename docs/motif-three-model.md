@@ -69,6 +69,6 @@ regenerate it (Docker and network needed):
 node apps/desktop/scripts/build-basis-transcoder.mjs
 ```
 
-Then run the builder tests and `e2e/electron/motif-codecs.spec.ts`, which uses
+Then run the builder tests and `e2e/specs/motif-codecs.spec.ts`, which uses
 real compressed assets: MCP ZIP import, pixels, backward seeks, prop rebuilds,
 worker retirement, bad-resource recovery and worker confinement.

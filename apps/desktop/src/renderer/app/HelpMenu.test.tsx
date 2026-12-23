@@ -20,8 +20,6 @@ import {
 
 const VERSIONS = {
   app: "1.2.3",
-  electron: "39.0.0",
-  chrome: "142.0.0",
   platform: "linux",
   arch: "x64",
 };

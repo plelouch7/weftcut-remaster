@@ -1,6 +1,6 @@
 // The ffmpeg `scripts/fetch-ffmpeg.mjs` puts under resources/ffmpeg/<os>/, for
 // tests that run the real binary. Found by path, never on PATH: CI's unit job
-// fetches it but keeps it off PATH (see the `checks` job in electron-ci.yml).
+// fetches it but keeps it off PATH (see the `checks` job in ci.yml).
 import { existsSync } from 'node:fs'
 import { platform } from 'node:os'
 import { dirname, join, resolve } from 'node:path'

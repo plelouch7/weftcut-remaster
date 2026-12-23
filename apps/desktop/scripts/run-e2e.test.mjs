@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { CARRIERS, LEGS, osLabelFor, sliceEnv, slicesFor, specFilesFor } from '../e2e/slices.mjs'
+import { CARRIERS, osLabelFor, sliceEnv, slicesFor } from '../e2e/slices.mjs'
 import {
   foldRunStatuses,
   planE2ERuns,
@@ -129,7 +129,7 @@ test('a flag that merely looks like a gate is left for Playwright to reject', ()
 })
 
 // ── splitSliceFlag / planSlicedRuns ────────────────────────────────────────
-// `--slice=<name>` reproduces one electron-ci runner's share of the suite. Which
+// `--slice=<name>` reproduces one CI runner's share of the suite. Which
 // files each slice takes is e2e/slices.mjs's business (and e2e-split.test.mjs
 // asserts the pack); what matters here is that the restriction lands on the
 // parallel run ALONE, exactly as the workflow's subshell arranges — inherited by
@@ -179,23 +179,6 @@ test('every other slice plans the parallel run only', () => {
     [runs[1]],
   )
   assert.deepEqual(plan[0].env, envFor(OTHER_SLICE))
-})
-
-test('a replay restricts as its own OS does, not as the widest OS does', () => {
-  // The pack is per OS: macOS runs fewer legs, so each of its legs owns more
-  // files, and which files differs too. Resolve a replay against the wrong OS
-  // and it runs a different share than the leg it claims to reproduce —
-  // silently, since both invocations look identical and both come back green.
-  const runs = planE2ERuns([])
-  const ownedOn = (platform, slice) =>
-    planSlicedRuns(runs, slice, platform).at(-1).env.WEFTCUT_E2E_ONLY.split(',')
-  assert.ok(LEGS['macos-latest'] < LEGS['windows-latest'], 'this guard assumes macOS runs fewer legs')
-  const macLegs = slicesFor('macos-latest').map((slice) => slice.name)
-  const macTotal = macLegs.flatMap((slice) => ownedOn('darwin', slice)).sort()
-  const winTotal = slicesFor(OS).flatMap((slice) => ownedOn('win32', slice.name)).sort()
-  assert.deepEqual(macTotal, specFilesFor('macos-latest'), 'every spec macOS runs is on exactly one macOS leg')
-  assert.deepEqual(winTotal, specFilesFor(OS), 'every spec is on exactly one Windows leg')
-  assert.notDeepEqual(ownedOn('darwin', SERIAL_SLICE), ownedOn('win32', SERIAL_SLICE))
 })
 
 test('an unsliced plan carries no restriction at all', () => {
@@ -269,7 +252,7 @@ function runE2EIntercepted(argv, statuses, { selected = [], env = {} } = {}) {
     return real.readFileSync(file, options)
   }
   console.log = console.error = () => {}
-  Object.assign(process.env, { DISPLAY: ':0', ...env })
+  Object.assign(process.env, env)
   syncBuiltinESMExports()
   try {
     return { status: runE2E(argv), playwright }
@@ -302,7 +285,7 @@ test('runE2E hands Playwright no gate flag or --slice, and runs the parallel pro
   assert.equal(status, 1, 'the red serial project is the run status')
 })
 
-// electron-ci's dispatch input arrives as one string in WEFTCUT_E2E_ARGS. Split
+// CI's dispatch input arrives as one string in WEFTCUT_E2E_ARGS. Split
 // on whitespace by the shell, `-g "edge drop"` became `-g '"edge' 'drop"'`: a
 // title grep for `"edge` and a file filter for `drop"`, which together select
 // nothing and, under --pass-with-no-tests, still pass.
@@ -402,7 +385,7 @@ const LINUX = (root, extra = {}) => ({
 
 test('preflight wires bundled ffmpeg, PATH, and the local decode gates', () => {
   const root = makeRoot()
-  const { env, errors, notes } = prepareE2EEnv({ PATH: '/usr/bin', DISPLAY: ':0' }, LINUX(root))
+  const { env, errors, notes } = prepareE2EEnv({ PATH: '/usr/bin' }, LINUX(root))
   assert.deepEqual(errors, [])
   assert.equal(env.FFMPEG, path.join(root, 'resources', 'ffmpeg', 'linux', 'ffmpeg'))
   assert.equal(env.FFPROBE, path.join(root, 'resources', 'ffmpeg', 'linux', 'ffprobe'))
@@ -418,16 +401,16 @@ test('the preflight always names which e2e tier is about to run', () => {
   // A silently shrunken run is indistinguishable from tests having vanished, so
   // BOTH tiers announce themselves — not just the non-default one.
   const root = makeRoot()
-  const lean = prepareE2EEnv({ DISPLAY: ':0' }, LINUX(root))
+  const lean = prepareE2EEnv({}, LINUX(root))
   assert.match(lean.notes.join('\n'), /@matrix cells excluded/)
-  const full = prepareE2EEnv({ DISPLAY: ':0', WEFTCUT_E2E_FULL: '1' }, LINUX(root))
+  const full = prepareE2EEnv({ WEFTCUT_E2E_FULL: '1' }, LINUX(root))
   assert.match(full.notes.join('\n'), /@matrix cells included/)
 })
 
 test('an explicit FFMPEG wins and leaves PATH untouched', () => {
   const root = makeRoot()
   const { env } = prepareE2EEnv(
-    { PATH: '/usr/bin', DISPLAY: ':0', FFMPEG: '/opt/ffmpeg/ffmpeg' },
+    { PATH: '/usr/bin', FFMPEG: '/opt/ffmpeg/ffmpeg' },
     LINUX(root),
   )
   assert.equal(env.FFMPEG, '/opt/ffmpeg/ffmpeg')
@@ -436,15 +419,15 @@ test('an explicit FFMPEG wins and leaves PATH untouched', () => {
 
 test('decode gates stay off under CI and honor an explicit opt-out', () => {
   const root = makeRoot()
-  const ci = prepareE2EEnv({ DISPLAY: ':0', CI: 'true' }, LINUX(root))
+  const ci = prepareE2EEnv({ CI: 'true' }, LINUX(root))
   assert.equal(ci.env.WEFTCUT_DECODE_E2E, undefined)
-  const optOut = prepareE2EEnv({ DISPLAY: ':0', WEFTCUT_DECODE_E2E: '0' }, LINUX(root))
+  const optOut = prepareE2EEnv({ WEFTCUT_DECODE_E2E: '0' }, LINUX(root))
   assert.equal(optOut.env.WEFTCUT_DECODE_E2E, '0')
-  const noAddon = prepareE2EEnv({ DISPLAY: ':0' }, LINUX(makeRoot({ addon: false })))
+  const noAddon = prepareE2EEnv({}, LINUX(makeRoot({ addon: false })))
   assert.equal(noAddon.env.WEFTCUT_DECODE_E2E, undefined)
 })
 
-// electron-ci.yml's `decode_e2e` dispatch input is wired to this variable
+// ci.yml's `decode_e2e` dispatch input is wired to this variable
 // precisely because the preflight cannot be argued into the gates: it returns
 // before defaulting when CI is set, so an explicit opt-IN has to pass through
 // untouched for the dispatch to run them at all. Asserted rather than assumed —
@@ -453,40 +436,29 @@ test('decode gates stay off under CI and honor an explicit opt-out', () => {
 test('an explicit decode opt-IN survives CI, which is what the dispatch input rides on', () => {
   const root = makeRoot()
   const { env } = prepareE2EEnv(
-    { DISPLAY: ':0', CI: 'true', WEFTCUT_DECODE_E2E: '1' },
+    { CI: 'true', WEFTCUT_DECODE_E2E: '1' },
     LINUX(root),
   )
   assert.equal(env.WEFTCUT_DECODE_E2E, '1')
 })
 
 test('a missing or flag-less build is a fatal preflight error', () => {
-  const noOut = prepareE2EEnv({ DISPLAY: ':0' }, LINUX(makeRoot({ out: false })))
+  const noOut = prepareE2EEnv({}, LINUX(makeRoot({ out: false })))
   assert.equal(noOut.errors.length, 1)
   assert.match(noOut.errors[0], /build:e2e/)
-  const noHook = prepareE2EEnv({ DISPLAY: ':0' }, LINUX(makeRoot({ hook: false })))
+  const noHook = prepareE2EEnv({}, LINUX(makeRoot({ hook: false })))
   assert.equal(noHook.errors.length, 1)
   assert.match(noHook.errors[0], /VITE_WEFTCUT_E2E/)
 })
 
-test('a display-less Linux run fails fast locally but not under CI', () => {
-  const root = makeRoot()
-  const local = prepareE2EEnv({}, LINUX(root))
-  assert.equal(local.errors.length, 1)
-  assert.match(local.errors[0], /DISPLAY/)
-  const ci = prepareE2EEnv({ CI: 'true' }, LINUX(root))
-  assert.deepEqual(ci.errors, [])
-  const wayland = prepareE2EEnv({ WAYLAND_DISPLAY: 'wayland-0' }, LINUX(root))
-  assert.deepEqual(wayland.errors, [])
-})
-
 test('no ffmpeg anywhere degrades to a warning note, not an error', () => {
   const root = makeRoot({ ffmpeg: false })
-  const missing = prepareE2EEnv({ DISPLAY: ':0' }, LINUX(root))
+  const missing = prepareE2EEnv({}, LINUX(root))
   assert.deepEqual(missing.errors, [])
   assert.equal(missing.env.FFMPEG, undefined)
   assert.match(missing.notes.join('\n'), /ffmpeg:fetch/)
   const onPath = prepareE2EEnv(
-    { DISPLAY: ':0' },
+    {},
     LINUX(root, { hasPathFfmpeg: () => true }),
   )
   assert.ok(!onPath.notes.some((n) => n.includes('ffmpeg:fetch')))
@@ -496,9 +468,9 @@ test('a missing analyzer is announced, because the cost it hides is silent', () 
   // The gates still pass without it — they just compile it inside the first one,
   // where cargo's progress is captured and dropped. The note is the only warning
   // a reader gets before a spec absorbs minutes for no visible reason.
-  const built = prepareE2EEnv({ DISPLAY: ':0' }, LINUX(makeRoot()))
+  const built = prepareE2EEnv({}, LINUX(makeRoot()))
   assert.ok(!built.notes.some((n) => n.includes('analyzer:build')))
-  const missing = prepareE2EEnv({ DISPLAY: ':0' }, LINUX(makeRoot({ analyzer: false })))
+  const missing = prepareE2EEnv({}, LINUX(makeRoot({ analyzer: false })))
   assert.deepEqual(missing.errors, [])
   assert.match(missing.notes.join('\n'), /analyzer:build/)
 })

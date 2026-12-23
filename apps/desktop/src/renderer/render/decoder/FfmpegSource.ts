@@ -38,11 +38,11 @@ let nextStreamSeq = 0;
 const DOCUMENT_TAG = crypto.randomUUID().slice(0, 8);
 
 /// The HW lanes that COPY BACK to CPU frames and ship bytes over `SwTransport`
-/// (Linux NVDEC/VAAPI — ADR 0029; macOS VideoToolbox — issue #10), as
+/// (Windows d3d11va-copy; Linux NVDEC/VAAPI — ADR 0029; macOS VideoToolbox — issue #10), as
 /// opposed to the Windows shared-texture lane (d3d11va → GpuTransport). One
 /// predicate so `makeHardwareTransport` and `usesSwTransport` cannot drift.
 function isCopyBackHwLane(lane: string): boolean {
-  return lane === "nvdec" || lane === "vaapi" || lane === "videotoolbox";
+  return lane === "nvdec" || lane === "vaapi" || lane === "d3d11va-copy" || lane === "videotoolbox";
 }
 
 export interface FfmpegSourceInit {
@@ -433,7 +433,7 @@ export class FfmpegSource implements PreviewDecodeSession {
   }
 
   /// Pick the hardware transport by the resolved HW lane: the copy-back lanes
-  /// (Linux nvdec/vaapi, macOS videotoolbox) ride the SW transport with a hw
+  /// (Windows d3d11va-copy, Linux nvdec/vaapi, macOS videotoolbox) ride the SW transport with a hw
   /// accel — decode happens on the GPU/OS media engine but frames ship as CPU
   /// NV12 over the SAME byte transport; the Windows shared-texture lane
   /// (d3d11va) rides the GPU transport. A forced lane (bench) has no hwPlan and

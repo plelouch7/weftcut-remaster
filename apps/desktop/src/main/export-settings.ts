@@ -1,5 +1,5 @@
 // Per-workspace export settings persisted at <workspace>/export.json, owned by
-// the Electron main process. The renderer (exportSettings.ts) is the only writer;
+// the main process. The renderer (exportSettings.ts) is the only writer;
 // it reads on mount and writes on change. The value schema is OPAQUE — main treats
 // it as unknown; the renderer assembles/consumes the typed shape.
 //

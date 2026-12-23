@@ -3,7 +3,7 @@
 // launch.json beside it. A client config runs that copy (`stdioEntry`,
 // shared/agentHosts.ts).
 //
-// Electron-free (paths ride in as arguments): `electron` cannot load under the
+// Shell-free (paths ride in as arguments): `#shell` cannot load under the
 // unit runner.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,7 +15,7 @@ export function cliBinaryName(platform: NodeJS.Platform): string {
 }
 
 /// Where this app ships the binary: `<resources>/cli/` when packaged
-/// (electron-builder.yml extraResources), else `out/cli/` beside the main
+/// (scripts/stage.mjs), else `out/cli/` beside the main
 /// bundle, which exists once `npm run build:cli` has run.
 export function shippedCliDir(opts: { isPackaged: boolean; resourcesPath: string; mainDir: string }): string {
   return opts.isPackaged ? path.join(opts.resourcesPath, 'cli') : path.join(opts.mainDir, '..', 'cli')
@@ -46,15 +46,12 @@ export function launchRecord(opts: {
   appImage: string | undefined
   platform: NodeJS.Platform
   isPackaged: boolean
-  /// What an unpackaged Electron runs as this app (`app.getAppPath()`).
-  appPath: string
   userDataDir: string
   /// The app was started with `--user-data-dir`.
   userDataSwitch: boolean
   version: string
 }): LaunchRecord {
   const args: string[] = []
-  if (!opts.isPackaged) args.push(opts.appPath)
   // Only when given: the app otherwise finds its profile by itself.
   if (opts.userDataSwitch) args.push(`--user-data-dir=${opts.userDataDir}`)
   const record: LaunchRecord = { exec: opts.appImage ?? opts.execPath, args, version: opts.version }

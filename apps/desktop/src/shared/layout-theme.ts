@@ -1,5 +1,5 @@
 /** Internal layout recipes. Only the preset id is a persisted preference.
- * Sizes are CSS pixels / Electron DIPs; OS display scaling is already applied.
+ * Sizes are CSS pixels / the shell's DIPs; OS display scaling is already applied.
  * Persisted `-wide` ids remain stable; the UI calls these variants Relaxed.
  * Relaxed variants add horizontal room and 10% larger typography. */
 export const LAYOUT_THEMES = {

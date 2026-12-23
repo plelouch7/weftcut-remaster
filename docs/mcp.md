@@ -10,7 +10,7 @@ the agent-facing UX. Agent guidance ships as one skill (ADR 0046).
 
 ## Transport & deployment
 
-- **Streamable HTTP on `127.0.0.1:<port>/mcp`**, hosted in the Electron main
+- **Streamable HTTP on `127.0.0.1:<port>/mcp`**, hosted in the main
   process (`express` + the SDK's `StreamableHTTPServerTransport`,
   `main/mcp/index.ts`). Each `initialize` mints a session (`Mcp-Session-Id`);
   in-protocol notifications (progress, list changes) ride the same connection.
@@ -37,9 +37,7 @@ the agent-facing UX. Agent guidance ships as one skill (ADR 0046).
   configs name that copy, the only path stable across upgrades on all three
   OSes (an AppImage mounts at a random point). The copy is replaced by rename,
   never written in place: a session may be running it. `<userData>` is
-  `<appData>/WeftCut`, named from package.json's `productName`, which must stay
-  set: electron-builder's `productName` is not written into the packaged
-  package.json.
+  `<appData>/WeftCut`.
 - **The binary finds the profile and the app itself.** The profile is
   `WEFTCUT_USERDATA`, else the binary's own place under a profile's `cli/`,
   else the platform default. It re-reads `mcp_auth.json` on every (re)connect,
@@ -59,10 +57,6 @@ the agent-facing UX. Agent guidance ships as one skill (ADR 0046).
   when the app is down), `print-config`, `list-tools`, `inbox`
   ([§ The inbox](#the-inbox)), `help`, `--version`; with no argument it
   prints its help and serves nothing.
-- **A packaged app does not run as Node.** Electron's RunAsNode fuse is off
-  (`electron-builder.yml` `electronFuses`), so `ELECTRON_RUN_AS_NODE` is
-  ignored; `scripts/check-packaged-cli.mjs` reads the fuse back from the
-  packaged app in CI. An unpackaged run keeps Electron's defaults.
 - **A config that starts the app on `<userData>/cli/weftcut-mcp.cjs` is
   refused.** That is the shape of a config written for the JS shim of 0.7.x
   and earlier. Started that way the app writes one line to stderr, naming the
@@ -73,8 +67,8 @@ the agent-facing UX. Agent guidance ships as one skill (ADR 0046).
 - **The app's names have one home**, `apps/desktop/cli/identity.json`: the
   macOS bundle id, the product name, the package name and the binary's name.
   The binary embeds it; main and the build scripts read it;
-  `scripts/cli-identity.test.mjs` holds `electron-builder.yml` and
-  `package.json`, which cannot read it, to it.
+  `scripts/cli-identity.test.mjs` holds `tauri.conf.json` and `package.json`,
+  which cannot read it, to it.
 - Port and bearer token persist in `<userData>/mcp_auth.json`; an occupied
   saved port falls back to a fresh one and rewrites the file. One server per
   running instance. Localhost only; remote access is out of scope.
@@ -123,8 +117,7 @@ the agent-facing UX. Agent guidance ships as one skill (ADR 0046).
   etiquette is pinned equal to the head of the shipped skill; the last line
   names the app version and the served skill, so an agent whose skill copy
   carries another `metadata.version` knows to read that instead. `serverInfo`
-  is `weftcut` (`weftcut-mcp` over stdio) at the app version (a bare dev
-  `electron out/main/index.js` reports Electron's).
+  is `weftcut` (`weftcut-mcp` over stdio) at the app version.
 - **The skill**: `skills/weftcut/` staged with its required docs by
   `scripts/build-skills.mjs`, its SKILL.md stamped with the app version as
   `metadata.version`, shipped as an extraResource, and mirrored to
@@ -479,7 +472,7 @@ first two):
    lists (stored names whose rename is a project or preset migration).
 3. **One error mapper on every route.** Every refusal, from TS, Rust, export,
    render, Motif or file IO, leaves in one shape through one mapper, and no
-   result text carries Electron's IPC wrapper, a bare errno or an event name no
+   result text carries the IPC wrapper, a bare errno or an event name no
    MCP client receives (*Error model*). Gate: `mcp.error-vocabulary` over the
    whole catalog.
 4. **Background state is readable.** No agent should need `sleep`, `pgrep` or a
@@ -1630,7 +1623,7 @@ lives only in `structuredContent`.
 - One mapper at the boundary: every refusal, from any route (TS, Rust,
   export, render, Motif, file IO), leaves through `toolErrorResult`
   (`main/mcp/toolResult.ts`). It rewrites foreign text (`main/mcp/faultText.ts`):
-  Electron's `Error invoking remote method '…'` wrapper is dropped, errno text
+  the IPC bridge's `Error invoking remote method '…'` wrapper is dropped, errno text
   becomes a sentence with its own variant (`PathNotFound`, `PathExists`,
   `PermissionDenied`, `DiskFull`, …), and a resource-admission refusal becomes
   `ResourceBusy` (the MiB it needed and found, the `holders`, `retry_after_s`)

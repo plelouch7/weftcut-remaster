@@ -46,7 +46,7 @@ after the previous one, so the renderer idled about three quarters of the time.
   together as one failure toward its retry limit.
 - **A host window loads one top-level document.** A window's first top-level
   document is the only one a bitmap host paints with real alpha
-  (docs/notes/electron-chromium-behavior.md), so the script-free shell loads
+  (docs/notes/chromium-behavior.md), so the script-free shell loads
   first, then the runtime, then the Motif in the shell's frame, and another
   Motif gets a new window. Another content version of the same Motif loads in
   the shell's frame, which keeps alpha (ADR 0161).

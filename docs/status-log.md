@@ -65,7 +65,7 @@ or per chunk — the ring is 1000 entries.
 - **Direct commits** (`Project`): inspector, drags, drops, context menus, mixer
   and similar refusals go through `renderer/errors/tryMutate.ts`, one row with the
   structured `CommandError` in `details`. Components with an inline error slot
-  keep it and show the same copy. Prose refusals have Electron's
+  keep it and show the same copy. Prose refusals have the IPC bridge's
   `Error invoking remote method …` prefix stripped.
 - **Speech runs and analysis surfaces** (`Project`, `source = User`): transcribe,
   voiceover, Shots analyze/measure/apply, Pauses, describe. Always a `Started` /
@@ -167,7 +167,7 @@ window's `session-end` saves and marks the session closed before the process is
 terminated (`main/sessionEnd.ts`), and only a save that failed there marks it
 for a report. An unfinished session or recorded process failure prompts after the
 next splash ("did not exit normally"); a failure's log line carries `failure: true`.
-A child the app ends itself at quit must end with exit code 0: Electron reports
+A child the app ends itself at quit must end with exit code 0: the shell reports
 one ended by a signal as `killed`, a failure (`MotifReaderService.stop`). Storage failures never block startup.
 
 ## Frontend
@@ -355,7 +355,7 @@ is reinstalled), so a notice that went away and came back is new.
 
 ### Refusals
 
-A refusal crosses IPC as `Error(JSON.stringify(CommandError))` (Electron's
+A refusal crosses IPC as `Error(JSON.stringify(CommandError))` (the bridge's
 `invoke` drops custom Error props). `renderer/errors/parseCommandError.ts` parses
 it; `formatCommandError.ts` maps every variant to a tier through an exhaustive
 `Record`, so a new variant without a tier fails to compile:

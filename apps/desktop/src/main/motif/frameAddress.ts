@@ -1,7 +1,7 @@
 import path from 'node:path'
 
 // Shared by `MotifFrameStore` in main and the Motif reader utility process
-// (ADR 0154). Keep this module free of Electron and main-only imports: the
+// (ADR 0154). Keep this module free of the shell and main-only imports: the
 // utility entry loads it directly.
 
 /** A cache address names a Motif content hash and a frame, never a path. */

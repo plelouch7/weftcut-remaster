@@ -136,7 +136,7 @@ try {
       # Build fingerprint: every file under out\ by name and size (Vite names
       # chunks by content), the main entry's bytes, and the native addons.
       $lines = @(Get-ChildItem -LiteralPath $out -Recurse -File | ForEach-Object { '{0}|{1}' -f $_.FullName.Substring($out.Length), $_.Length } | Sort-Object)
-      $lines += 'main=' + (Sha256 (Join-Path $out 'main\index.js'))
+      $lines += 'main=' + (Sha256 (Join-Path $out 'host\index.js'))
       $lines += @(Get-ChildItem -Path (Join-Path $repo 'apps\desktop\native') -Recurse -Depth 1 -Filter '*.node' -File | ForEach-Object { '{0}|{1}|{2}' -f $_.Name, $_.Length, $_.LastWriteTimeUtc.Ticks } | Sort-Object)
       $sha = [Security.Cryptography.SHA256]::Create()
       $build = -join ($sha.ComputeHash($Utf8.GetBytes(($lines -join "`n"))) | ForEach-Object { $_.ToString('x2') })
@@ -146,8 +146,8 @@ try {
         ram_gib = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1); gpus = $gpus
         node = (& (Node-Exe) --version); ffmpeg = ((& ffmpeg -hide_banner -version 2>$null) | Select-Object -First 1)
         app_revision = $rev; app_head = $head; build_sha256 = $build
-        electron_present = (Test-Path (Join-Path $repo 'node_modules\electron\dist\electron.exe'))
-        main_present = (Test-Path (Join-Path $out 'main\index.js'))
+        app_present = (Test-Path (Join-Path $repo 'apps\desktop\src-tauri\target\debug\WeftCut.exe'))
+        main_present = (Test-Path (Join-Path $out 'host\index.js'))
         console_session = ((query user 2>$null) -join "`n")
       }
     }
@@ -233,7 +233,7 @@ try {
     # session 0, which has no desktop and no GPU for GUI processes; a scheduled
     # task with an Interactive principal runs in the user's logged-on session
     # (what `schtasks /IT` means) without a stored password. The task runs a
-    # small wrapper that sets the environment, starts Electron with its output
+    # small wrapper that sets the environment, starts the app with its output
     # redirected, records the pid and exits; the task is deleted right after.
     'launch' {
       $runDir = Run-Dir $A.run
@@ -249,7 +249,7 @@ try {
       }
       $argList = ($A.args | ForEach-Object { '"' + $_ + '"' }) -join ' '
       $lines += ('$p = Start-Process -FilePath {0} -ArgumentList {1} -WorkingDirectory {2} -RedirectStandardOutput {3} -RedirectStandardError {4} -PassThru' -f `
-        (& $q $A.electron), (& $q $argList), (& $q $A.cwd), (& $q (Join-Path $runDir 'app.out.log')), (& $q (Join-Path $runDir 'app.err.log')))
+        (& $q $A.app), (& $q $argList), (& $q $A.cwd), (& $q (Join-Path $runDir 'app.out.log')), (& $q (Join-Path $runDir 'app.err.log')))
       $lines += ('Set-Content -LiteralPath {0} -Value $p.Id -Encoding ascii' -f (& $q (Join-Path $runDir 'app.pid')))
       Write-Text (Join-Path $runDir 'launch.ps1') ($lines -join "`r`n")
 

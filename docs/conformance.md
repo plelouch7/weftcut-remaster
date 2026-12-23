@@ -1,6 +1,6 @@
 # Conformance
 
-The conformance gates drive the real built app (Playwright `_electron`), export
+The conformance gates drive the real built app (Playwright), export
 real media through the full pipeline, and analyze the file on disk. They cover
 frame alignment, audio sync and color, not unit logic. Layout, prerequisites,
 fixture generation and run commands are in the e2e guide,
@@ -197,7 +197,7 @@ asks the same predicate, so it sizes the decode the Worker runs.
 
 The native engine's reference is arithmetic, not Pixi: `weftcut-color` defines
 every conversion in double precision, and its GPU tests hold the shaders to
-that. `e2e/electron/native-viewer.spec.ts` then draws the same project with both
+that. `e2e/specs/native-viewer.spec.ts` then draws the same project with both
 engines, from the same software-decoded source frame, to find a layer property
 one of them reads differently. It allows two differences:
 
@@ -247,5 +247,5 @@ analyzer never infers a source's colour: every gate passes `--in-matrix` and
 
 See the e2e guide's Prerequisites and Run sections. The build must carry
 `VITE_WEFTCUT_E2E=1` (`npm run build:e2e`); `npm run e2e` refuses a build
-without it. The analyzer-backed gates also run in CI: electron-ci generates the
+without it. The analyzer-backed gates also run in CI: CI generates the
 fixtures and prebuilds the analyzer.

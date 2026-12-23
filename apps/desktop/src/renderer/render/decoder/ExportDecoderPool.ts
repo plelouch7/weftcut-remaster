@@ -37,7 +37,7 @@ interface RingEntry {
 /// Surfaced through the export `done` perf message (`window.__weftcutExportPerf`)
 /// so a test can see, without Worker console access, what colorSpace we asked
 /// the decoder for vs what the decoder actually stamped on its output frames —
-/// the crux of whether Chromium/Electron's VideoDecoder propagates config.colorSpace.
+/// the crux of whether Chromium's VideoDecoder propagates config.colorSpace.
 export interface ExportColorDiag {
   mediaId: string;
   /// `config.colorSpace` handed to `decoder.configure` (post-withDefaultColorSpace).

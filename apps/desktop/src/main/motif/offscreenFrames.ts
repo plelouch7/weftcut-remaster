@@ -1,4 +1,4 @@
-import type { NativeImage, OffscreenSharedTexture, WebContents } from 'electron'
+import type { NativeImage, OffscreenSharedTexture, WebContents } from '#shell'
 import { decodeFrameMarker, FRAME_MARKER_READ_PIXELS, frameMarkerRows, frameWitnessed } from '../../shared/motifs/frameMarker.js'
 import type { MotifMarkerReader } from './native.js'
 

@@ -1,6 +1,6 @@
 # Export frame transport (native engines)
 
-Raw frames cross the Electron process boundary in both export directions.
+Raw frames cross the process boundary in both export directions.
 **Encode-out:** the export Worker packs each composited frame to the sink's
 rawvideo format (yuv420p, yuv422p, yuv420p10le, yuv422p10le) and streams it
 over a frame port to a native `ffmpeg` encode.
@@ -97,13 +97,23 @@ natively decoded frames to the export compositor (routing:
    terminated before its handles disposed. Main also closes a session when its
    document goes (reload, crash, destroy).
 
+## Under the IPC
+
+A page's IPC is a loopback WebSocket, which is slow for a frame: about 35 ms
+down and 70 ms up for 12 MB in the app. So the shell makes a WebView2 shared
+buffer, the host maps it too, and a part of 256 KiB or more is written there
+while its message, sent in order on the socket, only names it
+(`src/shell/shared.ts`). Each end copies a part out at once and says so, which
+frees its room; a part that finds no room goes in the message. No caller sees
+the difference.
+
 ## Why IPC
 
 - **Loopback WebSocket** (the earlier transport) measured slower and needed an
   ephemeral listener, a bearer-token handshake, an accept deadline and
   `bufferedAmount` polling.
-- **GPU shared-texture import** (Electron offscreen rendering → ffmpeg
-  hardware frames): Electron's offscreen shared texture is 8-bit BGRA, so it
+- **GPU shared-texture import** (offscreen rendering → ffmpeg
+  hardware frames): the offscreen shared texture is 8-bit BGRA, so it
   cannot carry the 10-bit lanes; it would add a native dependency without
   retiring this transport.
 

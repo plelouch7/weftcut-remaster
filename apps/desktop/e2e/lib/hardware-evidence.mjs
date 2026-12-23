@@ -21,14 +21,6 @@ export function verifyHardwareEvidence(current, lane, { required = false, before
   throw new Error(`Required hardware lane ${lane} did not remain engaged: ${details}`)
 }
 
-/** Only the exact Microsoft software adapter is affirmative absence. Unknown,
- * empty or mixed inventories must exercise the decoder and fail on errors.
- * Identity: chromium/src gpu/config/gpu_info.cc, GPUDevice::IsSoftwareRenderer. */
-export function windowsSoftwareOnly(info) {
-  return Array.isArray(info?.gpuDevice) && info.gpuDevice.length > 0
-    && info.gpuDevice.every(d => d.vendorId === 0x1414 && d.deviceId === 0x008c)
-}
-
 export function linuxHardwareAbsent(hardware, auto = false) {
   return hardware?.inventory_reason === null && Array.isArray(hardware.devices)
     && hardware.devices.every(d => Number.isInteger(d.vendor_id) && d.vendor_id !== 0x10de
@@ -36,7 +28,7 @@ export function linuxHardwareAbsent(hardware, auto = false) {
 }
 
 export function hardwareRequired(lane, codec, platform, requiredVariants = '') {
-  const allowed = new Set(['nvdec-h264', 'vaapi-h264', 'd3d11va-h264', 'videotoolbox-h264', 'videotoolbox-hevc10', 'videotoolbox-prores'])
+  const allowed = new Set(['nvdec-h264', 'vaapi-h264', 'd3d11va-copy-h264', 'videotoolbox-h264', 'videotoolbox-hevc10', 'videotoolbox-prores'])
   const selected = requiredVariants.split(',').map(x => x.trim()).filter(Boolean)
   for (const item of selected) if (!allowed.has(item)) throw new Error(`Unknown WEFTCUT_REQUIRE_HW_VARIANTS value: ${item}`)
   return selected.includes(`${lane}-${codec}`)

@@ -1,5 +1,5 @@
 //! MCP tool surface (transport-free). The HTTP/streamable server lives in the
-//! Electron main process; this module exposes tools/resources/prompts + a
+//! main process; this module exposes tools/resources/prompts + a
 //! catalog the napi `Backend` bridges. The wire types in `wire.rs` serialize
 //! to the exact JSON the `@modelcontextprotocol/sdk` low-level Server
 //! expects, so the TS layer forwards Rust output verbatim.

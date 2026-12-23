@@ -8,7 +8,7 @@
 // relaunch (dataRoot:deleteOld). This module never writes to or deletes anything
 // under oldRoot except from the explicit deleteOldCopy() entry point.
 //
-// No Electron imports: the filesystem surface + path join are INJECTED so this
+// No shell imports: the filesystem surface + path join are INJECTED so this
 // is unit-testable in-memory (mirrors the DI style of dataRoot.ts /
 // app-settings.ts). The IPC glue in index.ts wires the node:fs adapter.
 //

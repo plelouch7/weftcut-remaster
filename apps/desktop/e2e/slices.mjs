@@ -1,4 +1,4 @@
-// How electron-ci spreads one e2e run across runners, and the one home for it.
+// How CI (ci.yml) spreads one e2e run across runners, and the one home for it.
 // Three consumers read this file: the workflow's E2E step (through the `--shell`
 // mode at the bottom), scripts/e2e-split.test.mjs (the gate against a spec that
 // ends up on no runner, or on two), and scripts/run-e2e.mjs (`--slice=<name>`,
@@ -7,8 +7,7 @@
 // The split is PACKED, not maintained. Every spec file on disk is costed from
 // the measured snapshot (timings.json, refreshed from a green run by
 // scripts/e2e-timings-snapshot.mjs) and placed on the lightest leg, heaviest
-// first — per OS, since a spec that costs 2 min on Linux is often 1 min on
-// macOS. The three once-per-OS extras ride FIXED legs so the workflow's `if:`
+// first. The three once-per-OS extras ride FIXED legs so the workflow's `if:`
 // conditions can name them; they are placed before any spec, so the packing
 // simply gives those legs fewer files. A spec the snapshot does not know is a
 // new one and gets a default cost; it still lands on exactly one leg, because
@@ -24,139 +23,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SPEC_DIR = path.join(HERE, "electron");
+const SPEC_DIR = path.join(HERE, "specs");
 export const SNAPSHOT_PATH = path.join(HERE, "timings.json");
 
-/// Legs per OS, keyed by the `os:` matrix label — the `part:` matrix declares
-/// the maximum and `exclude:` drops the rest per OS (asserted against this map
-/// in scripts/e2e-split.test.mjs). Five is where the account's 20-job
-/// concurrency cap puts the build/test phase (the budget note on the e2e job);
-/// macOS has four because the cap allows 5 macOS jobs and `rust-test` is one.
-/// With the pack balanced, a leg's wall clock is the OS total over its legs, so
-/// buying a leg back from somewhere is the one way to shorten an OS further.
+/// Legs per OS, keyed by the `os:` matrix label; the `part:` matrix declares the
+/// same count (asserted against this map in scripts/e2e-split.test.mjs). The app
+/// ships for Windows, so Windows is the one entry. With the pack balanced, a
+/// leg's wall clock is the OS total over its legs, so buying a leg is the one way
+/// to shorten the run further.
 export const LEGS = {
   "windows-latest": 5,
-  "ubuntu-latest": 5,
-  "macos-latest": 3,
-};
-
-/// Specs an OS does not run, keyed by its `os:` matrix label. Only macOS has
-/// an entry: it is the account's binding concurrency constraint (5 macOS jobs
-/// across every repository), and most of the suite is renderer logic that
-/// behaves identically under Chromium on every OS — Linux and Windows run it
-/// in full. What macOS keeps is what only macOS can show: window chrome and
-/// the traffic lights, the application menu, Keychain-backed storage,
-/// notifications and shell integration, window geometry, the VideoToolbox and
-/// Metal lanes, Motif capture on the GPU host, every @serial spec (the
-/// determinism PNGs come from there), the per-OS ffmpeg build's codec matrix,
-/// and the export conformance gates that only a real GPU holds to the strict
-/// SSIM floor (electron-ci §WEFTCUT_E2E_SSIM_FLOOR). e2e/README.md
-/// §How CI spreads one run across runners has the why.
-///
-/// Rules, asserted in scripts/e2e-split.test.mjs: a listed spec exists, is
-/// listed once, has no @serial test (the serial project is never sliced and
-/// would run it anyway), and is not one of the export-pressure suites, whose
-/// platform coverage is a decision still open. Kept on macOS although they
-/// would qualify: `smoke` (a per-platform smoke test is the point of one),
-/// `caption-corpus` (the one end-to-end use of the Meta modifier),
-/// `timeline-selection-focus` (branches on macOS Display P3), and
-/// `model-settings`, `popup-overflow`, `role-mixer-audition` (each records a
-/// failure first seen only on macOS).
-///
-/// The nightly @matrix sweep uses the same pack, so a spec here runs on macOS
-/// only through a scoped dispatch (`inputs.e2e_args`), which is unsliced.
-export const SKIP_ON = {
-  "macos-latest": [
-    // agent / MCP / TS-actor surfaces: SDK round-trips against the same
-    // renderer state on every OS
-    "agent-panel.spec.ts",
-    "mcp-editing-workflow.spec.ts",
-    "mcp-export.spec.ts",
-    "mcp-flip.spec.ts",
-    "mcp-motif.spec.ts",
-    "mcp-playhead.spec.ts",
-    "mcp-server.spec.ts",
-    "motif-workspace.spec.ts",
-    "ts-actor-flip.spec.ts",
-    "ts-actor-motif-flip.spec.ts",
-    "ts-actor-native-compute.spec.ts",
-    // audio analysis in Web Audio / OfflineAudioContext: no device, no codec
-    "audio-denoise.spec.ts",
-    "audio-pan-preview.spec.ts",
-    "audio-transport.spec.ts",
-    "audio-waveform-alignment.spec.ts",
-    // dock, panels, layout, theme
-    "composition-scope.spec.ts",
-    "composition-tabs.spec.ts",
-    "dock-integration-acceptance.spec.ts",
-    "dock-tab-overflow.spec.ts",
-    "dock-workspace.spec.ts",
-    "focus-regions.spec.ts",
-    "history-panel.spec.ts",
-    "layout-theme.spec.ts",
-    "preview-canvas-layout.spec.ts",
-    "property-panel.spec.ts",
-    "search-palette.spec.ts",
-    "shots-panel.spec.ts",
-    // timeline editing
-    "dragdrop.spec.ts",
-    "group-media-pool.spec.ts",
-    "group-render-nested.spec.ts",
-    "group-timeline.spec.ts",
-    "link-duplicate.spec.ts",
-    "link-override.spec.ts",
-    "link-visibility.spec.ts",
-    "motion-path.spec.ts",
-    "move-to-composition.spec.ts",
-    "pauses.spec.ts",
-    "playhead-restack.spec.ts",
-    "subtitle-pool-drop.spec.ts",
-    "time-remapping.spec.ts",
-    "timeline-drop-strip.spec.ts",
-    "timeline-layout.spec.ts",
-    "timeline-markers.spec.ts",
-    "timeline-marquee.spec.ts",
-    "timeline-raise-to-strip.spec.ts",
-    "timeline-ripple-delete.spec.ts",
-    "timeline-split-delete-race.spec.ts",
-    "track-reorder.spec.ts",
-    // keyframes and transitions: preview and export compared against each
-    // other, with the same assertions on every OS
-    "keyframe-batch.spec.ts",
-    "keyframe-color.spec.ts",
-    "keyframe-conformance.spec.ts",
-    "keyframe-effects.spec.ts",
-    "blend-modes.spec.ts",
-    "freeze-frame.spec.ts",
-    "transitions-wysiwyg.spec.ts",
-    // group exports compared against their own exports
-    "group-export-conformance.spec.ts",
-    "group-export-nested.spec.ts",
-    // text
-    "caption-word-highlight.spec.ts",
-    "text-box-cjk-export.spec.ts",
-    "text-box-gizmo.spec.ts",
-    "text-correction.spec.ts",
-    "text-shadow.spec.ts",
-    "text-tool.spec.ts",
-    // media pool and protocols on identical fixtures
-    "import-reopen.spec.ts",
-    "media-gif-animated.spec.ts",
-    "media-image-preview.spec.ts",
-    "media-import.spec.ts",
-    "media-protocol.spec.ts",
-    "motif-library.spec.ts",
-    "motif-params-page.spec.ts",
-    "motif-protocol.spec.ts",
-    // export plumbing that is not a codec or a GPU
-    "export-presets.spec.ts",
-    "export-repeat.spec.ts",
-    "publication-protocol.spec.ts",
-    // bridges and diagnostics with deterministic, host-independent output
-    "driver-diagnostics.spec.ts",
-    "edit-latency.spec.ts",
-    "fs-guard.spec.ts",
-  ],
 };
 
 /// The leg each once-per-OS extra rides, fixed so that a workflow `if:` can
@@ -186,12 +62,6 @@ export function specFiles(dir = SPEC_DIR) {
   return files;
 }
 
-/// The spec files one OS runs — the universe its pack covers.
-export function specFilesFor(os, files = specFiles()) {
-  const skipped = new Set(SKIP_ON[os] ?? []);
-  return files.filter((file) => !skipped.has(file));
-}
-
 export function readSnapshot(file = SNAPSHOT_PATH) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
@@ -206,8 +76,7 @@ export function sliceNames() {
   return legNames(Math.max(...Object.values(LEGS)));
 }
 
-/// Which slices an OS runs, keyed by its `os:` matrix label. Derived from LEGS;
-/// the workflow's matrix `exclude:` is the other half of the same fact.
+/// Which slices an OS runs, keyed by its `os:` matrix label. Derived from LEGS.
 export const OS_SLICES = Object.fromEntries(
   Object.entries(LEGS).map(([os, count]) => [os, legNames(count)]),
 );
@@ -215,7 +84,7 @@ export const OS_SLICES = Object.fromEntries(
 /// `process.platform` to the `os:` matrix label, so a local replay resolves to the
 /// same pack as the leg it is reproducing. A machine can only reproduce its own
 /// OS's legs, which is why this is derived rather than passed.
-const MATRIX_OS = { win32: "windows-latest", linux: "ubuntu-latest", darwin: "macos-latest" };
+const MATRIX_OS = { win32: "windows-latest" };
 
 /// The matrix label for a platform. Throws rather than defaulting: guessing here
 /// would pack for the wrong OS, and a leg running the wrong share while reporting
@@ -230,10 +99,8 @@ export function osLabelFor(platform = process.platform) {
 
 /// A spec's cost on one OS in seconds of leg wall clock: the snapshot's summed
 /// test time, or the default for a spec the snapshot has not measured. Summed
-/// test time IS wall clock here, on every OS: the measured legs never ran two
-/// tests at once — not even macOS, which then declared two workers
-/// (run 40287526652: 38.0 min of test time in a 38.7 min leg, zero overlap). So
-/// the extras' wall clocks add to it directly.
+/// test time IS wall clock here: a leg never runs two tests at once, so the
+/// extras' wall clocks add to it directly.
 export function specSeconds(file, os, snapshot) {
   return snapshot.seconds.parallel[file]?.[os] ?? DEFAULT_SECONDS;
 }
@@ -247,7 +114,7 @@ export function pack(os, { files, snapshot = readSnapshot() } = {}) {
   if (!count) {
     throw new Error(`unknown OS "${os}" — expected one of ${Object.keys(LEGS).join(", ")}`);
   }
-  files ??= specFilesFor(os);
+  files ??= specFiles();
   const bins = legNames(count).map((name) => ({
     name,
     own: [],
@@ -326,7 +193,7 @@ export function snapshotDrift({ files = specFiles(), snapshot = readSnapshot() }
 }
 
 /// `node e2e/slices.mjs --shell <part> <os>` → one assignment for `eval`, which
-/// is how the pack reaches electron-ci's E2E step. Both matrix dimensions, since
+/// is how the pack reaches the workflow's E2E step. Both matrix dimensions, since
 /// the pack is per OS.
 ///
 /// A shell variable and NOT $GITHUB_ENV: the step exports it in a subshell around
@@ -352,8 +219,6 @@ function table() {
       );
     }
   }
-  for (const [os, skipped] of Object.entries(SKIP_ON))
-    lines.push(`${os} skips ${skipped.length} specs (SKIP_ON)`);
   const drift = snapshotDrift();
   if (drift.unmeasured.length) lines.push(`unmeasured (default cost): ${drift.unmeasured.join(", ")}`);
   if (drift.stale.length) lines.push(`stale snapshot entries: ${drift.stale.join(", ")}`);

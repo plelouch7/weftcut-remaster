@@ -17,7 +17,7 @@ export function describeRefusal(err: unknown): RefusalDescription | null {
   return { ...formatCommandError(parsed), error: parsed };
 }
 
-/// Electron's `ipcRenderer.invoke` rejects with the main-side message wrapped in
+/// The shell's `ipcRenderer.invoke` rejects with the main-side message wrapped in
 /// its own prose — `Error invoking remote method 'backend:invoke': Error: …`.
 /// `parseCommandError` peels that off a structured refusal by parsing from the
 /// first `{`; a refusal stated in PROSE has no `{` to anchor on, so the sentence
@@ -26,12 +26,12 @@ export function describeRefusal(err: unknown): RefusalDescription | null {
 /// split to make.
 ///
 /// Matched loosely on the channel name and swallowing one redundant `Error:`
-/// with it, so an Electron major rewording the middle of that sentence degrades
+/// with it, so the shell rewording the middle of that sentence degrades
 /// to leaving the prose in rather than eating part of the message. A throw that
 /// never crossed IPC is untouched.
 const IPC_INVOKE_PROSE = /Error invoking remote method '[^']*':\s*(?:Error:\s*)?/;
 
-/// The plain text of a throw that is not a structured refusal, with Electron's
+/// The plain text of a throw that is not a structured refusal, with the shell's
 /// IPC prose taken out.
 function plainThrowText(err: unknown): string {
   return String(err).replace(IPC_INVOKE_PROSE, "");
@@ -82,7 +82,7 @@ export function logMutationFailure(err: unknown, context: string, opId?: string)
     level: "error",
     category: { kind: "Project" },
     source: { kind: "User" },
-    // Same peel as the inline slot: a row reading Electron's plumbing sentence
+    // Same peel as the inline slot: a row reading the shell's plumbing sentence
     // buries the one instruction the user can act on.
     message: `${context} failed: ${plainThrowText(err)}`,
     details: { context },

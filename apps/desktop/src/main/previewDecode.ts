@@ -5,7 +5,7 @@
 // module maps a session onto the addon's preview calls and names the decoder
 // memory it reserves; admission is frameCarrier/decodeSessionAdmission.ts.
 
-import type { WebContents } from 'electron'
+import type { WebContents } from '#shell'
 import type { NativeDecode } from '@weftcut/native-decode'
 import type { PlaneColor, PreviewDecodeCommand, PreviewDecodeOpenInfo, PreviewDecodeOptions } from '../shared/frameCarrier/wire'
 import { admitDecodeSession, type ConnectCarrier } from './frameCarrier/decodeSessionAdmission'

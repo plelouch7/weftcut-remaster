@@ -25,7 +25,7 @@ separate: run the specs your change touches.
 | **Rust** | `native/**` — inline `#[cfg(test)]` + `native/tests/` | cargo | see [Rust](#rust) (repo root) |
 | **Go** | `apps/desktop/cli/*_test.go` — the `weftcut` binary's own units (wire framing, SSE, profile and app lookup) | `go test` | `go test ./...` (`apps/desktop/cli`), with `gofmt -l .` and `go vet ./...` |
 | **The `weftcut` binary, black box** | `apps/desktop/src/cli/integration.test.ts` (+ `shimHarness.ts`): `weftcut mcp` on real stdio against an app on real Streamable HTTP. `inbox.integration.test.ts`: `weftcut inbox` against the listener the app hosts, matched by this OS's process table | Vitest, part of the unit run | `npm run build:cli`, then `npm test -- src/cli` (`apps/desktop`) |
-| **E2E** | `apps/desktop/e2e/electron/*.spec.ts` | Playwright driving the **real Electron app** | `npm run e2e` (repo root or `apps/desktop`) · add `-- --full` for the `@matrix` tier |
+| **E2E** | `apps/desktop/e2e/specs/*.spec.ts` | Playwright driving the **real app** | `npm run e2e` (repo root or `apps/desktop`) · add `-- --full` for the `@matrix` tier |
 | **Mutation / PBT** | mutates `src/main/state/**` (config: `apps/desktop/stryker.config.mjs`) | StrykerJS (Vitest runner) | `npm run pbt:stryker` (`apps/desktop`) |
 | **Agent bench** (local, not CI, costs model spend) | `apps/desktop/bench/` (tasks in `bench/tasks/*.json`) | Playwright with its own config, driving the real app (here, or on a Windows host over ssh with `--remote <alias>`) and a headless agent client | `npm run bench -- --task <id\|glob> --model <id>[,<id>]` (`apps/desktop`) |
 
@@ -62,7 +62,7 @@ argument does not work.
 
 The compiler is pinned in `rust-toolchain.toml` for reproducible releases.
 Upgrade it together with the explicit toolchain versions in
-`.github/actions/rust-artifacts/action.yml` and `.github/workflows/electron-ci.yml`,
+`.github/actions/rust-artifacts/action.yml` and `.github/workflows/ci.yml`,
 and validate all three platforms' Clippy gates before releasing. A floating
 `stable` changed from 1.98.1 to 1.99.0 between v0.2.1 candidate runs and introduced
 new `async_trait` macro lint failures without any Rust source change.
@@ -84,6 +84,7 @@ cargo test -p weftcut-engine --manifest-path native/Cargo.toml         # frame s
 cargo test -p weftcut-host --manifest-path native/Cargo.toml           # desktop worker and replay example
 cargo test -p weftcut-conversion --manifest-path native/Cargo.toml     # offline fitting (pure)
 cargo test -p weftcut-reaper --manifest-path native/Cargo.toml         # child reaper
+cargo test --manifest-path src-tauri/Cargo.toml                       # the shell; needs `npm run build` and `npm run stage` first
 cargo test --manifest-path native/Cargo.toml --lib --bins --features test-noop # root napi crate + conformance analyzer
 # media and host tests — need FFMPEG_DIR to build
 # and the bundled libav*.so on the loader path at run.
@@ -115,7 +116,7 @@ Linux CI includes ignored engine and host tests on software Vulkan. The local
 `check-plan` intentionally leaves adapter-dependent tests ignored.
 
 (Windows/macOS swap the `ffmpeg-lgpl/<os>` dir + loader var — DLLs already on
-`PATH` on Windows, `DYLD_FALLBACK_LIBRARY_PATH` on macOS; see `electron-ci.yml`.
+`PATH` on Windows, `DYLD_FALLBACK_LIBRARY_PATH` on macOS; see `ci.yml`.
 All three systems compile the media, engine and host crates. Windows adds `-- --show-output`.
 macOS also appends `-- --test-threads=1`: VideoToolbox sessions are finite.)
 
@@ -164,7 +165,7 @@ Before a release, run the Windows ones on the Windows test PC, which has a GPU.
 
 **Rust.** `WEFTCUT_REQUIRE_HW=1` turns each skip into a failure naming the
 missing hardware (`native/d3d/src/test_support.rs`). From `apps/desktop` in Git
-Bash, with the LGPL ffmpeg DLLs on `PATH` as in `electron-ci.yml`:
+Bash, with the LGPL ffmpeg DLLs on `PATH` as in `ci.yml`:
 
 ```bash
 export WEFTCUT_REQUIRE_HW=1
@@ -203,7 +204,7 @@ the `videotoolbox` cells of `preview-reopen-stress` a Mac with
 - **Unit tests are colocated on purpose.** They sit beside the module (short
   relative imports, move/delete together, coverage gaps visible at a glance).
   `apps/desktop/vitest.config.ts` pins `include` to the three `src/` roots.
-- **E2E can't run under Vitest.** The specs boot a real Electron app via
+- **E2E can't run under Vitest.** The specs boot the real app via
   Playwright; `vitest.config.ts` explicitly keeps Vitest from scooping up
   `e2e/**/*.spec.ts` (they fail under it). Different runner, different process
   model.

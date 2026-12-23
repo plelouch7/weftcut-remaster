@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { PerformanceCalibrationControl } from './PerformanceCalibrationControl';
 import type { AppSettings, AppSettingsPatch } from '../../shared/app-settings';
 import { MIB } from '../../shared/performance-settings';
 import type { PerformanceResourceInfo } from '../../shared/performance-budgets';
@@ -27,7 +26,6 @@ export function PerformanceSection({ onError, readDecodeDevices = noDecodeDevice
   const [cacheUsage, setCacheUsage] = useState(() => cacheBudget.snapshot());
   const [resourceFailed, setResourceFailed] = useState(false);
   const [pending, setPending] = useState(0);
-  const [testing, setTesting] = useState(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     let alive = true;
@@ -53,7 +51,6 @@ export function PerformanceSection({ onError, readDecodeDevices = noDecodeDevice
       .finally(() => setPending(n => n - 1));
   };
   const gpu = resources?.gpu_buffers;
-  const linux = resources?.hardware?.platform === 'linux';
   const refreshHardware = async () => {
     try {
       const info = await window.api.performanceResources.info(true);
@@ -84,14 +81,9 @@ export function PerformanceSection({ onError, readDecodeDevices = noDecodeDevice
         <p className="settings-toggle-hint">{t('performance.activation')}</p>
       </div>
     </section>
-    {(!linux || profile) && <section className="settings-section">
+    {profile && <section className="settings-section">
       <h3>{t('performance.test_heading')}</h3>
       <div>
-        <p className="settings-toggle-hint">{t(linux ? 'performance.test_windows' : 'performance.test_scope')}</p>
-        {!linux && <PerformanceCalibrationControl disabled={!loaded || pending > 0} accepted={compatible ? profile?.calibration ?? null : null}
-          onRunning={setTesting} onError={onError}
-          onApply={async recommendation => !!await commit({ performance_test_recommendation: recommendation })} />}
-        {profile && <>
           <p className="settings-toggle-hint" data-testid="performance-test-record">{t(profile.calibration.conservative
             ? 'performance.test_record_conservative' : 'performance.test_record', {
             date: new Date(profile.saved_at).toLocaleString(), version: profile.app_version || '—',
@@ -102,12 +94,11 @@ export function PerformanceSection({ onError, readDecodeDevices = noDecodeDevice
           })}</p>
           {!compatible && <p className="settings-toggle-hint">{t('performance.test_stale')}</p>}
           <div className="settings-performance-actions">
-            <Button variant="secondary" disabled={!loaded || pending > 0 || testing || !compatible}
+            <Button variant="secondary" disabled={!loaded || pending > 0 || !compatible}
               onClick={() => void commit({ performance_action: 'restore_tested' })}>{t('performance.restore_tested')}</Button>
-            <Button variant="ghost" disabled={!loaded || pending > 0 || testing}
+            <Button variant="ghost" disabled={!loaded || pending > 0}
               onClick={() => void commit({ performance_action: 'clear_test' })}>{t('performance.clear_test')}</Button>
           </div>
-        </>}
       </div>
     </section>}
   </>;

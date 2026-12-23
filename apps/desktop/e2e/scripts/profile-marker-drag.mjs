@@ -1,16 +1,15 @@
 // Opt-in local performance gate. Real pointer input, isolated project/profile,
 // CDP renderer CPU sampling + Node inspector main sampling, numeric edit traces.
-import { _electron } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import assert from 'node:assert/strict';
+import { App } from '../lib/app.mjs';
 import { ownProcessTree, closeProcessTree } from '../lib/process-cleanup.mjs';
 
 const { values: args } = parseArgs({ options: {
   project: { type: 'string' }, 'user-data': { type: 'string' },
-  'work-dir': { type: 'string' }, 'renderer-url': { type: 'string' },
+  'work-dir': { type: 'string' },
   label: { type: 'string', default: 'measurement' },
   samples: { type: 'string', default: '4' }, 'cpu-profile': { type: 'boolean', default: false },
   'chrome-trace': { type: 'boolean', default: false },
@@ -63,23 +62,14 @@ if (!fs.existsSync(path.join(base, 'copy-complete'))) {
 }
 fs.writeFileSync(path.join(profile, 'recents.json'), JSON.stringify({ reopen_on_launch: true,
   entries: [{ path: project, name: 'Diagnostic copy', last_opened: new Date().toISOString() }] }));
-const desktop = fileURLToPath(new URL('../../', import.meta.url));
-const env = { ...process.env, WEFTCUT_SUPPRESS_ELEVATION_NOTICE: '1' };
-delete env.ELECTRON_RUN_AS_NODE;
-delete env.ELECTRON_RENDERER_URL;
-if (args['renderer-url']) env.ELECTRON_RENDERER_URL = args['renderer-url'];
-const app = await _electron.launch({ args: [`--user-data-dir=${profile}`, path.join(desktop, 'out/main/index.js')], env });
+const app = await App.launch({ userDataDir: profile });
 const tree = ownProcessTree(app.process());
-const rows = []; let pending = '';
-const collect = chunk => {
-  pending += chunk.toString(); const lines = pending.split('\n'); pending = lines.pop() ?? '';
-  for (const line of lines) {
-    const prefix = '[DEBUG-edit-latency] ', at = line.indexOf(prefix);
-    if (at < 0) continue;
-    try { rows.push(JSON.parse(line.slice(at + prefix.length, line.lastIndexOf('}') + 1))); } catch { /* unrelated console */ }
-  }
-};
-app.process().stdout.on('data', collect);
+/** The trace rows logged so far. */
+const readRows = () => app.log().split('\n').flatMap(line => {
+  const prefix = '[DEBUG-edit-latency] ', at = line.indexOf(prefix);
+  if (at < 0) return [];
+  try { return [JSON.parse(line.slice(at + prefix.length, line.lastIndexOf('}') + 1))]; } catch { return []; /* unrelated console */ }
+});
 const save = (suffix, data) => fs.writeFileSync(path.join(base, `${args.label}.${suffix}`), JSON.stringify(data, null, 2));
 try {
   const page = await app.firstWindow();
@@ -128,6 +118,7 @@ try {
     await cdp.send('Tracing.end'); await completed;
     save('chrome-trace.json', { traceEvents });
   }
+  const rows = readRows();
   const commands = rows.filter(r => r.phase === 'main.command.update_marker');
   const measurements = commands.map(command => {
     const find = phase => rows.find(r => r.traceId === command.traceId && r.phase === phase);
@@ -152,7 +143,6 @@ try {
   assert.ok(measurements.every(m => m.refreshMs < limit), `Post-release refresh exceeds ${limit}ms`);
   assert.ok(measurements.every(m => m.saveTimerLateMs < 100), 'Main event loop delays autosave by over 100ms');
 } finally {
-  save('timings.json', rows);
-  app.process().stdout.off('data', collect);
+  save('timings.json', readRows());
   await closeProcessTree(tree, () => app.close());
 }

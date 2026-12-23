@@ -143,8 +143,7 @@ it('shows diagnostics as read-only details and asks to restore defaults without 
   expect(screen.getByRole('heading', { name: 'Resource usage details' })).toBeDefined();
   expect(screen.queryByRole('button', { name: 'Resource usage details' })).toBeNull();
   expect(screen.getByTestId('performance-cache-usage').closest('[hidden]')).toBeNull();
-  expect(screen.getByRole('heading', { name: 'Test this computer (experimental)' })).toBeDefined();
-  expect(screen.queryByRole('button', { name: 'Test this computer (experimental)' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Test this computer (experimental)' })).toBeNull();
   expect(store.get()).toEqual(before);
   expect(screen.getAllByRole('textbox')).toHaveLength(2);
   expect(screen.getByRole('combobox', { name: 'Processing effort' })).toBeDefined();

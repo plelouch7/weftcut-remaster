@@ -1,5 +1,5 @@
 // Frame-selection and capture/cache lifecycle tests with real Pixi objects.
-// GPU uploads are covered by Electron e2e; texture ownership can run in Node.
+// GPU uploads are covered by the E2E suite; texture ownership can run in Node.
 
 import { afterEach, beforeEach, describe, expect, test, it, vi } from "vitest";
 

@@ -65,7 +65,7 @@ if (sysroot.args) {
 // Co-locate the runtime shared libraries next to the freshly built .node so
 // $ORIGIN (Linux) / @loader_path (macOS) resolution works in dev exactly as it
 // will when packaged (where the same shared libs ship beside the unpacked
-// .node — see electron-builder.yml). Windows resolves *.dll via the PATH
+// .node — see stage.mjs). Windows resolves *.dll via the PATH
 // prepend instead, so this is Linux + macOS only.
 if (process.platform === 'linux' || process.platform === 'darwin') {
   const libDir = lgplLibDir(osKey)

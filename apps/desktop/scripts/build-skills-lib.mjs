@@ -3,10 +3,8 @@
 /// a failure instead of a shipped absence. Split out because that script stages
 /// at module scope — a test that imported it would run the build.
 ///
-/// The assertions are used twice over the same tree at different moments:
-/// build:skills checks what it staged, and the electron-builder afterPack hook
-/// re-checks what actually landed in the distributable
-/// (scripts/after-pack-skill.mjs).
+/// The assertions are used twice: build:skills checks what it built, and stage.mjs
+/// what it is about to ship.
 import fs from 'node:fs'
 import path from 'node:path'
 

@@ -105,7 +105,7 @@ export class VideoClipSprite implements StageableSprite {
   ///    BT.709 — a BT.601 (or otherwise non-709) DirectExport source
   ///    mis-converts (the matrix error the color-conformance gate catches).
   ///    A 2D-canvas `drawImage(videoFrame)` performs the YUV→RGB conversion
-  ///    HONORING the frame's matrix/range (verified in Chromium/Electron),
+  ///    HONORING the frame's matrix/range (verified in Chromium),
   ///    so the bound RGBA canvas hands Pixi already-correct pixels.
   ///    LANDMINE: that guarantee holds for DECODER-produced frames only —
   ///    buffer-defined NV12 VideoFrames still convert as BT.601 (see

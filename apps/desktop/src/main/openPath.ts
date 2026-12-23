@@ -1,14 +1,14 @@
 import { spawn } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import { shell } from 'electron'
+import { shell } from '#shell'
 
 // Open a file/folder with the OS default handler. Resolves with an error
 // string ('' on success), mirroring shell.openPath's contract.
 //
-// On Linux we bypass Electron's shell.openPath and spawn xdg-open directly,
+// On Linux we bypass the shell's shell.openPath and spawn xdg-open directly,
 // the same way the community-standard `open` package does (`detached` +
-// `stdio: 'ignore'` + `unref()`). Electron's implementation
+// `stdio: 'ignore'` + `unref()`). The shell's implementation
 // (shell/common/platform_util_linux.cc: XDGOpen → XDGUtil) runs on the main
 // thread, spins a NESTED RUN LOOP waiting for an xdg-activation token, then
 // launches xdg-open via Chromium's base::LaunchProcess — which wires
@@ -16,7 +16,7 @@ import { shell } from 'electron'
 // stdio. A GTK file manager launched that way can wedge before ever mapping
 // its window (observed with nemo on Cinnamon: process alive, main loop idle,
 // no window — the desktop reports "not responding"). Detaching and ignoring
-// stdio fully decouples the launched app from Electron's process plumbing.
+// stdio fully decouples the launched app from the shell's process plumbing.
 //
 // xdg-open normally exits within ~10-30ms (the real handler re-parents to
 // init), so we briefly wait for its exit code to preserve the error contract;
@@ -46,7 +46,7 @@ export function openPathRobust(target: string): Promise<string> {
 // Reveal a file in the OS file manager — selected in Explorer / Finder where
 // the platform can do that. Same error-string contract as openPathRobust.
 //
-// Electron's shell.showItemInFolder returns void and swallows every failure:
+// The shell's shell.showItemInFolder returns void and swallows every failure:
 // on Windows a missing file fails SHParseDisplayName and nothing opens, on
 // macOS `selectFile:` returns NO. The stat here is what turns that silent
 // no-op (typically the user moved the file after exporting) into an error the

@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 /// ensureFixtures compares each entry against its recorded recipe hash, so a
 /// warm checkout is a sub-second no-op and an edited recipe regenerates only
 /// what moved; a failed generation (ffmpeg missing, say) throws and fails the
-/// run loudly here. electron-ci runs the same pass as its own cached step —
+/// run loudly here. CI runs the same pass as its own cached step —
 /// this stays the backstop that keeps a local run, a scoped dispatch and the
 /// unsplit slice needing no special case.
 /// WEFTCUT_TEST_MEDIA redirects the media dir, same as the specs' own fallback.

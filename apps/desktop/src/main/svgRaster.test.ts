@@ -19,7 +19,7 @@ vi.mock('node:fs', async importOriginal => {
   return { ...fs, renameSync, default: { ...fs, renameSync } }
 })
 // A page that draws every SVG to the same PNG.
-vi.mock('electron', () => ({
+vi.mock('#shell', () => ({
   session: { fromPartition: () => ({ webRequest: { onBeforeRequest: () => {} } }) },
   BrowserWindow: class {
     webContents = { executeJavaScript: async () => `data:image/png;base64,${Buffer.from('png bytes').toString('base64')}` }

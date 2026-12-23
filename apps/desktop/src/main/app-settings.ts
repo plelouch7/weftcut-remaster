@@ -1,6 +1,6 @@
 import { changeExportPresets, readExportPresets, exportPresetLibrary, DEFAULT_EXPORT_PRESET_ID } from '../shared/export-presets';
 // App-level preferences persisted at <userData>/app_settings.json, owned by the
-// Electron main process. One value across every project (no per-project override).
+// main process. One value across every project (no per-project override).
 //
 // The on-disk file path + JSON field names are a COMPATIBILITY SURFACE:
 // existing users' app_settings.json files must keep loading, so neither may

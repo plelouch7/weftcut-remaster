@@ -38,7 +38,7 @@ export { canAutoCaptionSelection };
 /// what to go and do, and the status log carries it verbatim.
 ///
 /// Matched on the remedy phrase itself rather than on either sentence's opening:
-/// two refusals end this way today, both cross IPC inside Electron's own prose
+/// two refusals end this way today, both cross IPC inside the shell's own prose
 /// (`errors/tryMutate.ts` documents that wrapping), and a third that grows the
 /// same ending gets the same door opened without a change here. Prose refusals,
 /// so there is no structured code to match on instead.

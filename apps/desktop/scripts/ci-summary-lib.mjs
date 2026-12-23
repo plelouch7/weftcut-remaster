@@ -1,4 +1,4 @@
-// Pure half of the electron-ci run summary: parses one run's job list, job logs
+// Pure half of the ci.yml run summary: parses one run's job list, job logs
 // and e2e reports, and renders the bilingual (Chinese, then English) Markdown
 // written to $GITHUB_STEP_SUMMARY. Fetching lives in ci-summary.mjs.
 //
@@ -6,7 +6,7 @@
 // report, so this never downloads another run's artifacts.
 import path from 'node:path'
 
-/// electron-ci job and step names this summary reads. Asserted against the
+/// ci.yml job and step names this summary reads. Asserted against the
 /// workflow text by ci-summary-lib.test.mjs, so a rename is loud rather than a
 /// silent ⚪ row.
 export const CI_NAMES = {
@@ -169,7 +169,7 @@ export function renderSummary(model) {
   // ---- headline
   const status = failedJobs.length ? ['❌', '失败', 'Failed'] : cancelled ? ['⚪', '已取消', 'Cancelled'] : ['✅', '测试通过', 'Tests passed']
   const where = model.sourceIsThisRun ? '' : ` · [run ${run.id}](${run.url})`
-  o.push(`## ${status[0]} electron-ci ${status[1]} · ${status[2]} · \`${run.sha.slice(0, 7)}\` · ${run.branch} · ${run.event}${where}`, '')
+  o.push(`## ${status[0]} CI ${status[1]} · ${status[2]} · \`${run.sha.slice(0, 7)}\` · ${run.branch} · ${run.event}${where}`, '')
   const nz = [], ne = []
   if (failedJobs.length) { nz.push(`❌ **${failedJobs.length} 个 job 失败**`); ne.push(`❌ **${failedJobs.length} job${failedJobs.length > 1 ? 's' : ''} failed**`) }
   if (failedTests.length) { nz.push(`❌ **${failedTests.length} 个 E2E 测试失败**`); ne.push(`❌ **${failedTests.length} E2E test${failedTests.length > 1 ? 's' : ''} failed**`) }

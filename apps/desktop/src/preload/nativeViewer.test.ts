@@ -1,13 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeViewer, ViewerTextureTag } from '../shared/nativeViewer'
-import type { SharedTextureImported } from 'electron'
+import type { SharedTextureImported } from '#shell/preload'
 import { connectNativeViewer } from './nativeViewer'
 
 const bridge = vi.hoisted(() => ({
   exposeInMainWorld: vi.fn<(_name: string, value: NativeViewer) => void>(),
   on: vi.fn(), send: vi.fn(),
 }))
-vi.mock('electron', () => ({ contextBridge: bridge, ipcRenderer: bridge }))
+vi.mock('#shell/preload', () => ({ contextBridge: bridge, ipcRenderer: bridge }))
 
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 

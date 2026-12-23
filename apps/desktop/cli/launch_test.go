@@ -134,8 +134,8 @@ func TestLaunchCommand(t *testing.T) {
 			machine("darwin", nil, "", nil, nil), appTarget{exec: exe, args: []string{"--a"}, bundle: bundle},
 			launchCmd{name: "/usr/bin/open", args: []string{"-b", product.BundleID, "--args", "--a"}, throughOpen: true, byBundleID: true}},
 		{"macOS without a bundle (a dev run) runs the executable",
-			machine("darwin", nil, "", nil, nil), appTarget{exec: "/dev/electron", args: []string{"."}},
-			launchCmd{name: "/dev/electron", args: []string{"."}}},
+			machine("darwin", nil, "", nil, nil), appTarget{exec: "/dev/weftcut", args: []string{"."}},
+			launchCmd{name: "/dev/weftcut", args: []string{"."}}},
 	}
 	for _, c := range cases {
 		if got := launchCommand(c.h, c.t); !reflect.DeepEqual(got, c.want) {
@@ -154,20 +154,5 @@ func TestStartingAMissingAppIsRecognised(t *testing.T) {
 	err := startDetached(processHost(), launchCmd{name: gone}, nil)
 	if err == nil || !nothingAt(err) {
 		t.Fatalf("starting %s: %v, want an error that says nothing is there", gone, err)
-	}
-}
-
-func TestChildEnvDropsRunAsNode(t *testing.T) {
-	environ := []string{"PATH=/bin", "ELECTRON_RUN_AS_NODE=1", "Electron_Run_As_Node=1", "ELECTRON_RUN_AS_NODE_X=keep", "EMPTY="}
-	got := childEnv(environ, "linux")
-	want := []string{"PATH=/bin", "Electron_Run_As_Node=1", "ELECTRON_RUN_AS_NODE_X=keep", "EMPTY="}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("unix: %q", got)
-	}
-	// Windows environment names are case-insensitive.
-	got = childEnv(environ, "windows")
-	want = []string{"PATH=/bin", "ELECTRON_RUN_AS_NODE_X=keep", "EMPTY="}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("windows: %q", got)
 	}
 }

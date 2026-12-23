@@ -57,7 +57,7 @@ export function AboutDialog({ versions, onClose }: AboutDialogProps) {
 
   const copyVersionInfo = () => {
     const info = versions
-      ? `WeftCut ${versions.app} | ${versions.electron ? `Electron ${versions.electron} | Chrome ${versions.chrome}` : "Tauri"} | ${versions.platform} ${versions.arch}`
+      ? `WeftCut ${versions.app} | Tauri | ${versions.platform} ${versions.arch}`
       : "WeftCut";
     void navigator.clipboard
       .writeText(info)

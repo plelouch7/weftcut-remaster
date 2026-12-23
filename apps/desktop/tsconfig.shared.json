@@ -2,7 +2,7 @@
   // Cross-context types shared between preload + renderer (the IPC contract in
   // src/shared/ipc.ts). DOM lib because the contract references DOM types (File)
   // and both consumers run in a DOM context; `types: []` because it needs no
-  // ambient Node/Electron globals. Referenced by tsconfig.preload.json and
+  // ambient Node globals. Referenced by tsconfig.preload.json and
   // tsconfig.web.json (NOT main — the main process doesn't consume the contract).
   "compilerOptions": {
     "composite": true,

@@ -4,7 +4,7 @@
 //! ADR 0036 "Config splits by secrecy": a cloud provider's **key** (OpenAI,
 //! ElevenLabs) is secret — it lives in safeStorage, persisted as `cloud_keys.json`. A local engine's **paths**
 //! (binary, model) are non-secret and come from a TS-owned config store
-//! (`main/speech-config.ts` → `speech_config.json`). Electron main merges both,
+//! (`main/speech-config.ts` → `speech_config.json`). main merges both,
 //! plus the active endpoint profile, into one `HashMap<String, BackendConfig>`
 //! snapshot (keyed by [`SpeechBackend::as_str`]) and injects it into every call
 //! that resolves a backend (`speech_config` / `speechConfig` arg, ADR 0036) —

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..", "..", "..");
 
-// Where `npm run analyzer:build` lands the bin (dev profile). electron-ci runs
+// Where `npm run analyzer:build` lands the bin (dev profile). CI runs
 // that same script, so what CI prebuilds cannot drift from what a developer has.
 const BIN = path.join(
   REPO,

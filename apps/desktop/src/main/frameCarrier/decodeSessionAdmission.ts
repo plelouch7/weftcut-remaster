@@ -2,7 +2,7 @@
 // per id, and whatever the session reserves is held until it closes. The
 // admitted session is served by `hostDecodeSession`.
 
-import type { WebContents } from 'electron'
+import type { WebContents } from '#shell'
 import { documentOwner } from './documentOwner'
 import { hostDecodeSession, type CarrierPort, type DecodeSessionSpec, type HostedDecodeSession } from './decodeSessionHost'
 

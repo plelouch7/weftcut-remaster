@@ -1,5 +1,5 @@
 // Pure, side-effect-free CLI helpers for decode-bench.mjs — extracted so they can
-// be unit-checked without importing the orchestrator (which launches Electron on
+// be unit-checked without importing the orchestrator (which launches the app on
 // import). See docs/decode-bench.md.
 
 /// The native pool sizes swept in --pool-sweep mode. 12 x 1080p NV12 ~= 48MB.

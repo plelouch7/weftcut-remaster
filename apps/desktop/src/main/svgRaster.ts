@@ -54,14 +54,12 @@ export async function rasterizeSvg(svgPath: string, outDir: string): Promise<str
   const out = path.join(outDir, key, `${path.basename(svgPath, path.extname(svgPath))}.png`)
   if (fs.existsSync(out)) return out
 
-  const { BrowserWindow, session } = await import('electron')
-  const ses = session.fromPartition('svg-raster')
-  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !d.url.startsWith('data:') }))
+  const { BrowserWindow } = await import('#shell')
   // Drawn onto a canvas in the page and read back, so neither the window's
   // size (a window is clamped to the screen) nor the display's scale matters.
   const win = new BrowserWindow({
     show: false, width: 64, height: 64,
-    webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, session: ses },
+    webPreferences: { offscreen: true },
   })
   try {
     const page = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:"></head><body></body></html>`

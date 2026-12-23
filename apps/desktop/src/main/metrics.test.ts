@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { collectMetrics } from './metrics'
 
 describe('collectMetrics', () => {
-  it('sums whole-machine CPU% and RSS across the Electron process tree', () => {
+  it('sums whole-machine CPU% and RSS across the app process tree', () => {
     // percentCPUUsage is whole-machine normalized — see the LANDMINE in
     // metrics.ts; cpu_percent is the plain sum. workingSetSize is in KB.
     const m = [

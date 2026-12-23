@@ -285,6 +285,39 @@ frozen while a job is active or awaiting retry (ADR 0111).
   export). Whatever stage never returned ends with the process; the
   process guard stops ffmpeg children ([ADR 0155](adr/0155-an-ffmpeg-child-never-outlives-the-app.md)).
 
+## Posting to social networks
+
+A completed video export can be posted to YouTube, TikTok, a Facebook Page or X
+from the export dialog. Accounts are connected there or in Settings → Social
+networks. `src/main/social.ts` owns the sign-in, the tokens and the uploads;
+`src/shared/social.ts` holds what both sides share.
+
+- **Developer apps.** WeftCut ships no app keys: each user registers their own
+  app at the network and enters its ID and secret. The redirect address to
+  register is `http://127.0.0.1:47823/callback`, with `localhost` in place of
+  `127.0.0.1` for Facebook; a Google desktop client registers none.
+- **Sign-in.** OAuth authorization code in the default browser, returned to a
+  loopback server that runs only while the sign-in waits and answers only the
+  redirect carrying its `state`. All but Facebook, which has no PKCE, also use
+  a code verifier.
+- **Secrets.** App keys and tokens are encrypted through `keys.ts`, like the
+  cloud model keys, and never reach the renderer. Disconnecting also withdraws
+  the grant at the network when it answers.
+- **What can be sent.** The renderer names a completed export job, never a
+  path, so it cannot upload another file. Agents have no posting tool.
+- **Retries.** Upload chunks are retried after an outage; YouTube resumes from
+  the byte it holds. The request that creates the post is sent once, because a
+  lost answer does not say whether the post exists.
+
+Each network limits an app it has not reviewed:
+
+| Network | File types | Before review |
+| --- | --- | --- |
+| YouTube | MP4, MOV, MKV | Uploads stay private |
+| TikTok | MP4, MOV | Private accounts only, visible to the author, 5 users a day |
+| Facebook | MP4 | Pages only; posts visible to the app's own team |
+| X | MP4, MOV | No review; the API is billed per use |
+
 ## Export presets
 
 An export preset is a named, versioned copy of portable output values
@@ -318,7 +351,7 @@ new values or both. Names are capped at
   dropped on its own.
 
 Gates: [`conformance.md`](conformance.md). Export-specific specs under
-`apps/desktop/e2e/electron/`: `export_codecs`, `export_eos_tail`,
+`apps/desktop/e2e/specs/`: `export_codecs`, `export_eos_tail`,
 `export-finalization-retry`, `export-resource-admission`,
 `export-stalled-encoder`, `export-software-retry`, `export-quit`,
 `export-presets`, `mcp-export`.

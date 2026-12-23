@@ -1,5 +1,5 @@
 import path from "node:path";
-import { app } from "electron";
+import { app } from "#shell";
 
 /**
  * PRODUCTION-ONLY: base dir of built-in served assets. Mirrors the ffmpeg-sidecar

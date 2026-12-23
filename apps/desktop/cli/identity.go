@@ -13,12 +13,12 @@ var identityJSON []byte
 
 // appIdentity is identity.json.
 type appIdentity struct {
-	// BundleID is the macOS bundle identifier (electron-builder.yml appId).
+	// BundleID is the macOS bundle identifier (tauri.conf.json identifier).
 	BundleID string `json:"bundleId"`
-	// ProductName names the profile directory Electron gives the app, and
+	// ProductName names the app's profile directory, and
 	// its executable.
 	ProductName string `json:"productName"`
-	// PackageName is package.json's name, which Electron named the profile
+	// PackageName is package.json's name, which once named the profile
 	// directory after before productName was set. A slash in it is a
 	// subdirectory.
 	PackageName string `json:"packageName"`

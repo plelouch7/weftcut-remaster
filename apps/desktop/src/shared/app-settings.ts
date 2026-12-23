@@ -1,4 +1,4 @@
-// App-level preference types, shared by the Electron main process (owner of
+// App-level preference types, shared by the main process (owner of
 // persistence) and the renderer (consumer via ipc). One definition → no
 // main↔renderer drift. Mirrors the on-disk JSON shape exactly; field names are
 // snake_case to match the file written historically by the Rust addon, so

@@ -20,7 +20,7 @@ const CODES = new Set<string>(Object.keys(WORKSPACE_ERROR_CODES));
 /// Recover the structured refusal from an IPC rejection.
 ///
 /// Same tail-parse as errors/parseCommandError.ts and for the same reason:
-/// Electron only ever PREFIXES the message —
+/// The shell only ever PREFIXES the message —
 ///
 ///   Error invoking remote method 'backend:invoke': Error: {"error":…}
 ///
@@ -48,7 +48,7 @@ export function parseWorkspaceError(err: unknown): WorkspaceError | null {
   return parsed as WorkspaceError;
 }
 
-/// Strip Electron's IPC framing off an unrecognized rejection so the fallback
+/// Strip the shell's IPC framing off an unrecognized rejection so the fallback
 /// lines carry the failure itself, not the plumbing that delivered it. Only
 /// ever shows what main could not translate — a napi throw, an fs errno — which
 /// stays English by the same rule the status log applies to plumbing errors.

@@ -1,5 +1,5 @@
 // Per-user keyboard-shortcut overrides persisted at <userData>/keybindings.json,
-// owned by the Electron main process. One value across every project (config-dir).
+// owned by the main process. One value across every project (config-dir).
 //
 // The on-disk file path + JSON shape are a COMPATIBILITY SURFACE: existing
 // users' keybindings.json files must keep loading, so neither may change

@@ -255,7 +255,7 @@ export class TileEngine {
         },
       );
     } catch {
-      // Bridge unavailable (non-Electron: Vitest / headless / SSR). The renderer
+      // Bridge unavailable (outside the app: Vitest / headless / SSR). The renderer
       // always has window.api, so this only trips in tests — job-complete
       // auto-invalidation is simply inert there.
     }

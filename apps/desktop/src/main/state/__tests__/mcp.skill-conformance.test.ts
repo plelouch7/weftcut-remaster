@@ -118,7 +118,7 @@ const KNOWN_NON_TOOLS = new Set([
 
 // Exact examples only: do not exempt entire schemes and hide misspelled URIs.
 const KNOWN_NON_MCP_URIS = new Set([
-  // Electron's local Motif asset protocol, not an MCP resource (ADR 0079).
+  // The shell's local Motif asset protocol, not an MCP resource (ADR 0079).
   'motif://<id>/',
 ])
 

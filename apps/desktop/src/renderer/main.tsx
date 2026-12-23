@@ -3,7 +3,7 @@ import { invoke } from "@/bridge/ipc";
 // renders every filtered object EMPTY on the WebGPU backend (the per-layer
 // effects subsystem would be dead on the preview). We instead let PixiJS use
 // its real `new Function()` codegen and allow `'unsafe-eval'` in the packaged
-// CSP (see electron.vite.config.ts). Filters then work on WebGPU + WebGL alike.
+// CSP (see scripts/build-app.mjs). Filters then work on WebGPU + WebGL alike.
 import { listen } from "@/bridge/events";
 import { getCurrentWindow } from "@/bridge/window";
 import React,{ useCallback,useEffect,useState } from "react";
@@ -70,7 +70,7 @@ if (isMac) document.documentElement.classList.add("platform-mac");
 const launchLayoutTheme = window.api?.app?.launchLayoutTheme;
 if (launchLayoutTheme) applyLayoutTheme(launchLayoutTheme);
 
-// Production: suppress the Chromium/Electron default context menu (reload / print /
+// Production: suppress the Chromium default context menu (reload / print /
 // inspect) except over editable or copyable content, where the native
 // cut/copy/paste menu stays useful. The app's own context menus (timeline
 // layers, lane headers) preventDefault on their targets either way. Dev keeps the default
@@ -284,7 +284,7 @@ function Root() {
     );
   }, []);
 
-  // Flash-free startup: the Electron main window is created hidden (the main
+  // Flash-free startup: the main window is created hidden (the main
   // process withholds show until the renderer signals ready) and revealed on
   // the splash's first painted frame. Initialization runs behind that
   // visible animation.

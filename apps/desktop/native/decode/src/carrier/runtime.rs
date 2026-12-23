@@ -21,7 +21,7 @@ use crate::recover::{panic_message, LockExt};
 /// A healthy thread clears this by orders of magnitude (the cancel flag stops
 /// it at its next check), so the grace is only paid when the thread is wedged
 /// inside a single ffmpeg call (dump-verified: d3d11va stuck under GPU
-/// contention). Bounded because the caller is Electron's main thread, which
+/// contention). Bounded because the caller is the shell's main thread, which
 /// must see a short blip, never an AppHang.
 pub(crate) const CLOSE_GRACE: Duration = Duration::from_millis(300);
 

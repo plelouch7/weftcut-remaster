@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { OWNED_FILE_TYPES } from './fileTypes.js'
 import { isOpenTarget, openHandoff, openTargetFromArgv, openTargetFromHandoff } from './openTarget.js'
 
-const DEV_ARGV = ['/home/u/weftcut/node_modules/electron/dist/electron', '--user-data-dir=/home/u/x', '--no-sandbox', '/home/u/weftcut/out/main/index.js']
+const DEV_ARGV = ['/home/u/weftcut/WeftCut', '--user-data-dir=/home/u/x', '--no-sandbox', '/home/u/weftcut/out/main/index.js']
 
 describe('openTargetFromArgv', () => {
   it('reads the file a packaged Windows launch was given', () => {

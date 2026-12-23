@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classifyOS, modKeyHeld, modKeyLabel } from "./platform";
 
-// Real (platform, userAgent) pairs Electron's Chromium reports per OS. The
+// Real (platform, userAgent) pairs Chromium reports per OS. The
 // classifier feeds platform-gated policies (export HW-decode allowlist), so a
 // misclassification silently flips a decode path — pin the matrix.
 describe("classifyOS", () => {
@@ -11,7 +11,7 @@ describe("classifyOS", () => {
 
   it("classifies Windows from the userAgent fallback", () => {
     expect(
-      classifyOS("", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/1 Electron/44"),
+      classifyOS("", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/1 Edg/1"),
     ).toBe("windows");
   });
 

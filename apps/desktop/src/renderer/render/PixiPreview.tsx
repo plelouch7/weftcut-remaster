@@ -327,8 +327,8 @@ export const PixiPreview = forwardRef<PixiPreviewHandle, Props>(function PixiPre
       // the stage's `destroyed` event is the public hook in between — the
       // microtask lands after the renderer half. Destroying the device before
       // Pixi has released the canvas swap chain and its textures reproduces the
-      // Electron 44 freeze exactly as leaving it to the garbage collector does.
-      // See docs/notes/electron-chromium-behavior.md.
+      // Chromium 152 freeze exactly as leaving it to the garbage collector does.
+      // See docs/notes/chromium-behavior.md.
       const device = webgpuDeviceOf(app.renderer);
       app.stage.once("destroyed", () => queueMicrotask(() => {
         try {

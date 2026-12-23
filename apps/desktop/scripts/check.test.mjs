@@ -5,7 +5,7 @@ import { parse } from 'yaml'
 
 import { checkPlan } from './check-plan.mjs'
 
-const workflow = readFileSync(new URL('../../../.github/workflows/electron-ci.yml', import.meta.url), 'utf8')
+const workflow = readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8')
 
 const step = (plan, name) => plan.find((candidate) => candidate.name === name)
 
@@ -19,7 +19,7 @@ for (const [platform, root] of [
     assert.ok(cargo.length > 0)
     for (const { args } of cargo) {
       const line = `cargo ${args.join(' ')}`
-      assert.ok(workflow.includes(line), `electron-ci.yml does not run: ${line}`)
+      assert.ok(workflow.includes(line), `ci.yml does not run: ${line}`)
     }
   })
 }
@@ -30,10 +30,10 @@ for (const platform of ['linux', 'darwin', 'win32']) {
     assert.deepEqual(go.map(({ name }) => name), ['gofmt', 'go vet', 'go test'])
     for (const { command, args, env } of go) {
       const line = `${command} ${args.join(' ')}`
-      assert.ok(workflow.includes(line), `electron-ci.yml does not run: ${line}`)
+      assert.ok(workflow.includes(line), `ci.yml does not run: ${line}`)
       if (command === 'go') assert.deepEqual(env, { CGO_ENABLED: '0' })
     }
-    assert.ok(workflow.includes("CGO_ENABLED: '0'"), 'electron-ci.yml runs the Go gates with cgo on')
+    assert.ok(workflow.includes("CGO_ENABLED: '0'"), 'ci.yml runs the Go gates with cgo on')
   })
 }
 
@@ -42,7 +42,7 @@ test('CI lints the tree npm run lint lints, with the same config', () => {
   assert.equal(scripts.lint, 'oxlint src')
   assert.ok(
     workflow.includes('oxlint -c apps/desktop/.oxlintrc.json --format=github apps/desktop/src'),
-    'electron-ci.yml does not lint apps/desktop/src with apps/desktop/.oxlintrc.json',
+    'ci.yml does not lint apps/desktop/src with apps/desktop/.oxlintrc.json',
   )
 })
 

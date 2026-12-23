@@ -1,5 +1,5 @@
 import { MIB, performanceSettings, sharedResourceAllocationEnabled } from "../../shared/performance-settings";
-import type { SharedTextureImported, WebContents } from 'electron'
+import type { SharedTextureImported, WebContents } from '#shell'
 import type { MotifOsrFrame } from './offscreenFrames.js'
 import { randomUUID } from 'node:crypto'
 import { asMotifCapacity, MotifError, motifErrorCode, motifSuperseded } from '../../shared/motifs/errors'
@@ -28,7 +28,7 @@ function consumerFrameAlive(owner: WebContents): boolean {
 
 /** Bounded transport lanes, NOT the decoded-frame cache. The receiver snapshots
  * into its own ImageBitmap, completes the GPU read, then releases the lease.
- * Old native pools survive until Electron releases all imported references. */
+ * Old native pools survive until the shell releases all imported references. */
 export class MotifGpuTransport {
   private sessions = new Map<string, Session>()
   private exportCancellations = new Map<number, Set<() => void>>()
@@ -101,7 +101,7 @@ export class MotifGpuTransport {
 
   private notifyRetired(owner: WebContents, key: string): void {
     // WebContents can outlive its render frame (notably after a crash).
-    // Electron logs disposed-frame sends internally, so catching send alone
+    // The shell logs disposed-frame sends internally, so catching send alone
     // cannot prevent the error. Notification must never block local cleanup.
     try {
       if (!consumerFrameAlive(owner)) return
@@ -279,7 +279,7 @@ export class MotifGpuTransport {
           const key = `motif-${randomUUID()}`
           const releasePool = (): void => { try { pool.close() } finally { releaseBudget() } }
           // Once `importAndSend` has it, `releasePool` runs exactly once on
-          // every path, at the latest through Electron's last release.
+          // every path, at the latest through the shell's last release.
           let handedOver = false
           let imported: SharedTextureImported | undefined
           try {

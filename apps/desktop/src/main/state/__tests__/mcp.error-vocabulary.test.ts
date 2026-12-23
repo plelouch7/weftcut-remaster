@@ -9,7 +9,7 @@
 //
 // The second half sweeps the WHOLE catalog through `handleCallTool` (TS, Motif,
 // export, render and the Rust snapshot), with every seam below the MCP layer
-// failing in the raw words it really uses — Electron's IPC wrapper, errno
+// failing in the raw words it really uses — the shell's IPC wrapper, errno
 // text, admission JSON. Every refusal must come back in the error model's
 // shape, and no result text may carry those words or name an event no MCP
 // client receives.

@@ -3,24 +3,27 @@
 //
 // Which catalog a layer edits is decided HERE, once: an Audio layer's effects
 // are offline bakes (`src/shared/audioEffects`, ADR 0063) and a visual layer's
-// are realtime Pixi filters. Two lifecycles, one card surface.
+// are realtime Pixi filters. Two lifecycles, one card surface. A video clip whose
+// sound is on a linked Audio layer offers both chains behind a Picture / Sound
+// switch.
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type TrackSummary } from "../ipc";
+import { type LinkSummary, type TrackSummary } from "../ipc";
 import {
   audioCatalogForUi,
   EffectsSection,
 } from "../properties/EffectsSection";
 import { listEffects } from "../render/effects/effectRegistry";
 import { PanelEmptyState } from "../components/PanelEmptyState";
-import { findPanelLayer } from "./panelLayer";
+import { findLinkedSound, findPanelLayer } from "./panelLayer";
 import { LayerReadOnly } from "../properties/LayerEditing";
 import { layerIsReadOnly } from "../state/layerEditability";
 
 export interface EffectPanelProps {
   tracks: TrackSummary[];
+  links: readonly LinkSummary[];
   selectedLayerId: string | null;
   currentTimeUs: number;
   onMutated: () => Promise<void>;
@@ -28,6 +31,7 @@ export interface EffectPanelProps {
 
 export function EffectPanel({
   tracks,
+  links,
   selectedLayerId,
   currentTimeUs,
   onMutated,
@@ -35,10 +39,17 @@ export function EffectPanel({
   const { t } = useTranslation();
   // A scan of every track's layers, so it is memoised rather than re-run on
   // each unrelated re-render — the same shape `AttributePanel` uses.
-  const layer = useMemo(
+  const selected = useMemo(
     () => findPanelLayer(tracks, selectedLayerId),
     [tracks, selectedLayerId],
   );
+  const sound = useMemo(
+    () => findLinkedSound(tracks, links, selected),
+    [tracks, links, selected],
+  );
+  // Outlives the selection, so stepping through video clips stays on their sound.
+  const [side, setSide] = useState<"picture" | "sound">("picture");
+  const layer = sound && side === "sound" ? sound : selected;
 
   // An empty selection gets an explicit Panel body, so the chain is never an
   // unexplained blank area.
@@ -62,8 +73,25 @@ export function EffectPanel({
       className="property-panel effect-panel"
       aria-label={t("effects.heading")}
     >
+      {sound && (
+        <div className="effect-panel-sides" role="tablist" aria-label={t("effects.heading")}>
+          {(["picture", "sound"] as const).map((id) => (
+            <button
+              type="button"
+              role="tab"
+              key={id}
+              aria-selected={side === id}
+              data-testid={`effect-side-${id}`}
+              onClick={() => setSide(id)}
+            >
+              {t(`effects.of_${id}`)}
+            </button>
+          ))}
+        </div>
+      )}
       <LayerReadOnly value={layerIsReadOnly(tracks, layer.id)}>
       <EffectsSection
+        key={layer.id}
         layer={layer}
         catalog={layer.params.kind === "Audio" ? audioCatalogForUi : listEffects()}
         tInLayerUs={tInLayerUs}

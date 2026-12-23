@@ -4,7 +4,7 @@
 // other MCP client and its calls land in the Activity tab. A turn resumes the
 // previous one's session of the same engine.
 //
-// Electron-free (paths ride in as arguments): `electron` cannot load under the
+// Shell-free (paths ride in as arguments): `#shell` cannot load under the
 // unit runner.
 import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import fs from 'node:fs'

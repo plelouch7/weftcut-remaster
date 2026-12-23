@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { chordIdentity, toElectronAccelerator } from "../../shared/chords";
+import { chordIdentity, toAccelerator } from "../../shared/chords";
 import { checkedOverrides } from "../../shared/shortcutPolicy";
 import { bindingsEqual, eventToBinding, matchEvent, parseBinding, resolveAccelerator } from "./match";
 
@@ -21,7 +21,7 @@ describe("shared shortcut notation", () => {
     const e = new KeyboardEvent("keydown", { key, code, ctrlKey: true, shiftKey });
     expect(eventToBinding(e)).toBe(spec);
     expect(matchEvent(parseBinding(spec), e)).toBe(true);
-    expect(toElectronAccelerator(spec)).toBe(expected);
+    expect(toAccelerator(spec)).toBe(expected);
   });
 
   it("reads the backslash key under a Chinese input method", () => {
@@ -40,7 +40,7 @@ describe("shared shortcut notation", () => {
     expect(bindingsEqual("Mod+Shift+~", "Mod+Shift+Backquote")).toBe(true);
     expect(bindingsEqual("Shift+>", "Shift+Period")).toBe(true);
     expect(bindingsEqual("Mod+Shift+{", "Mod+Shift+[")).toBe(true);
-    expect(toElectronAccelerator("Cmd+F3", false)).toBe("Super+F3");
+    expect(toAccelerator("Cmd+F3", false)).toBe("Super+F3");
     expect(resolveAccelerator("Mod++", true)).toBe("⌘+");
     expect(resolveAccelerator("Mod+Shift++", false)).toBe("Ctrl+Shift++");
   });

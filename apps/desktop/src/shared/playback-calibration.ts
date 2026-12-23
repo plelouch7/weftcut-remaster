@@ -23,20 +23,6 @@ export interface PlaybackCalibrationCell {
 }
 
 export type CalibrationRecommendation = NonNullable<ReturnType<typeof playbackCalibrationRecommendation>>;
-export interface CalibrationReport {
-  state: string;
-  cells: PlaybackCalibrationCell[];
-  recommendation?: CalibrationRecommendation | null;
-  error?: string;
-  elapsedMs?: number;
-}
-export interface CalibrationSnapshot {
-  available: boolean;
-  unavailableReason?: 'platform' | 'tools';
-  running: boolean;
-  report: CalibrationReport | null;
-}
-
 /** Persist only a valid, internally consistent two-field preset family. */
 export function readCalibrationRecommendation(value: unknown): CalibrationRecommendation | null {
   if (!value || typeof value !== 'object') return null;

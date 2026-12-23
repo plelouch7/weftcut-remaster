@@ -4,7 +4,7 @@
 /// humans there — so the skill bundle is assembled at build time instead of
 /// keeping a second copy in the tree that could drift.
 ///
-/// out/skills/ rides along as an extraResource and the app refreshes
+/// out/skills/ ships in the app's resources and the app refreshes
 /// <userData>/skills/ from it at startup (src/main/mcp/skillsInstall.ts).
 import fs from 'node:fs'
 import path from 'node:path'

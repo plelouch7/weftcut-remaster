@@ -155,15 +155,29 @@ describe("NewProjectForm canvas", () => {
     );
   });
 
-  /// The ladder is 16:9 only, so a vertical project — the short-form case — is
-  /// exactly what "Custom" is for. It was unreachable at creation time before.
-  it("creates a vertical canvas through Custom", async () => {
+  it("creates a vertical canvas from Short, and another shape at the same definition", async () => {
+    const user = userEvent.setup();
+    await renderForm(user);
+
+    await user.click(screen.getByRole("radio", { name: /^Short/ }));
+    expect(screen.getByRole("combobox", { name: "Resolution" }).textContent).toContain("1080 × 1920");
+    expect(screen.queryByRole("radio", { name: /^16:9/ })).toBeNull();
+    await user.click(screen.getByRole("radio", { name: /^4:5/ }));
+    await user.click(createButton());
+
+    await waitFor(() => expect(ipc.projectNewWorkspace).toHaveBeenCalledTimes(1));
+    expect(ipc.projectNewWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({ canvas: expect.objectContaining({ width: 1080, height: 1350 }) }),
+    );
+  });
+
+  it("creates a typed size through Custom", async () => {
     const user = userEvent.setup();
     await renderForm(user);
 
     await openSelect(user, "Resolution");
     await pickOption(user, "Custom");
-    await typeSize(user, "Width", "1080");
+    await typeSize(user, "Width", "1000");
     await typeSize(user, "Height", "1920");
     await user.click(createButton());
 
@@ -171,7 +185,7 @@ describe("NewProjectForm canvas", () => {
     expect(ipc.projectNewWorkspace).toHaveBeenCalledWith(
       expect.objectContaining({
         canvas: {
-          width: 1080,
+          width: 1000,
           height: 1920,
           fpsNum: DEFAULT_CANVAS.fpsNum,
           fpsDen: DEFAULT_CANVAS.fpsDen,

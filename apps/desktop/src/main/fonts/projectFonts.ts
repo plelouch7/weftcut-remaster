@@ -1,7 +1,7 @@
 // The open project's `Fonts/` folder (ADR 0176): copies the system faces the
 // project draws with into it, keeps the exclusion list, and answers Settings >
 // Project > Fonts and the portability check's fonts. What counts as a use is
-// ./uses.ts; the face index is ./catalog.ts. Free of Electron: the host
+// ./uses.ts; the face index is ./catalog.ts. Free of the shell: the host
 // (index.ts) hands in the file system, the trash, the log and the events.
 
 import { randomUUID } from 'node:crypto'

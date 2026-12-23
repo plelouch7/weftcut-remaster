@@ -5,7 +5,7 @@
 //
 // Boundary: emits no ffmpeg text of its own (each descriptor's `buildStage`
 // does, through graph.ts) and computes no signature (signature.ts). Nothing
-// under this directory may import pixi.js, Electron or the DOM — main compiles
+// under this directory may import pixi.js, the shell or the DOM — main compiles
 // it too — and only signature.ts may reach for Node.
 //
 // Adding an effect: one module beside denoise.ts, one line in AUDIO_EFFECTS.
@@ -14,9 +14,19 @@
 import type { Animated } from "../keyframe";
 import type { BakeCtx, MeasurementRequest, StageLabels } from "./graph";
 import { COMPRESSOR } from "./compressor";
+import { CUT } from "./cut";
+import { DECLICK } from "./declick";
+import { DEESSER } from "./deesser";
+import { DEHUM } from "./dehum";
 import { DENOISE } from "./denoise";
 import { EQUALIZER } from "./equalizer";
+import { GATE } from "./gate";
+import { LEVELER } from "./leveler";
+import { LIMITER } from "./limiter";
+import { NOISE_REDUCTION } from "./noiseReduction";
 import { NORMALIZE } from "./normalize";
+import { PITCH } from "./pitch";
+import { VOICE_ENHANCE } from "./voiceEnhance";
 
 /// The `audio.*` namespace marker. An effect kind is audio if and only if it
 /// starts with this, and that predicate — not catalog membership — is what the
@@ -110,10 +120,22 @@ export interface ChainEntry {
 
 export type EffectiveChain = readonly ChainEntry[];
 
+/// In the order a voice is usually worked: repair, tone, level. The picker lists
+/// them so.
 export const AUDIO_EFFECTS: Readonly<Record<string, AudioEffectDescriptor>> = {
   [DENOISE.kind]: DENOISE,
+  [NOISE_REDUCTION.kind]: NOISE_REDUCTION,
+  [DEHUM.kind]: DEHUM,
+  [DECLICK.kind]: DECLICK,
+  [CUT.kind]: CUT,
+  [GATE.kind]: GATE,
+  [DEESSER.kind]: DEESSER,
   [EQUALIZER.kind]: EQUALIZER,
+  [VOICE_ENHANCE.kind]: VOICE_ENHANCE,
   [COMPRESSOR.kind]: COMPRESSOR,
+  [LEVELER.kind]: LEVELER,
+  [PITCH.kind]: PITCH,
+  [LIMITER.kind]: LIMITER,
   [NORMALIZE.kind]: NORMALIZE,
 };
 

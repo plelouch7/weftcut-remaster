@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import { parseCommandError } from "./parseCommandError";
 
 describe("parseCommandError", () => {
-  // The exact wrapping Electron 42 produces for a rejected `backend:invoke`.
-  // The parser must NOT depend on this prefix's wording (it slices from the
-  // first `{`); the fixture is a regression canary for the real wire shape —
-  // if an Electron major changes the framing, this is the test that tells us.
-  it("parses the CommandError riding an Electron-wrapped IPC rejection", () => {
+  // A layer above may put words before the payload: the parser slices from the
+  // first `{` and must not depend on them.
+  it("parses the CommandError behind a prefixed rejection", () => {
     const err = new Error(
       "Error invoking remote method 'backend:invoke': Error: " +
         '{"error":"TrackLocked","track":"3f9c12ab-0000-4000-8000-000000000001"}',

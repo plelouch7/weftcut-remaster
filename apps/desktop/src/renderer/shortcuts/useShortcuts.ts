@@ -91,13 +91,6 @@ const EMPTY_OVERRIDES: OverrideMap = {};
 
 /// AppDialog stays mounted exactly while open. Focus can fall back to the
 /// document between controls, even while the modal still owns the keyboard.
-///
-/// Shared with the macOS native menu (`menu/nativeMenu.ts`) because the two
-/// entry points fail differently: the dispatcher below stands down by returning
-/// WITHOUT `preventDefault()`, which is exactly what lets an unconsumed chord
-/// fall through to a native menu accelerator. Without this guard on both sides,
-/// suspending the dispatcher would hand the action to the menu instead of
-/// dropping it.
 export function appActionsSuspended(): boolean {
   return usePickSessionStore.getState().session !== null ||
     (typeof document !== "undefined" &&
@@ -348,7 +341,7 @@ function emitActionFailure(
 /// RFC 4122 UUID. Required because the backend's `LogEntryInput.op_id`
 /// deserializes as `Option<Uuid>`; a non-UUID string would fail
 /// `log_emit` and silently lose the async-path Started/Ok entries.
-/// Chromium/Electron ships `crypto.randomUUID`, so no polyfill is needed.
+/// Chromium ships `crypto.randomUUID`, so no polyfill is needed.
 function makeOpId(): string {
   return crypto.randomUUID();
 }

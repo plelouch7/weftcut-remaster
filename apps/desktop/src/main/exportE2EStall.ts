@@ -1,5 +1,5 @@
 // E2E builds only: the stalled-encoder, quit and orphan specs
-// (e2e/electron/export-stalled-encoder, export-quit, ffmpeg-orphans) need an
+// (e2e/specs/export-stalled-encoder, export-quit, ffmpeg-orphans) need an
 // export whose encoder stops responding. With WEFTCUT_E2E_STALLED_ENCODER_MS set, main asks the
 // native video sink for a stand-in encoder that never reads its input,
 // watched at that stall limit (`e2e_stalled_encoder_ms` in

@@ -55,7 +55,7 @@ let ours: ((token: string, breakWords: boolean) => boolean) | null = null;
 /// call site covers that: the `Compositor` constructor, because every such realm
 /// builds a Compositor — the export Worker included. Do not add a second call
 /// per realm; keep the existing one out of any `mode`/`document` branch, which is
-/// the failure `e2e/electron/text-box-cjk-export.spec.ts` goes red for.
+/// the failure `e2e/specs/text-box-cjk-export.spec.ts` goes red for.
 ///
 /// Whoever calls it must do so before the realm's first text measurement:
 /// `CanvasTextMetrics`'s measurement LRU keys on text + style alone, so metrics

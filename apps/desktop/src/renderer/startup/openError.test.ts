@@ -19,7 +19,7 @@ const t = ((key: string, values?: Record<string, unknown>) =>
     ? `${key} ${JSON.stringify(values)}`
     : key) as unknown as TFunction;
 
-/** What the renderer actually receives: Electron prefixes the main-process
+/** What the renderer actually receives: the shell prefixes the main-process
  *  Error's message and drops every other property. Captured verbatim from a
  *  live dev build — this framing is the whole reason the payload rides in
  *  `message` as a JSON tail. */
@@ -37,7 +37,7 @@ const PICKED = String.raw`C:\proj\a`;
 const withPath = (key: string) => `${key} ${JSON.stringify({ path: PICKED })}`;
 
 describe("parseWorkspaceError", () => {
-  it("recovers the payload through Electron's IPC prefix", () => {
+  it("recovers the payload through the shell's IPC prefix", () => {
     const err = overIpc(
       new WorkspaceFailure({
         error: "ProjectSchemaTooNew",

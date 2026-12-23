@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { App } from '../../e2e/lib/app.mjs'
 import {
   DESKTOP, applyAppSettings, applyViewport, capture, connectMcp, findKeys, invoke, loadData, localeTable, makeUi,
   prSection, scanTargets, scratchDir, shotFile, shotId,
@@ -64,18 +65,13 @@ async function openApp(appOpts = {}) {
     const page = await mainPage(browser.contexts()[0])
     return { page, close: () => browser.close() }
   }
-  const electron = pw._electron ?? pw.default._electron
   const dir = path.resolve(opt.app || DESKTOP)
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-shots-profile-'))
   const settings = { ...(appOpts.settings ?? {}) }
   if (appOpts.theme) settings.layout_theme = appOpts.theme
   fs.writeFileSync(path.join(profile, 'app_settings.json'), JSON.stringify(settings))
-  const gl = process.platform === 'linux' ? ['--enable-unsafe-swiftshader'] : []
-  const app = await electron.launch({
-    args: [`--user-data-dir=${profile}`, ...gl, path.join(dir, 'out/main/index.js')],
-    cwd: dir,
-    env: { ...process.env, WEFTCUT_SUPPRESS_ELEVATION_NOTICE: '1' },
-  })
+  const app = await App.launch({ userDataDir: profile, exe: path.join(dir, 'src-tauri/target/debug/WeftCut.exe') })
+  await app.firstWindow()
   const page = await mainPage(app.context())
   await page.waitForLoadState('domcontentloaded')
   return {

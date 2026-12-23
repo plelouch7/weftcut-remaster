@@ -348,7 +348,7 @@ export function useImportReadiness(deps: {
         {
           name: t("dialogs.media_filter"),
           // Mirrors the backend's extension fallback (io/probe.rs detect_kind)
-          // EXCEPT tif/tiff, avif and apng. TIFF: Electron/Chromium's
+          // EXCEPT tif/tiff, avif and apng. TIFF: Chromium's
           // createImageBitmap can't decode it, so offering it would import a
           // layer that composites nothing. APNG: those files carry the `.png`
           // extension, already listed. AVIF: not offered by the picker; it
@@ -371,7 +371,7 @@ export function useImportReadiness(deps: {
   }, [importPaths, t]);
 
   // Media-pool drag-to-import: the preload bridge recovers real filesystem
-  // paths from HTML5 file drops (webUtils.getPathForFile → media:dropped) and
+  // paths from HTML5 file drops (preload pathsForFiles → media:dropped) and
   // emits them here — same pipeline as the picker from this point on.
   useEffect(() => {
     const un = listen<string[]>("media:external-drop", (e) => {

@@ -36,7 +36,7 @@ export function openTargetFromArgv(argv: readonly string[], cwd: string, platfor
 }
 
 /** What a second launch hands the running app through the single-instance
- *  lock: its own target, resolved where it was launched. Electron passes it
+ *  lock: its own target, resolved where it was launched. The shell passes it
  *  untouched; the argv the running app receives instead has been through
  *  Chromium's switch parsing. */
 export function openHandoff(target: string | null): Record<string, string> | undefined {

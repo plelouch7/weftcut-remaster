@@ -1,6 +1,6 @@
 //! Console-window suppression for child-process spawns on Windows.
 //!
-//! A GUI-subsystem process — Electron, and the napi addon hosted inside it —
+//! A GUI-subsystem process — the shell, and the napi addon hosted inside it —
 //! owns no console, so every ffmpeg/ffprobe spawn makes Windows allocate a
 //! fresh conhost window that flashes on screen. `CREATE_NO_WINDOW` suppresses
 //! the window in both dev and packaged builds, and is a no-op on macOS/Linux

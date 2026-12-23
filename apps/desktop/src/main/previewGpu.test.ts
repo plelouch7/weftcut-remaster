@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sharedTexture, type WebContents } from 'electron'
+import { sharedTexture, type WebContents } from '#shell'
 import type { DecodeMsg, GpuConversionInit, NativeDecode } from '@weftcut/native-decode'
 import { MIB, hydratePerformanceSettings } from '../shared/performance-settings'
 import { HW_BUDGET_EXCEEDED, HW_BUDGET_RESERVATION_MISMATCH, type PreviewGpuColorSpace } from '../shared/ipc'
@@ -8,7 +8,7 @@ import type { CarrierPort } from './frameCarrier/decodeSessionHost'
 import { gpuBufferBudget } from './gpuBufferBudget'
 import { hwBudget, hwSessionCount, openPreviewGpu, type PreviewGpuRequest } from './previewGpu'
 
-vi.mock('electron', () => ({ sharedTexture: { importSharedTexture: vi.fn(), sendSharedTexture: vi.fn() } }))
+vi.mock('#shell', () => ({ sharedTexture: { importSharedTexture: vi.fn(), sendSharedTexture: vi.fn() } }))
 // The shared buffer budget reserves through the same call; the decoder's
 // reservation is the one sized by the decoder formula.
 const decoder = vi.hoisted(() => ({ released: [] as number[] }))
@@ -16,7 +16,7 @@ vi.mock('./resources', () => ({ reserveResources: vi.fn((_threads: number, mib: 
 const decoderMiB = (width: number, height: number) => 64 + width * height * 24 / 1048576
 const decoderReleases = (width = 3840, height = 2160) => decoder.released.filter(mib => mib === decoderMiB(width, height)).length
 
-/** Every import Electron made, with the release callback it was given. */
+/** Every import the shell made, with the release callback it was given. */
 const imports: { release: ReturnType<typeof vi.fn>; allReleased: () => void }[] = []
 
 function fakeBackend(width = 3840, height = 2160) {
@@ -70,7 +70,7 @@ beforeEach(() => {
   vi.mocked(sharedTexture.sendSharedTexture).mockResolvedValue()
 })
 afterEach(() => {
-  // Electron's last references go, so the next test starts with an empty budget.
+  // The shell's last references go, so the next test starts with an empty budget.
   for (const entry of imports) entry.allReleased()
   hydratePerformanceSettings(undefined)
 })

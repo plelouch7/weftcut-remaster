@@ -7,7 +7,7 @@ const mock = vi.hoisted(() => ({
   windows: [] as any[],
   capture: vi.fn(), autoReady: true,
 }));
-vi.mock('electron', async () => {
+vi.mock('#shell', async () => {
   const { EventEmitter } = await import('node:events');
   class Contents extends EventEmitter {
     mainFrame = {}; send = vi.fn();
@@ -50,7 +50,7 @@ vi.mock('./windows', () => ({
   hardenWindow: vi.fn(), markInternalWindow: (win: any) => { win.internal = true; },
   userFacingWindows: () => mock.windows.filter(w=>!w.internal && !w.destroyed),
 }));
-import { app, BrowserWindow, screen } from 'electron';
+import { app, BrowserWindow, screen } from '#shell';
 import { registerScreenPick } from './screenPick';
 
 const source = (id: number, width: number, height: number) => ({display_id:String(id),thumbnail:{

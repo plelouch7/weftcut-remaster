@@ -1,5 +1,5 @@
 // Generate the index-encoded, B-frame HEVC clip that the ffmpeg engine's
-// hardware-lane frame-CONTENT-order guard (electron/preview-gpu-order.spec.ts)
+// hardware-lane frame-CONTENT-order guard (specs/preview-gpu-order.spec.ts)
 // decodes.
 //
 // Each presentation frame N carries a 12-stripe binary barcode of N (stripe b

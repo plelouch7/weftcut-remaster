@@ -2,7 +2,7 @@
 //
 // The quit's final save and the question asked when it fails with edits unsaved
 // (docs/data-model.md § Saving). Owns the decision loop and the dialog's wording;
-// index.ts owns the Electron side (when it runs, the dialog call, app.quit).
+// index.ts owns the shell side (when it runs, the dialog call, app.quit).
 
 import type { NativeLanguage } from './nativeLanguage'
 

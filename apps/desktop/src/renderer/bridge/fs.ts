@@ -1,4 +1,4 @@
-// Filesystem helpers (write/remove/exists/readDir) via the Electron
+// Filesystem helpers (write/remove/exists/readDir) via the shell
 // main process. All are invoke wrappers; callers guard with try/catch.
 
 import type { DirEntry } from '../../shared/ipc'

@@ -13,7 +13,7 @@ describe('Motif error codes', () => {
     expect(motifErrorCode('[motif:disk] full')).toBeUndefined()
   })
 
-  it('decodes a tag behind the prefix Electron adds to a remote method failure', () => {
+  it('decodes a tag behind the prefix the shell adds to a remote method failure', () => {
     const remote = new Error("Error invoking remote method 'motif:capture': Error: [motif:superseded] superseded by a newer request")
     const decoded = decodeMotifError(remote)
     expect(decoded).toBeInstanceOf(MotifError)

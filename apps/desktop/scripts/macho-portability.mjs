@@ -6,25 +6,16 @@
 // Mach-O load commands instead of tested by running it.
 //
 // Used by the from-source LGPL ffmpeg build (fetch-ffmpeg-lgpl.mjs) right
-// after it builds, and by the afterPack gate over the whole packaged app.
+// after it builds.
 import { execFileSync } from 'node:child_process'
-import { closeSync, lstatSync, openSync, readSync, readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 /// Load paths a shipped binary may reference: the OS's own libraries and
 /// frameworks, or a path relative to the bundle.
 const ALLOWED = ['/usr/lib/', '/System/Library/', '@loader_path/', '@rpath/', '@executable_path/']
 const LOADS = new Set(['LC_LOAD_DYLIB', 'LC_LOAD_WEAK_DYLIB', 'LC_REEXPORT_DYLIB', 'LC_LOAD_UPWARD_DYLIB', 'LC_LAZY_LOAD_DYLIB'])
 
-/// The app's declared macOS floor, from electron-builder.yml `mac.minimumSystemVersion`:
-/// the one home of that number, so a native build and the package gate cannot drift from it.
-export function macMinimumSystemVersion() {
-  const config = readFileSync(fileURLToPath(new URL('../electron-builder.yml', import.meta.url)), 'utf8')
-  const match = config.match(/^\s+minimumSystemVersion:\s*["']?(\d+(?:\.\d+)*)["']?\s*$/m)
-  if (!match) throw new Error('electron-builder.yml declares no mac.minimumSystemVersion')
-  return match[1]
-}
+/// The oldest macOS the native code is built for.
+export const MAC_MINIMUM_SYSTEM_VERSION = '13.0'
 
 function versionAbove(version, floor) {
   const a = version.split('.').map(Number)
@@ -79,38 +70,12 @@ export function portabilityProblems(file, { deps, rpaths = [], minos }, floor) {
 }
 
 // LANDMINE — llvm-objdump, not otool: otool reads a path ending in "(name)" as
-// an archive member, and Electron's helper apps are "<App> Helper (GPU)" etc.
+// an archive member.
 // The output has otool -l's shape, which parseLoadCommands reads.
 const loadCommands = file => execFileSync('xcrun', ['objdump', '--macho', '--private-headers', file],
   { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
 
-export function assertMacPortable(files, { floor = macMinimumSystemVersion(), label, read = loadCommands } = {}) {
+export function assertMacPortable(files, { floor = MAC_MINIMUM_SYSTEM_VERSION, label, read = loadCommands } = {}) {
   const problems = files.flatMap(file => portabilityProblems(file, parseLoadCommands(read(file)), floor))
   if (problems.length) throw new Error(`${label} ${problems.length} portability problems:\n  ${problems.join('\n  ')}`)
-}
-
-const MACHO_MAGIC = new Set([0xfeedfacf, 0xcffaedfe, 0xfeedface, 0xcefaedfe, 0xcafebabe, 0xbebafeca])
-
-function isMachO(file) {
-  const fd = openSync(file, 'r')
-  try {
-    const head = Buffer.alloc(4)
-    return readSync(fd, head, 0, 4, 0) === 4 && MACHO_MAGIC.has(head.readUInt32BE(0))
-  } finally {
-    closeSync(fd)
-  }
-}
-
-/// Every Mach-O file under `dir`, not following symlinks (a framework's
-/// Versions/Current and top-level aliases point at files counted once).
-export function machOFiles(dir) {
-  const found = []
-  for (const name of readdirSync(dir).sort()) {
-    const path = join(dir, name)
-    const stat = lstatSync(path)
-    if (stat.isSymbolicLink()) continue
-    if (stat.isDirectory()) found.push(...machOFiles(path))
-    else if (stat.isFile() && stat.size >= 4 && isMachO(path)) found.push(path)
-  }
-  return found
 }

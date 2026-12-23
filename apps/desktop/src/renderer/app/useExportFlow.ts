@@ -48,7 +48,7 @@ export function useExportFlow(deps: {
   // quitting passes through.
 
   // Taskbar progress mirrors the export lifecycle (ITaskbarList3 on
-  // Windows, via Electron): indeterminate pulse while starting/preparing,
+  // Windows, via the shell): indeterminate pulse while starting/preparing,
   // percent while encoding, error-red on failure, cleared on dismiss or
   // completion. Best-effort — a failed call never blocks the export.
   useEffect(() => {
@@ -181,7 +181,7 @@ export function useExportFlow(deps: {
       exportState;
   }, [exportState]);
 
-  // Render & Play: open an Electron window pointing at the
+  // Render & Play: open a shell window pointing at the
   // exported MP4 via the weftcut-media:// protocol. The popup HTML lives at
   // /render-play.html (vite copies from public/); URL hash carries
   // the asset URL + display path + the localized window title (the page is

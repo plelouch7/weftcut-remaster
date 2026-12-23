@@ -5,7 +5,7 @@
 // editor forward), and the editor window's bridge that answers for the player
 // and encodes the picture. Owns the readiness handshake with that bridge and
 // the demand it is told. The HTTP side is `routes.ts`, the picture's bytes
-// `pictureStream.ts`; Electron stays out of this file, so Vitest loads it.
+// `pictureStream.ts`; the shell stays out of this file, so Vitest loads it.
 import path from 'node:path'
 import type { TsActorHost } from '../state/ts-actor-host.js'
 import type { Layer, Project } from '../state/model.js'

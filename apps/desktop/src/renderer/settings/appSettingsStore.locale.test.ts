@@ -3,7 +3,7 @@
 // The language half of the boot wire-up, and only that half.
 //
 // It earns a file of its own because `app_settings.language` is no longer just
-// a UI preference: Electron main injects it into `describe_clip` and into the
+// a UI preference: main injects it into `describe_clip` and into the
 // `media://{id}/description` read, and it is part of the description cache key
 // (`native/src/vlm/description.rs`). A boot that left the field unset while the
 // UI ran in Chinese would have main looking for descriptions under a key nothing

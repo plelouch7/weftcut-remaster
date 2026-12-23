@@ -1,5 +1,5 @@
 // Speech-backend config persisted at <userData>/speech_config.json, owned by
-// the Electron main process. NON-secret: the preferred engine + each local
+// the main process. NON-secret: the preferred engine + each local
 // engine's binary/model paths (device/threads hints). Cloud API KEYS are
 // secret and live in safeStorage (keys.ts / cloud_keys.json) — NEVER here.
 // (ADR 0036 "Config splits by secrecy".)

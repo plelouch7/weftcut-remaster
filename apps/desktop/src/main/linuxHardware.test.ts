@@ -32,7 +32,7 @@ function fixture(options: { duplicate?: boolean; denied?: boolean; nvml?: boolea
 }
 const gpuInfo = { gpuDevice: [{ active: true, vendorId: 0x10de, deviceId: 0x2508, driverVersion: 'test-driver' }] };
 
-it('resolves Linux IDs without Electron name strings and keeps memory per device', async () => {
+it('resolves Linux IDs without names from the shell and keeps memory per device', async () => {
   const result = await collectLinuxHardware(gpuInfo, fixture());
   const nvidia = result.devices.find(d => d.vendor_id === 0x10de)!;
   expect(nvidia.name).toBe('NVIDIA RTX Example');
@@ -58,7 +58,7 @@ it('retains identities when memory access is denied and distinguishes the reason
   expect(result.devices.find(d => d.vendor_id === 0x10de)?.memory).toMatchObject({ total_mib: null, reason: 'permission-denied' });
   expect(result.devices).toHaveLength(3);
 });
-it('handles an unavailable sysfs inventory independently of Electron identity', async () => {
+it('handles an unavailable sysfs inventory independently of what the shell reports', async () => {
   const io = fixture(); io.readdir = vi.fn().mockRejectedValue(Object.assign(new Error('denied'), { code: 'EACCES' }));
   const result = await collectLinuxHardware(gpuInfo, io);
   expect(result.inventory_reason).toBe('permission-denied');

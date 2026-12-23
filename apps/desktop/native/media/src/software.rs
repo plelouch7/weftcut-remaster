@@ -114,6 +114,10 @@ pub enum DecodeAccel {
     /// string — VideoToolbox is a single OS service, not an enumerable device
     /// (Apple Silicon is the only supported Mac target).
     VideoToolbox,
+    /// D3D11VA on the first adapter. For a page that cannot take the Windows
+    /// shared textures (`preview_gpu`): a WebView2 page belongs to another
+    /// process, which no texture handle reaches.
+    D3d11va,
 }
 
 pub fn parse_decode_accel(name: Option<&str>) -> Result<DecodeAccel, String> {
@@ -139,6 +143,7 @@ impl DecodeAccel {
             DecodeAccel::Nvdec => Some(ffs::AVHWDeviceType::AV_HWDEVICE_TYPE_CUDA),
             DecodeAccel::Vaapi { .. } => Some(ffs::AVHWDeviceType::AV_HWDEVICE_TYPE_VAAPI),
             DecodeAccel::VideoToolbox => Some(ffs::AVHWDeviceType::AV_HWDEVICE_TYPE_VIDEOTOOLBOX),
+            DecodeAccel::D3d11va => Some(ffs::AVHWDeviceType::AV_HWDEVICE_TYPE_D3D11VA),
         }
     }
 
@@ -151,6 +156,7 @@ impl DecodeAccel {
             DecodeAccel::Nvdec => Some(Pixel::CUDA),
             DecodeAccel::Vaapi { .. } => Some(Pixel::VAAPI),
             DecodeAccel::VideoToolbox => Some(Pixel::VIDEOTOOLBOX),
+            DecodeAccel::D3d11va => Some(Pixel::D3D11),
         }
     }
 
@@ -165,9 +171,7 @@ impl DecodeAccel {
 }
 
 /// True for the GPU-surface pixel formats a hardware lane decodes to — the frame
-/// must be transferred to system memory before it can be packed. (D3D11 is
-/// included for symmetry with the Windows path, though this module's hw lanes are
-/// CUDA/VAAPI/VideoToolbox.)
+/// must be transferred to system memory before it can be packed.
 fn is_hw_pix_format(fmt: Pixel) -> bool {
     matches!(
         fmt,
@@ -213,6 +217,13 @@ unsafe extern "C" fn get_format_videotoolbox(
     pix_fmts: *const ffs::AVPixelFormat,
 ) -> ffs::AVPixelFormat {
     pick_hw_pix_format(pix_fmts, ffs::AVPixelFormat::AV_PIX_FMT_VIDEOTOOLBOX)
+}
+
+unsafe extern "C" fn get_format_d3d11(
+    _ctx: *mut ffs::AVCodecContext,
+    pix_fmts: *const ffs::AVPixelFormat,
+) -> ffs::AVPixelFormat {
+    pick_hw_pix_format(pix_fmts, ffs::AVPixelFormat::AV_PIX_FMT_D3D11)
 }
 
 /// Pin the BUNDLED libva (>= 2.21) and report whether it can copy back (issue #5
@@ -303,6 +314,7 @@ unsafe fn attach_hw_device(
             DecodeAccel::Nvdec => get_format_cuda,
             DecodeAccel::Vaapi { .. } => get_format_vaapi,
             DecodeAccel::VideoToolbox => get_format_videotoolbox,
+            DecodeAccel::D3d11va => get_format_d3d11,
             DecodeAccel::Software => unreachable!("guarded above"),
         });
     }

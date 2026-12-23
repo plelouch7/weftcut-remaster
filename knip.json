@@ -19,7 +19,6 @@
     "objdump",
     "move",
     "pulseaudio",
-    "tasklist",
     "xdg-open"
   ],
   // ffmpeg's own configure script, run by fetch-ffmpeg-lgpl.mjs in the unpacked
@@ -27,16 +26,14 @@
   "ignoreUnresolved": ["./configure"],
   "workspaces": {
     "apps/desktop": {
-      // The electron-vite plugin reads the build entries from
-      // electron.vite.config.ts; these are the ones it cannot see.
+      // scripts/build-app.mjs builds these; knip reads no build config.
       "entry": [
-        // Built only under VITE_WEFTCUT_E2E.
-        "src/main/calibration-host.ts",
+        "src/main/{entry,hardware-probe-host,decode-probe-host,motif-reader-host}.ts",
+        "src/preload/*.ts",
         // The renderer pages' module scripts, named directly: their HTML
         // references them root-relative (`/main.tsx`), which knip resolves on
         // Linux but not on Windows, where every page then reads as unused.
         "src/renderer/main.tsx",
-        "src/renderer/calibration/host.ts",
         "src/renderer/colorpick/desktopOverlay.ts",
         "src/renderer/recording/controlWindow.ts",
         "src/renderer/public/render-play.html",
@@ -50,13 +47,7 @@
         // bench/tsconfig.json.
         "@webgpu/types",
         // JSDoc type import in stryker.config.mjs; ships with @stryker-mutator/core.
-        "@stryker-mutator/api",
-        // package-macos-release.test.mjs validates the release config with
-        // electron-builder's own internals. They must be the copy
-        // electron-builder resolves, so they stay its transitive dependencies
-        // rather than separately pinned ones that could drift from it.
-        "app-builder-lib",
-        "builder-util"
+        "@stryker-mutator/api"
       ]
     }
   }

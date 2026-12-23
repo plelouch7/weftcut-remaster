@@ -1,4 +1,4 @@
-import { ipcRenderer } from 'electron'
+import { ipcRenderer } from '#shell/preload'
 import type { MotifCaptureControl, MotifCaptureReply, MotifCaptureRequest, MotifPresence, MotifReadUnavailable, MotifTextureReadRequest } from '../shared/motifs/frameTransport'
 import { MOTIF_READER_CONNECT, MOTIF_READER_PORT, MOTIF_READER_RESET, MOTIF_TEXTURE_LANE_RESET, type MotifReaderDiv } from '../shared/motifs/readerProtocol'
 import { decodeMotifError, MotifError } from '../shared/motifs/errors'

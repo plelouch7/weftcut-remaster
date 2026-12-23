@@ -1,4 +1,4 @@
-// Speech-backend config types, shared by the Electron main process (owner of
+// Speech-backend config types, shared by the main process (owner of
 // persistence, src/main/speech-config.ts) and the renderer (consumer via ipc).
 // One definition → no main↔renderer drift.
 //

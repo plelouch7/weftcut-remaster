@@ -103,7 +103,7 @@ export interface ResourceStatus {
   memory_mib: number | null;
   /** Host RAM available for use, including reclaimable pages. */
   available_memory_mib?: number;
-  memory_scope: 'electron' | 'process-tree' | 'unavailable';
+  memory_scope: 'process-tree' | 'unavailable';
   pressure: 'normal' | 'constrained';
   active: number;
   waiting: number;

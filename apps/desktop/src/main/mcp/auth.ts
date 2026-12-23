@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app } from '#shell'
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -25,7 +25,7 @@ export function loadOrInitAuth(): McpAuth {
 ///
 /// `0600` is the only confidentiality lever this file has: the stdio shim is a
 /// plain Node process that re-reads it on every connect, so encrypting it
-/// (Electron `safeStorage`) would lock the shim out. `mode` is honored on
+/// (the shell's `safeStorage`) would lock the shim out. `mode` is honored on
 /// creation alone, hence the explicit chmod for a rewrite. POSIX-only in
 /// effect — Windows maps the mode to the read-only bit and gains nothing.
 export function saveAuth(a: McpAuth): void {

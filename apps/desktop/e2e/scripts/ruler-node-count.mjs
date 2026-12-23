@@ -34,13 +34,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { electronBinPath } from '../lib/electron-bin.mjs';
+import { App, APP_EXE } from '../lib/app.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const DESKTOP = path.resolve(HERE, '../..');
-const MAIN = path.join(DESKTOP, 'out', 'main', 'index.js');
 
 /// Durations to compare. The invariant is that composition length does not enter
 /// the node count, so the assertion is equality across this list. ASCENDING on
@@ -62,26 +58,19 @@ const log = (m) => console.log(`[ruler-node-count] ${m}`);
 
 /// The run could not measure what it exists to measure (exit 2) — as opposed to
 /// measuring it and finding a regression (exit 1). Thrown, never `process.exit`ed:
-/// exiting inside the try skips the `finally`, leaking the Electron process and
+/// exiting inside the try skips the `finally`, leaking the app and
 /// the temp dirs.
 class InvalidRun extends Error {}
 
 // ── Preconditions ───────────────────────────────────────────────────────────
-if (!fs.existsSync(MAIN)) {
-  console.error('[ruler-node-count] no built app at apps/desktop/out — run `npm run build:e2e` first.');
+if (!fs.existsSync(APP_EXE)) {
+  console.error('[ruler-node-count] no built app — run `npm run build:e2e` first.');
   process.exit(2);
 }
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-rulergate-'));
 const projectParent = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-rulergate-proj-'));
-const ELECTRON_EXE = electronBinPath();
-
-const { _electron } = await import('@playwright/test');
-const app = await _electron.launch({
-  executablePath: fs.existsSync(ELECTRON_EXE) ? ELECTRON_EXE : undefined,
-  args: [`--user-data-dir=${userData}`, MAIN],
-  env: { ...process.env, WEFTCUT_SUPPRESS_ELEVATION_NOTICE: '1' },
-});
+const app = await App.launch({ userDataDir: userData });
 
 let exitCode = 1;
 try {
@@ -159,7 +148,7 @@ try {
   // or test hook, so the `wheel` listener `useTimelineView` installs on the
   // timeline shell IS the seam, and events from its viewport bubble to it.
   //
-  // Not via `page.mouse.wheel`: in this Electron + Playwright pair EVERY
+  // Not via `page.mouse.wheel`: in this app + Playwright pair EVERY
   // `Input.dispatchMouseEvent` (move and wheel alike, modifiers or not) is
   // rejected with `Protocol error: Invalid parameters`, so no wheel event ever
   // reaches the document. Dispatching in-page also removes the hit-test and

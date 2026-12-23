@@ -1,5 +1,5 @@
 // Wire types for the app-managed content download surface (`content:*` IPC),
-// shared by the Electron main process (owner of the downloader,
+// shared by the main process (owner of the downloader,
 // src/main/contentDownload.ts) and the renderer (Settings UI). One definition →
 // no main↔renderer drift — the same single-sourcing rule as
 // src/shared/data-root.ts. Pure types + consts, no DOM / Node dependency.

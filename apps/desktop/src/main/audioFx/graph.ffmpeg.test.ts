@@ -121,7 +121,12 @@ function levelDb(pcm: Float32Array, fromS: number, toS: number): number {
   return 10 * Math.log10(span.reduce((sum, v) => sum + v * v, 0) / span.length)
 }
 
-describe.skipIf(FFMPEG === null)(shippedFfmpegTitle('EQ, compressor and normalize through the shipped ffmpeg'), () => {
+/** Several ffmpeg launches in one test outlast the default timeout on a loaded
+ *  machine. */
+const FFMPEG_LIVENESS_MS = 60_000
+
+describe.skipIf(FFMPEG === null)(shippedFfmpegTitle('the region-free kinds through the shipped ffmpeg'), () => {
+  const KINDS = Object.values(AUDIO_EFFECTS).filter((d) => !d.region).map((d) => d.kind)
   const run = (kind: string, params: Record<string, number>, input: Uint8Array) => {
     const chain = [entry(params, AUDIO_EFFECTS[kind])]
     return runGraph(FFMPEG as string, buildFilterComplex(chain, ctxFor(chain, null)), `${kind} ${JSON.stringify(params)}`, input)
@@ -129,21 +134,19 @@ describe.skipIf(FFMPEG === null)(shippedFfmpegTitle('EQ, compressor and normaliz
 
   // Every bound of every param: a value the inspector offers must be one the
   // filter takes, or the bake fails on a legal setting.
-  it('accepts both ends of every param range, at the input length', () => {
-    for (const kind of ['audio.eq', 'audio.compressor', 'audio.normalize']) {
-      const specs = Object.entries(AUDIO_EFFECTS[kind]!.params)
-      for (const end of [0, 1] as const) {
-        run(kind, Object.fromEntries(specs.map(([k, s]) => [k, s.range[end]])), fixtureBytes())
-      }
+  it.each(KINDS)('%s accepts both ends of every param range, at the input length', (kind) => {
+    const specs = Object.entries(AUDIO_EFFECTS[kind]!.params)
+    for (const end of [0, 1] as const) {
+      run(kind, Object.fromEntries(specs.map(([k, s]) => [k, s.range[end]])), fixtureBytes())
     }
-  })
+  }, FFMPEG_LIVENESS_MS)
 
-  it('chains all four kinds', () => {
+  it('chains every kind, twice over', () => {
     const chain = [
       entry({ profile_in_us: 0, profile_out_us: 40_000 }),
-      ...['audio.eq', 'audio.compressor', 'audio.normalize'].map((k) => entry({}, AUDIO_EFFECTS[k])),
+      ...[...KINDS, ...KINDS].map((k) => entry({}, AUDIO_EFFECTS[k])),
     ]
-    runGraph(FFMPEG as string, buildFilterComplex(chain, ctxFor(chain, -34)), 'all four kinds')
+    runGraph(FFMPEG as string, buildFilterComplex(chain, ctxFor(chain, -34)), 'every kind')
   })
 
   it('EQ moves the band it names and leaves the others', () => {
@@ -170,5 +173,119 @@ describe.skipIf(FFMPEG === null)(shippedFfmpegTitle('EQ, compressor and normaliz
     const quiet = level(0.01, -16)
     expect(Math.abs(quiet - level(0.5, -16))).toBeLessThan(1)
     expect(Math.abs(quiet - level(0.01, -22) - 6)).toBeLessThan(1)
+  })
+
+  const samples = (input: Uint8Array) => new Float32Array(input.buffer as ArrayBuffer)
+  /** `seconds` of a sum of partials and seeded noise. */
+  const signal = (seconds: number, f: (t: number, noise: number) => number): Uint8Array => {
+    let seed = 0x2545f491
+    return new Uint8Array(Float32Array.from({ length: CONFORM_SAMPLE_RATE * seconds }, (_, i) => {
+      seed = (seed * 1664525 + 1013904223) >>> 0
+      return f(i / CONFORM_SAMPLE_RATE, (seed / 0xffffffff) * 2 - 1)
+    }).buffer)
+  }
+  const sine = (hz: number, t: number) => Math.sin(2 * Math.PI * hz * t)
+  /** Level of the `hz` partial alone, dB. */
+  const partialDb = (pcm: Float32Array, hz: number, fromS: number, toS: number) => {
+    let re = 0, im = 0
+    const a = fromS * CONFORM_SAMPLE_RATE, b = toS * CONFORM_SAMPLE_RATE
+    for (let i = a; i < b; i++) {
+      const w = (2 * Math.PI * hz * i) / CONFORM_SAMPLE_RATE
+      re += pcm[i]! * Math.cos(w); im += pcm[i]! * Math.sin(w)
+    }
+    return 20 * Math.log10((2 * Math.hypot(re, im)) / (b - a) + 1e-9)
+  }
+  const partialChange = (kind: string, params: Record<string, number>, hz: number, input: Uint8Array) =>
+    partialDb(run(kind, params, input), hz, 1, 2) - partialDb(samples(input), hz, 1, 2)
+
+  it('quick noise reduction lowers noise under its floor, at any level, and keeps the tone', () => {
+    for (const noise of [0.003, 0.03]) {
+      const input = signal(4, (t, n) => noise * n + (t >= 2 ? 0.2 * sine(440, t) : 0))
+      const out = run('audio.noise_reduction', { strength: 20, floor: noise === 0.03 ? -30 : -45 }, input)
+      expect(levelDb(out, 1, 2), `noise ${noise}`).toBeLessThan(levelDb(samples(input), 1, 2) - 10)
+      expect(Math.abs(partialDb(out, 440, 3, 4) - partialDb(samples(input), 440, 3, 4))).toBeLessThan(1)
+    }
+  })
+
+  it('hum removal cuts the mains frequency and as many harmonics as asked', () => {
+    const input = signal(3, (t) => 0.1 * (sine(50, t) + sine(150, t) + sine(200, t) + sine(1_000, t)))
+    const change = (hz: number) => partialChange('audio.dehum', { frequency: 50, harmonics: 3, reduction: 30 }, hz, input)
+    expect(change(50)).toBeLessThan(-20)
+    expect(change(150)).toBeLessThan(-20)
+    expect(Math.abs(change(200))).toBeLessThan(1)
+    expect(Math.abs(change(1_000))).toBeLessThan(1)
+  })
+
+  it('click removal takes a click out and leaves the sound around it', () => {
+    const at = 1.5 * CONFORM_SAMPLE_RATE
+    const pcm = samples(signal(3, (t) => 0.1 * sine(300, t)))
+    pcm[at] = 0.9
+    const out = run('audio.declick', {}, new Uint8Array(pcm.buffer))
+    expect(Math.abs(out[at]!)).toBeLessThan(0.15)
+    expect(Math.abs(partialDb(out, 300, 1, 2) - partialDb(pcm, 300, 1, 2))).toBeLessThan(0.5)
+  })
+
+  // The filter does not come back from noise at its own lowest threshold.
+  it('click removal holds its lowest threshold whatever the project says', () => {
+    const chain = [entry({ threshold: 1 }, AUDIO_EFFECTS['audio.declick'])]
+    expect(buildFilterComplex(chain, ctxFor(chain, null))).toContain('adeclick=t=2.000')
+  })
+
+  it('low and high cut keep what is between them', () => {
+    const input = signal(3, (t) => 0.1 * (sine(50, t) + sine(1_000, t) + sine(12_000, t)))
+    const change = (hz: number) => partialChange('audio.cut', { low_cut: 300, high_cut: 3_400 }, hz, input)
+    expect(change(50)).toBeLessThan(-24)
+    expect(change(12_000)).toBeLessThan(-24)
+    expect(Math.abs(change(1_000))).toBeLessThan(1)
+  })
+
+  it('the gate lowers pauses by its reduction and leaves speech', () => {
+    const input = tone(1_000, 6, (t) => (t < 3 ? 0.001 : 0.3))
+    const out = run('audio.gate', { threshold: -40, reduction: 20 }, input)
+    expect(levelDb(out, 1, 3) - levelDb(samples(input), 1, 3)).toBeCloseTo(-20, 0)
+    expect(Math.abs(levelDb(out, 4, 6) - levelDb(samples(input), 4, 6))).toBeLessThan(0.5)
+  })
+
+  it('the de-esser lowers loud sibilance alone', () => {
+    const input = signal(3, (t) => 0.2 * (sine(500, t) + sine(8_000, t)))
+    const change = (hz: number) => partialChange('audio.deesser', {}, hz, input)
+    expect(change(8_000)).toBeLessThan(-6)
+    expect(Math.abs(change(500))).toBeLessThan(0.5)
+    const quiet = signal(3, (t) => 0.005 * sine(8_000, t))
+    expect(Math.abs(partialChange('audio.deesser', {}, 8_000, quiet))).toBeLessThan(1)
+  })
+
+  it('the voice enhancer lifts presence and takes rumble out', () => {
+    const input = signal(3, (t) => 0.05 * (sine(25, t) + sine(3_500, t)))
+    const change = (hz: number) => partialChange('audio.voice_enhance', { clarity: 6 }, hz, input)
+    expect(change(25)).toBeLessThan(-12)
+    expect(change(3_500)).toBeGreaterThan(5)
+  })
+
+  it('the leveler brings a quiet passage toward a loud one', () => {
+    const input = tone(1_000, 16, (t) => (t < 8 ? 0.05 : 0.5))
+    const gap = (pcm: Float32Array) => levelDb(pcm, 13, 15) - levelDb(pcm, 1, 3)
+    expect(gap(run('audio.leveler', {}, input))).toBeLessThan(gap(samples(input)) - 10)
+  })
+
+  it('pitch moves the tone by its semitones and keeps its time', () => {
+    const input = tone(400, 3, (t) => (t >= 1 && t < 2 ? 0.2 : 0))
+    for (const [semitones, hz] of [[12, 800], [-12, 200]] as const) {
+      const out = run('audio.pitch', { semitones }, input)
+      expect(partialDb(out, hz, 1.25, 1.75), `${semitones}`).toBeGreaterThan(-20)
+      expect(partialDb(out, 400, 1.25, 1.75), `${semitones}`).toBeLessThan(-40)
+      expect(levelDb(out, 0.25, 0.75), 'silence before').toBeLessThan(-60)
+      expect(levelDb(out, 2.25, 2.75), 'silence after').toBeLessThan(-60)
+    }
+  })
+
+  it('the limiter raises the level, never past its ceiling, and in time', () => {
+    const input = tone(1_000, 3, (t) => (t < 1 ? 0 : t < 2 ? 0.1 : 0.9))
+    const out = run('audio.limiter', { gain: 6, ceiling: -6 }, input)
+    const ceiling = 10 ** (-6 / 20)
+    expect(out.reduce((m, v) => Math.max(m, Math.abs(v)), 0)).toBeLessThanOrEqual(ceiling + 1e-3)
+    expect(levelDb(out, 1.25, 1.75) - levelDb(samples(input), 1.25, 1.75)).toBeCloseTo(6, 0)
+    const onset = (pcm: Float32Array) => pcm.findIndex((v) => Math.abs(v) > 0.01)
+    expect(Math.abs(onset(out) - onset(samples(input)))).toBeLessThanOrEqual(2)
   })
 })

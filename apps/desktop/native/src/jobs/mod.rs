@@ -5,7 +5,7 @@
 //! On completion, the task routes the
 //! `MediaItem`'s derivative patch through `commit_media_derivatives`, which
 //! always emits a `media:derivatives` event the TS state actor (the sole
-//! writer, applied by Electron main) consumes — so subscribers (UI,
+//! writer, applied by main) consumes — so subscribers (UI,
 //! hot-reload, MCP change feed) re-fetch.
 //!
 //! Atomicity: all writes go through `cache::temp_path` + `promote_temp`. A
@@ -65,7 +65,7 @@ pub fn jobs_configure_quick_proxies(build_on_import: bool) {
 }
 
 /// Emit a completed job's derivative patch as `media:derivatives {media_id,
-/// patch}` for the TS state actor (the sole writer, applied by Electron main)
+/// patch}` for the TS state actor (the sole writer, applied by main)
 /// to consume. The patch serializes with the absent/null/string tri-state for
 /// the `Option<Option<PathBuf>>` proxy fields. Always `Ok` (fire-and-forget;
 /// the TS actor's `set_media_derivatives` is `MediaNotFound`-tolerant and the

@@ -1,6 +1,6 @@
 # WeftCut
 
-WeftCut is an Electron + napi-rs desktop video editor. This file is the
+WeftCut is a Tauri + napi-rs desktop video editor. This file is the
 project's glossary: the canonical word for each domain concept, what it means,
 and the words to avoid. Data shapes live in [`docs/data-model.md`](docs/data-model.md),
 behavior in [`docs/features.md`](docs/features.md), decisions in [`docs/adr/`](docs/adr/).
@@ -787,7 +787,8 @@ _Avoid_: beat detection (that is **Beat**), melody detection
 **Audio effect**:
 An `Effect` on an Audio layer with an `audio.*` kind, baked once offline into
 a conform sibling, never evaluated per frame. UI words: Effects / 效果, Denoise /
-降噪, Equalizer / 均衡器, Compressor / 压缩器, Normalize loudness / 响度标准化.
+降噪, Equalizer / 均衡器, Compressor / 压缩器, Normalize loudness / 响度标准化; the rest are in the catalog
+(docs/audio.md § Clip effects).
 See ADR 0063.
 _Avoid_: audio filter (the ffmpeg graph), insert, plugin, realtime effect
 

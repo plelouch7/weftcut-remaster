@@ -1,6 +1,7 @@
+import type { ShellDisplay } from '#shell'
 import path from 'node:path';
-import { app, BrowserWindow, desktopCapturer, ipcMain, screen, systemPreferences } from 'electron';
-import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
+import { app, BrowserWindow, desktopCapturer, ipcMain, screen, systemPreferences } from '#shell';
+import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from '#shell';
 import { hardenWindow, markInternalWindow, userFacingWindows } from './windows';
 import type { ScreenPickReply, ScreenPickRequest, ScreenPickSnapshot } from '../shared/screenPick';
 import { DEFAULT_LAYOUT_THEME, type LayoutTheme } from '../shared/layout-theme';
@@ -41,7 +42,7 @@ export function registerScreenPick(getLayoutTheme: () => LayoutTheme = () => DEF
     }
     const displays = screen.getAllDisplays();
     if (!displays.length) throw new Error('No displays');
-    const frames: Array<{ display: Electron.Display; snapshot: ScreenPickSnapshot }> = [];
+    const frames: Array<{ display: ShellDisplay; snapshot: ScreenPickSnapshot }> = [];
     for (const display of displays) {
       // Each display needs its own request. Using the largest display's size
       // for all sources UPSCALES smaller screenshots; even +2 extra pixels
@@ -68,17 +69,12 @@ export function registerScreenPick(getLayoutTheme: () => LayoutTheme = () => DEF
     for (const { display, snapshot } of frames) {
       if (!alive(s)) return;
       const win = new BrowserWindow({ ...display.bounds, show: false, frame: false,
-        transparent: true, thickFrame: false, resizable: false, movable: false,
-        skipTaskbar: true, hasShadow: false, roundedCorners: false,
-        backgroundColor: '#00000000', fullscreenable: false,
+        resizable: false, skipTaskbar: true, backgroundColor: '#00000000',
         webPreferences: { preload: path.join(import.meta.dirname, '../preload/screenPick.js'),
-          contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
           backgroundThrottling: false },
       });
       markInternalWindow(win); // must happen before the first await
-      hardenWindow(win, { allowExternalOpen: false });
-      win.setMenu(null);
-      if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      hardenWindow(win);
       win.setAlwaysOnTop(true, 'screen-saver');
       let ready!: () => void;
       const initialized = new Promise<void>(resolve => { ready = resolve; });
@@ -98,9 +94,7 @@ export function registerScreenPick(getLayoutTheme: () => LayoutTheme = () => DEF
         }, 150);
         s.cleanups.push(() => clearTimeout(timer));
       });
-      const dev = process.env.ELECTRON_RENDERER_URL;
-      const load = dev ? win.loadURL(new URL('/screen-pick.html', dev).href)
-        : win.loadFile(path.join(import.meta.dirname, '../renderer/screen-pick.html'));
+      const load = win.loadFile(path.join(import.meta.dirname, '../renderer/screen-pick.html'));
       loaded.push(Promise.all([load, initialized]).then(() => {}));
     }
     await Promise.all(loaded);

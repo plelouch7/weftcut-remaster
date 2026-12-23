@@ -14,7 +14,7 @@ test('local builds, CI artifacts and CI lints use the same exact Rust version', 
   assert.match(channel ?? '', /^\d+\.\d+\.\d+$/, 'pin an exact Rust release')
   for (const file of [
     '.github/actions/rust-artifacts/action.yml',
-    '.github/workflows/electron-ci.yml',
+    '.github/workflows/ci.yml',
   ]) {
     const config = parse(read(file))
     const steps = config.runs?.steps ?? Object.values(config.jobs).flatMap(job => job.steps ?? [])

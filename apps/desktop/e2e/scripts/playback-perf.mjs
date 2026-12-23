@@ -54,26 +54,24 @@ import {
   barrierCosts, capturePreview, cellValidity, checkRoute, cpuPoll, measureScreen, measureVisibleFrames, reportExitCode, routeUnsettled,
   startVisibleFrameSampler, windowError,
 } from "./playback-perf-measure.mjs";
-import { electronBinPath } from "../lib/electron-bin.mjs";
+import { App, APP_EXE } from "../lib/app.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(HERE, "../..");
-const MAIN = path.join(DESKTOP, "out", "main", "index.js");
 const RESULTS_DIR = path.join(DESKTOP, "e2e", "bench-results");
-const ELECTRON_EXE = electronBinPath();
 
 const log = (m) => console.log(`[playback-perf] ${m}`);
 
 /// The run could not measure what it exists to measure (exit 2), as opposed to
 /// measuring it and finding slow playback (which is a RESULT, never a failure).
 /// Thrown, never `process.exit`ed — exiting inside a try skips the `finally` and
-/// leaks the Electron process plus the temp dirs.
+/// leaks the app plus the temp dirs.
 class InvalidRun extends Error {}
 /// The machine cannot serve the pinned route (no such hardware lane, no engine
 /// worker): a fact about the machine, reported for the cell.
 class RouteUnavailable extends Error {}
 // Chromium switches for a machine with no GPU, as the E2E driver takes them
-// (`GL_SWITCHES` in electron/helpers/driver.ts). Unset on a machine being
+// (`GL_SWITCHES` in specs/helpers/driver.ts). Unset on a machine being
 // measured: its own GPU stack is what the numbers are about.
 const GL_SWITCHES = (process.env.WEFTCUT_E2E_GL ?? "").split(/\s+/).filter(Boolean);
 
@@ -108,7 +106,7 @@ const PLAYBACK_RESOLUTION = arg("playback-resolution", "full");
 /// measure — a traced or probed cell is a DIAGNOSTIC, never a comparison row.
 ///   --trace       records a Chromium trace (renderer main thread, its IO
 ///                 thread, the GPU process) for the first `--trace-s` seconds of
-///                 the measured window via `contentTracing`, so a main-thread
+///                 the measured window via DevTools, so a main-thread
 ///                 stall that LoAF/longtask cannot attribute can be read off the
 ///                 task that spans it. Analyse with `trace-gaps.mjs` beside this
 ///                 file.
@@ -171,7 +169,7 @@ const ROUTE_SPEC = {
 /// The hardware lane this machine's OS offers. Linux has two; the NVIDIA one
 /// is taken when its device node exists.
 function hardwareLane() {
-  if (process.platform === "win32") return "d3d11va";
+  if (process.platform === "win32") return "d3d11va-copy";
   if (process.platform === "darwin") return "videotoolbox";
   return fs.existsSync("/dev/nvidia0") ? "nvdec" : "vaapi";
 }
@@ -226,8 +224,8 @@ if (REPLAY_AFTER_WARMUP && ROUTES.includes("engine")) {
   console.error("[playback-perf] --replay-after-warmup requires Pixi clip rings and cannot run with the engine route.");
   process.exit(2);
 }
-if (!fs.existsSync(MAIN)) {
-  console.error("[playback-perf] no built app at apps/desktop/out — run `npm run build:e2e` first.");
+if (!fs.existsSync(APP_EXE)) {
+  console.error("[playback-perf] no built app — run `npm run build:e2e` first.");
   process.exit(2);
 }
 
@@ -262,13 +260,6 @@ for (const codec of CODECS) {
     }
   }
 }
-
-function preflightFailed(error) {
-  console.error(`[playback-perf] cannot start experiment: ${error.message}`);
-  process.exit(2);
-}
-
-const { _electron: electron } = await import("@playwright/test").catch(preflightFailed);
 
 // ── GPU engine sampler (Windows typeperf; MACHINE-WIDE, not per process) ─────
 // Lifted from decode-bench.mjs. `engtype_3D` is where the composite/present and
@@ -309,28 +300,21 @@ function startGpuSampler() {
   return { stop: () => { child.kill(); return { videoDecode, gpu3d }; } };
 }
 
-/// Aggregate `app.getAppMetrics()` samples per process type. Attribution is the
-/// whole point: native ffmpeg decode lands in `Browser` (the napi addon in
-/// main), WebCodecs decode + paint in `Tab`, and GPU-process work in `GPU`.
+/// Aggregate `App.metrics()` samples per process type. Attribution is the
+/// whole point: native ffmpeg decode lands in `Browser` (the napi addon in the
+/// host process), WebCodecs decode + paint in `Tab`, and GPU-process work in `GPU`.
 function aggregateMetrics(samples) {
   const cpu = {};
-  const memMb = {};
   for (const procs of samples) {
     const perType = {};
-    const memPerType = {};
     for (const p of procs ?? []) {
       const t = p.type ?? "unknown";
       perType[t] = (perType[t] ?? 0) + (p.cpu?.percentCPUUsage ?? 0);
-      const bytes = p.memory?.privateBytes ?? p.memory?.workingSetSize ?? 0;
-      // Electron reports workingSetSize in KB; privateBytes is null off Windows.
-      memPerType[t] = (memPerType[t] ?? 0) + bytes;
     }
     for (const [t, v] of Object.entries(perType)) (cpu[t] ??= []).push(v);
-    for (const [t, v] of Object.entries(memPerType)) (memMb[t] ??= []).push(v / 1024);
   }
-  const out = { cpu: {}, memMb: {} };
+  const out = { cpu: {} };
   for (const [t, v] of Object.entries(cpu)) out.cpu[t] = { mean: mean(v), max: max(v) };
-  for (const [t, v] of Object.entries(memMb)) out.memMb[t] = { mean: mean(v), max: max(v) };
   return out;
 }
 
@@ -509,15 +493,15 @@ async function drainStallProbes(page) {
 /// own JS and any GC pause. Everything else is excluded to keep 8 s well under
 /// the buffer.
 const TRACE_CONFIG = {
-  recording_mode: "record-until-full",
-  trace_buffer_size_in_kb: 1_000_000,
-  included_categories: [
+  recordMode: "recordUntilFull",
+  traceBufferSizeInKb: 1_000_000,
+  includedCategories: [
     "toplevel", "toplevel.flow", "sequence_manager", "scheduler", "renderer.scheduler",
     "mojom", "ipc", "gpu", "viz", "cc", "media", "blink", "blink.user_timing", "v8", "v8.execute",
     "base", "disabled-by-default-toplevel.ipc", "disabled-by-default-ipc.flow",
     "disabled-by-default-v8.gc",
   ],
-  excluded_categories: ["*"],
+  excludedCategories: ["*"],
 };
 
 /// In-page half of --ui-probe: one rAF loop that watches the timeline playhead's
@@ -625,16 +609,13 @@ function wasteOf(f) {
 
 // ── Environment block ───────────────────────────────────────────────────────
 async function envBlock() {
-  const app = await electron.launch({
-    executablePath: fs.existsSync(ELECTRON_EXE) ? ELECTRON_EXE : undefined,
-    args: [...GL_SWITCHES, MAIN],
-    env: { ...process.env, WEFTCUT_SUPPRESS_ELEVATION_NOTICE: "1" },
-  });
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "weftcut-pbperf-"));
+  const app = await App.launch({ userDataDir, switches: GL_SWITCHES });
   try {
     const w = await app.firstWindow({ timeout: 60_000 });
     await w.waitForLoadState("domcontentloaded").catch(() => {});
-    const versions = await app.evaluate(() => process.versions);
-    const gpu = await app.evaluate(({ app: a }) => a.getGPUInfo("basic"));
+    const chrome = await w.evaluate(() => navigator.userAgent.match(/Edg\/(\S+)/)?.[1]);
+    const { gpu } = await (await app.devtools()).send("SystemInfo.getInfo");
     // Which renderer backend actually served the preview decides how to read the
     // present column — the preview Application asks for WebGPU and falls back.
     const backend = await w
@@ -648,10 +629,9 @@ async function envBlock() {
     let sha = "unknown";
     try { sha = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim(); } catch {}
     return {
-      electron: versions.electron,
-      chrome: versions.chrome,
-      gpu: gpu?.gpuDevice?.map((d) => `${d.vendorId?.toString(16)}:${d.deviceId?.toString(16)}`) ?? [],
-      gpuNames: gpu?.auxAttributes?.glRenderer ?? null,
+      webview2: chrome,
+      gpu: gpu.devices.map((d) => `${d.vendorId.toString(16)}:${d.deviceId.toString(16)}`),
+      gpuNames: gpu.auxAttributes?.glRenderer ?? null,
       canvasBackendProbe: backend,
       ffmpeg,
       gitSha: sha,
@@ -662,6 +642,7 @@ async function envBlock() {
     };
   } finally {
     await app.close().catch(() => {});
+    fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 
@@ -676,13 +657,7 @@ async function runCell(leg, tracks) {
   const [width, height] = RES_DIMS[leg.res];
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), "weftcut-pbperf-"));
   const projectParent = fs.mkdtempSync(path.join(os.tmpdir(), "weftcut-pbperf-proj-"));
-  const app = await electron.launch({
-    executablePath: fs.existsSync(ELECTRON_EXE) ? ELECTRON_EXE : undefined,
-    args: [...GL_SWITCHES, `--user-data-dir=${userData}`, MAIN],
-    env: {
-      ...process.env, WEFTCUT_SUPPRESS_ELEVATION_NOTICE: "1", ...spec.env,
-    },
-  });
+  const app = await App.launch({ userDataDir: userData, switches: GL_SWITCHES, env: spec.env });
   const consoleErrors = [];
   let gpuSampler = null;
   let metricsTimer = null;
@@ -851,7 +826,7 @@ async function runCell(leg, tracks) {
     // or >1080p, so none is `Bypass`), the decodability sweep, and the
     // timeline's filmstrip/waveform tiles. Wait for the whole app to go quiet
     // rather than for any one job, so decorations are covered too.
-    const readMetrics = () => app.evaluate(({ app: a }) => a.getAppMetrics());
+    const readMetrics = () => app.metrics();
     const quietStart = Date.now();
     let quietRuns = 0;
     let quietReached = false;
@@ -1009,11 +984,17 @@ async function runCell(leg, tracks) {
         RESULTS_DIR,
         `trace-${leg.fixture}-${leg.route}-${tracks}t${tag}-${Date.now()}.json`,
       );
-      await app.evaluate(({ contentTracing }, cfg) => contentTracing.startRecording(cfg), TRACE_CONFIG);
+      const devtools = await app.devtools();
+      const traceEvents = [];
+      devtools.on("Tracing.dataCollected", ({ value }) => { for (const event of value) traceEvents.push(event); });
+      await devtools.send("Tracing.start", { traceConfig: TRACE_CONFIG, transferMode: "ReportEvents" });
       const traceMs = Math.min(TRACE_S, WINDOW_S) * 1000;
       await sleep(traceMs);
       const tStop = Date.now();
-      await app.evaluate(({ contentTracing }, p) => contentTracing.stopRecording(p), tracePath);
+      const complete = new Promise((resolve) => devtools.once("Tracing.tracingComplete", resolve));
+      await devtools.send("Tracing.end");
+      await complete;
+      fs.writeFileSync(tracePath, JSON.stringify({ traceEvents }));
       log(`  trace → ${path.basename(tracePath)} (${((Date.now() - tStop) / 1000).toFixed(1)} s to flush)`);
       await sleep(Math.max(0, WINDOW_S * 1000 - traceMs));
     } else {
@@ -1291,7 +1272,7 @@ function verdict(cell, baseline) {
 
 // ── Main ────────────────────────────────────────────────────────────────────
 const env = await envBlock().catch(preflightFailed);
-log(`env: Electron ${env.electron} / Chromium ${env.chrome} · ${env.gpuNames ?? env.gpu.join(",")} · ${env.cpus}`);
+log(`env: WebView2 ${env.webview2} · ${env.gpuNames ?? env.gpu.join(",")} · ${env.cpus}`);
 log(`legs: ${legs.map((l) => `${l.fixture}/${l.route}`).join(", ")} · window ${WINDOW_S}s warmup ${WARMUP_S}s`);
 if (REPLAY_AFTER_WARMUP)
   log("replay-after-warmup: enabled (seek 2s, re-prove clock + four consecutive ring-coverage polls, then reset counters)");

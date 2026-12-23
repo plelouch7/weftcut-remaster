@@ -30,8 +30,11 @@ describe('mapCommandError — audio effects', () => {
 describe('add_effect description', () => {
   const description = MCP_TOOL_DEFS.find((d) => d.name === 'add_effect')?.description ?? ''
 
-  it('names every audio kind', () => {
-    for (const kind of Object.keys(AUDIO_EFFECTS)) expect(description).toContain(kind)
+  // The description has a length cap the whole list does not fit; `kind`'s enum
+  // is where an agent reads it, in the order the description refers to.
+  it('offers every audio kind, in catalog order', () => {
+    const schema = MCP_TOOL_DEFS.find((d) => d.name === 'add_effect')!.inputSchema as unknown as { properties: { kind: { enum: string[] } } }
+    expect(schema.properties.kind.enum.filter((k) => k.startsWith('audio.'))).toEqual(Object.keys(AUDIO_EFFECTS))
   })
 
   // The description is the only place an agent learns the audio kind exists,

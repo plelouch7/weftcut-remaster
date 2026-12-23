@@ -1,7 +1,7 @@
 // What Pixi leaves to whoever owns an Application's WebGPU device: ending its
 // life, and keeping uploads off it once it is lost. Structural access only — no
 // pixi import — so the decoder transports can share it. Both rules:
-// docs/notes/electron-chromium-behavior.md.
+// docs/notes/chromium-behavior.md.
 
 /// The device of a WebGPU-backed Pixi renderer, or null for a WebGL/Canvas
 /// renderer, a renderer that never initialized, or no renderer at all.

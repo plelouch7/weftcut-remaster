@@ -1,5 +1,5 @@
 // Per-workspace timeline view state persisted at <workspace>/view.json, owned by
-// the Electron main process. The renderer (state/viewState.ts) is the only
+// the main process. The renderer (state/viewState.ts) is the only
 // writer; it reads once per project and writes debounced. Best-effort UX, not a
 // correctness anchor — a missing / empty / corrupt file degrades to defaults.
 //

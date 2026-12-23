@@ -14,7 +14,7 @@
 // userData).
 //
 // Both the filesystem surface and the native dialog/picker are INJECTED so the
-// resolver is unit-testable without real Electron or real fs (mirrors the
+// resolver is unit-testable without the real shell or a real fs (mirrors the
 // AppSettingsFs injection style in app-settings.ts).
 
 import type { AppSettingsStore } from './app-settings'
@@ -39,7 +39,7 @@ export interface DataRootFs {
 }
 
 export interface DataRootDeps {
-  /** Electron `app.getPath('userData')` — parent of the default data root. */
+  /** The shell's `app.getPath('userData')` — parent of the default data root. */
   userDataDir: string
   /** The single app-settings store owner (reads `data_root`, persists Re-set). */
   settings: AppSettingsStore

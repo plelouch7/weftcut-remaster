@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -144,21 +143,6 @@ func nothingAt(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound)
 }
 
-// childEnv is the environment the app starts in. Without ELECTRON_RUN_AS_NODE:
-// a client that set it for an older config would otherwise bring the app up as
-// a Node interpreter with no script.
-func childEnv(environ []string, goos string) []string {
-	out := make([]string, 0, len(environ))
-	for _, entry := range environ {
-		name, _, _ := strings.Cut(entry, "=")
-		if name == "ELECTRON_RUN_AS_NODE" || (goos == "windows" && strings.EqualFold(name, "ELECTRON_RUN_AS_NODE")) {
-			continue
-		}
-		out = append(out, entry)
-	}
-	return out
-}
-
 // startDetached starts c so that the app outlives the shim and shares none of
 // its stdio: the client owns those pipes and must see them close with the
 // shim. exited, when given, is called once the process ends, with its error and
@@ -166,7 +150,6 @@ func childEnv(environ []string, goos string) []string {
 // at once, never for the app itself.
 func startDetached(h host, c launchCmd, exited func(err error, stderr string)) error {
 	cmd := exec.Command(c.name, c.args...)
-	cmd.Env = childEnv(os.Environ(), h.goos)
 	cmd.SysProcAttr = detached()
 	var stderr bytes.Buffer
 	if exited != nil {

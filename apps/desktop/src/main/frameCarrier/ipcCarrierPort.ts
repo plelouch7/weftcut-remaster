@@ -6,9 +6,9 @@
 // LANDMINE: not a `MessagePortMain`. Posting a 4K frame on one costs main 1.6x
 // (Windows) to 2.3x (macOS) the time of `webContents.send`, measured with the
 // same bytes; a 4K native-decode export ran 10 % slower on Windows with it.
-// The cost is in Electron's port send, outside this repo.
+// The cost is in the shell's port send, outside this repo.
 
-import type { IpcMain, WebContents } from 'electron'
+import type { IpcMain, WebContents } from '#shell'
 import type { DecodeMsg } from '@weftcut/native-decode'
 import type { CarrierPort } from './decodeSessionHost'
 

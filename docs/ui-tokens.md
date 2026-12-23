@@ -110,7 +110,7 @@ saved values read as `1080p-standard`; invalid writes are rejected. Recipes in
 | `4k-standard` | 1.5 | 1.5 | 2560 × 1600 |
 | `4k-wide` | 1.65 | 1.875 | 3360 × 1600 |
 
-- All sizes are CSS px / Electron DIPs, which already include OS scaling; never
+- All sizes are CSS px / DIPs, which already include OS scaling; never
   multiply by `devicePixelRatio`.
 - Main passes the saved id in each window's argv so the first frame is themed;
   settings hydration then stays the authority, for every window and portal.

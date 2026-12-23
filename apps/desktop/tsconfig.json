@@ -1,8 +1,8 @@
 {
   // Orchestrator only — owns no files. `tsc -b` builds the referenced projects:
   //   tsconfig.shared.json  IPC contract types (preload <-> renderer)
-  //   tsconfig.main.json    Electron main process + electron-vite config (no DOM)
-  //   tsconfig.preload.json Electron preload (DOM — runs in the renderer context)
+  //   tsconfig.main.json    the main process (no DOM)
+  //   tsconfig.preload.json preload (DOM — runs in the renderer context)
   //   tsconfig.web.json     renderer
   //   tsconfig.e2e.json     Playwright E2E specs, helpers and config
   "files": [],

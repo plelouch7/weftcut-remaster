@@ -340,7 +340,7 @@ pub(crate) fn read_scaled(
 }
 
 #[napi(object)]
-#[cfg_attr(test, allow(dead_code))] // Host-only wire type; exercised by the Electron conformance harness.
+#[cfg_attr(test, allow(dead_code))] // Host-only wire type; exercised by the shell conformance harness.
 pub struct MotifScaledPixels {
     pub width: u32,
     pub height: u32,

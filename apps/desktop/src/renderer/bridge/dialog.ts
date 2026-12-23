@@ -1,4 +1,4 @@
-// Native open / save file dialogs, via the Electron main process.
+// Native open / save file dialogs, via the main process.
 
 import type { DialogOpenOpts, DialogSaveOpts } from '../../shared/ipc'
 

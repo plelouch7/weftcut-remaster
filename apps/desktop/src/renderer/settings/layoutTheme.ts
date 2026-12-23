@@ -45,7 +45,7 @@ export interface DisplayMetrics {
 
 let displaySnapshot: DisplayMetrics | null = null;
 /** `window.screen` reports DIPs for the display currently showing this window,
- * matching Electron's `screen.getDisplayMatching()` in main. */
+ * matching the shell's `screen.getDisplayMatching()` in main. */
 function readDisplayMetrics(): DisplayMetrics | null {
   if (typeof window === 'undefined') return null;
   const { width, height, availWidth, availHeight } = window.screen;

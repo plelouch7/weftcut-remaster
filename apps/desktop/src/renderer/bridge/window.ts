@@ -1,4 +1,4 @@
-// Window controls + secondary-window handle, backed by the Electron main
+// Window controls + secondary-window handle, backed by the main
 // process over window.api (window:* / win:* IPC). getCurrentWindow() mirrors
 // the small surface the renderer uses (titlebar controls, taskbar progress);
 // SecondaryWindow is the secondary-window handle (Performance Monitor / Render&Play).
@@ -11,7 +11,7 @@ export function getCurrentWindow() {
     maximize: () => Promise.resolve(),
     unmaximize: () => Promise.resolve(),
     close: () => window.api.window.close(),
-    // The Electron main already shows the window via ready-to-show; this
+    // The main already shows the window via ready-to-show; this
     // no-ops so the renderer's boot-time show() call is harmless.
     show: () => Promise.resolve(),
     // WindowControls.tsx calls isMaximized() once on mount for the initial glyph.
@@ -42,7 +42,7 @@ export function getCurrentWindow() {
       ),
     setTitle: (title: string) => window.api.window.setTitle(title),
     isFocused: () => window.api.window.isFocused(),
-    // Taskbar progress (`useExportFlow.ts`); main maps it onto Electron's
+    // Taskbar progress (`useExportFlow.ts`); main maps it onto the shell's
     // fraction + mode (`main/taskbarProgress.ts`).
     setProgressBar: (bar: { status: ProgressBarStatus; progress?: number }) =>
       window.api.window.setProgressBar(bar),
@@ -59,7 +59,7 @@ export const ProgressBarStatus = {
 } as const
 export type ProgressBarStatus = (typeof ProgressBarStatus)[keyof typeof ProgressBarStatus]
 
-// Secondary-window handle, backed by a real Electron BrowserWindow via win:*
+// Secondary-window handle, backed by a real window via win:*
 // IPC (src/main/windows.ts). window.api is declared in ./ipc.
 let _suppressCreate = false
 

@@ -32,7 +32,7 @@ const BENCH_DIR = path.dirname(HERE)
 export interface RemoteOptions {
   /** ssh alias (~/.ssh/config). */
   alias: string
-  /** The WeftCut checkout on the host, already built (`out\main\index.js`). */
+  /** The WeftCut checkout on the host, already built (`npm run build:e2e`). */
   repo: string
   /** Keep the run directory (profile, project, mirror) after the run. */
   keep: boolean
@@ -70,7 +70,7 @@ async function hostInfo(ssh: Ssh, opts: RemoteOptions): Promise<{ root: string; 
       ...['fixtures.mjs', 'fetch.mjs', 'fixtures.json'].map((f) => `put "${path.join(fx, f)}" "${sftpPath(win.join(root, 'fixtures', f))}"`),
     ].join('\n') + '\n')
     const info = await op(ssh, root, 'info', { repo: opts.repo })
-    if (!info.main_present || !info.electron_present) throw new Error(`the checkout at ${opts.repo} on ${opts.alias} is not built (main ${info.main_present}, electron ${info.electron_present})`)
+    if (!info.main_present || !info.app_present) throw new Error(`the checkout at ${opts.repo} on ${opts.alias} is not built (host ${info.main_present}, app ${info.app_present})`)
     return { root, info }
   })())
   return infoCache.get(k)!
@@ -118,20 +118,20 @@ export async function startRemoteHost(opts: HostStartOptions & RemoteOptions): P
     tunnel?.close()
     try {
       if (pid !== null) t.stop = await op(ssh, root, 'stop', { run: opts.run_slug, pid })
-      // The app's stdout/stderr and the project's own log folder.
+      // The app's own log and stderr, and the project's log folder.
       const appLog = path.join(opts.out_dir, 'app.log')
       const got = path.join(opts.out_dir, '.remote-logs')
       fs.mkdirSync(got, { recursive: true })
       await ssh.sftp([
-        `-get "${sftpPath(win.join(runDir, 'app.out.log'))}" "${path.join(got, 'out.log')}"`,
+        `-get "${sftpPath(win.join(runDir, 'profile', 'host.log'))}" "${path.join(got, 'host.log')}"`,
         `-get "${sftpPath(win.join(runDir, 'app.err.log'))}" "${path.join(got, 'err.log')}"`,
       ].join('\n') + '\n').catch(() => {})
-      // The app prints its MCP connect line, bearer included, to stdout; the
+      // The app logs its MCP connect line, bearer included; the
       // token must not reach this disk.
       const redact = (text: string) => (token ? text.split(token).join('<redacted>') : text).replace(/Bearer [0-9A-Za-z._~+/-]{16,}/g, 'Bearer <redacted>')
-      fs.writeFileSync(appLog, ['out.log', 'err.log'].map((f) => {
+      fs.writeFileSync(appLog, ['host.log', 'err.log'].map((f) => {
         const p = path.join(got, f)
-        return fs.existsSync(p) ? `--- ${f === 'out.log' ? 'stdout' : 'stderr'} ---\n${redact(fs.readFileSync(p, 'utf8'))}` : ''
+        return fs.existsSync(p) ? `--- ${f} ---\n${redact(fs.readFileSync(p, 'utf8'))}` : ''
       }).join('\n'))
       fs.rmSync(got, { recursive: true, force: true })
       // The project's own log folder (one project per run).
@@ -154,14 +154,13 @@ export async function startRemoteHost(opts: HostStartOptions & RemoteOptions): P
     const profile = String(prepared.profile)
     record.profile_seed = { seeded: prepared.seeded, linked_files: prepared.linked_files, linked_bytes: prepared.linked_bytes, method: 'hardlink' }
     const appDir = win.join(opts.repo, 'apps', 'desktop')
-    // launchApp's arguments and environment (e2e/electron/helpers/driver.ts):
-    // locale, isolated userData, the built main entry; no GL switches on
-    // Windows.
+    // launchApp's arguments and environment (e2e/specs/helpers/driver.ts):
+    // locale and isolated userData.
     const launched = await op(ssh, root, 'launch', {
       run: opts.run_slug,
-      electron: win.join(opts.repo, 'node_modules', 'electron', 'dist', 'electron.exe'),
+      app: win.join(appDir, 'src-tauri', 'target', 'debug', 'WeftCut.exe'),
       cwd: appDir,
-      args: ['--lang=en-US', `--user-data-dir=${profile}`, win.join(appDir, 'out', 'main', 'index.js')],
+      args: ['--lang=en-US', `--user-data-dir=${profile}`],
       env: { LANG: 'en_US.UTF-8', LANGUAGE: 'en_US:en', LC_ALL: 'en_US.UTF-8', WEFTCUT_SUPPRESS_ELEVATION_NOTICE: '1' },
       ffmpeg_dir: win.join(appDir, 'resources', 'ffmpeg', 'win'),
     })

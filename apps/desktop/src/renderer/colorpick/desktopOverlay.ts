@@ -91,7 +91,7 @@ async function mount(): Promise<void> {
     }
   });
   // Ready means decoded pixels and installed input handlers. A show:false
-  // Electron window can withhold animation frames even with throttling off.
+  // the shell window can withhold animation frames even with throttling off.
   // Waiting for one here deadlocks with main, which waits for ready to show us.
   api.ready();
 }

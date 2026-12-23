@@ -18,7 +18,7 @@ import { describeOpenError } from "../startup/openError";
 import { useComputeJobNoticeStore } from "../compute/computeJobNotices";
 
 const t = i18n.t.bind(i18n);
-/** An IPC rejection as the renderer receives it: Electron prefixes the message. */
+/** An IPC rejection as the renderer receives it: the shell prefixes the message. */
 const ipcError = (error: Error) => new Error(`Error invoking remote method 'backend:invoke': ${error.name}: ${error.message}`);
 
 afterEach(() => {

@@ -9,7 +9,7 @@ readback; ADR 0029).
 - Driver: `apps/desktop/src/renderer/render/decoder/decodeBench.ts`. It owns a
   private `SourceDecoderPool`, never the app's, so runs are deterministic.
 - Orchestrator: `apps/desktop/e2e/scripts/decode-bench.mjs`, over Playwright
-  `_electron` like the [conformance suite](conformance.md). One app session
+  like the [conformance suite](conformance.md). One app session
   per fixture × run, strategies run serially.
 - Fixtures: `apps/desktop/e2e/scripts/gen-decode-bench-fixtures.mjs`, 60 s
   synthetic clips: `h264-1080`, `h264-2160`, `hevc-1080`, `hevc-2160`,
@@ -201,7 +201,7 @@ Each run writes `apps/desktop/e2e/bench-results/<date>-<gitsha>.json`
 { env, strategy, runs, cells: [ { fixture, perRun: [ … ] } ] }
 ```
 
-- `env`: Electron/Chromium, GPU device IDs, ffmpeg version, git SHA, platform,
+- `env`: Chromium, GPU device IDs, ffmpeg version, git SHA, platform,
   date.
 - `perRun[]`: one entry per repetition keyed by scenario, each a
   `BenchResult`. The table shows medians of fps, ×realtime, forward-far P95,

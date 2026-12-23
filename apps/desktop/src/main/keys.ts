@@ -1,4 +1,4 @@
-import { app, safeStorage } from 'electron'
+import { app, safeStorage } from '#shell'
 import fs from 'node:fs'
 import path from 'node:path'
 import { nodeAtomicWriteIo, OWNER_ONLY_MODE, writeFileAtomic } from './atomicWrite'

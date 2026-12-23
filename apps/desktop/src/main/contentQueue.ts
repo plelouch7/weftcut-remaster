@@ -7,7 +7,7 @@
 // Pure + DI like the downloader: the catalog, the install check, the download
 // function, and every sink (renderer broadcast, autofill, LogBus, persistence)
 // are injected, so the sequencing rules are unit-testable with a scripted
-// download. The Electron binding lives in src/main/index.ts.
+// download. The shell binding lives in src/main/index.ts.
 
 import type {
   ContentDownloadProgress,

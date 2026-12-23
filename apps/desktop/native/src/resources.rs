@@ -1,4 +1,4 @@
-//! Application-wide cooperative admission. Native jobs and Electron-held leases
+//! Application-wide cooperative admission. Native jobs and leases main holds
 //! share this ledger on every platform. A lease is returned only after teardown.
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -1189,7 +1189,7 @@ pub fn resources_snapshot() -> String {
 
 /// Same process-tree sampler on Windows, macOS and Linux. RSS/working sets can
 /// include shared pages; this is a pressure signal, not a claim of unique RAM.
-/// Runs off the Electron thread. Parent traversal includes ffmpeg/model children.
+/// Runs off the shell thread. Parent traversal includes ffmpeg/model children.
 #[cfg_attr(test, allow(dead_code))] // NAPI exports have no callers in the Rust test binary.
 #[napi]
 pub async fn resources_memory() -> napi::Result<ResourceMemorySample> {
@@ -1238,7 +1238,7 @@ pub struct ResourceMemorySample {
 
 fn process_memory_refresh() -> sysinfo::ProcessRefreshKind {
     // Linux tasks share their process's address space. Counting their RSS as
-    // child processes multiplies Electron memory by its number of threads.
+    // child processes multiplies the shell memory by its number of threads.
     sysinfo::ProcessRefreshKind::nothing()
         .with_memory()
         .without_tasks()
@@ -1427,7 +1427,7 @@ mod tests {
             );
             return;
         }
-        // Exercise the sampler itself with an Electron-like threaded process.
+        // Exercise the sampler itself with a shell-like threaded process.
         let barrier = Arc::new(std::sync::Barrier::new(9));
         let threads: Vec<_> = (0..8)
             .map(|_| {

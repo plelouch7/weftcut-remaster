@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExportState } from '../panels/ExportPanel'
 import { useExportFlow } from './useExportFlow'
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: translate }),
 }))
 vi.mock('./exportJobController', () => ({

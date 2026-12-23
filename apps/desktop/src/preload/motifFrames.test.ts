@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 // Main's end of `motif:capture`: each capture resolves or rejects as queued.
 const main = vi.hoisted(() => ({ answers: [] as Array<{ reply: unknown } | { error: Error }> }))
-vi.mock('electron', () => ({
+vi.mock('#shell/preload', () => ({
   ipcRenderer: {
     on: vi.fn(),
     send: vi.fn(),
@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
 }))
 
 const { installMotifFrames } = await import('./motifFrames')
-const { ipcRenderer } = await import('electron')
+const { ipcRenderer } = await import('#shell/preload')
 
 // The preload's texture read and read barrier, as each test sets them.
 const reading = {

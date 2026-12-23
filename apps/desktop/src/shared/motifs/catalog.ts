@@ -1,5 +1,5 @@
 // Shared TS motif catalog — the single source of manifest validation, prop
-// canonicalization, and duration resolution, consumed by both Electron-main and
+// canonicalization, and duration resolution, consumed by both main and
 // the renderer. Owns none of the plumbing: React subscription lives in
 // renderer/render/motifs/catalog.ts, disk persistence in main/motif/.
 //

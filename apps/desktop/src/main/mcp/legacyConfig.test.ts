@@ -18,9 +18,9 @@ describe('legacyConfigRefusal', () => {
     expect(line).not.toMatch(/[\r\n]/)
   })
 
-  it('finds the script behind the app path an unpackaged Electron is given', () => {
+  it('finds the script behind the app path an unpackaged shell is given', () => {
     const line = legacyConfigRefusal(
-      ['/home/u/repo/node_modules/electron/dist/electron', '/home/u/repo/apps/desktop', '/home/u/scratch/cli/weftcut-mcp.cjs'],
+      ['/home/u/repo/WeftCut', '/home/u/repo/apps/desktop', '/home/u/scratch/cli/weftcut-mcp.cjs'],
       'linux',
     )
     expect(line).toContain('/home/u/scratch/cli/weftcut mcp')

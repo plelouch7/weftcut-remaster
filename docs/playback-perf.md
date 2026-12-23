@@ -103,7 +103,7 @@ cell whose Viewer hands the picture back to Pixi is also invalid.
 the test hook (the raw IPC command does not reach the renderer store); a
 per-media override forces Original; both are read back into the cell.
 
-**Quiet gate.** Before measuring, total Electron CPU must stay under 20 % *and*
+**Quiet gate.** Before measuring, the app's total CPU must stay under 20 % *and*
 the derivative-job pill must be absent for four consecutive polls. A failed
 or incomplete CPU read breaks the streak (`quietGate.cpuFailedPolls`). Low CPU
 alone passes in the gaps between ffmpeg jobs. A 300 s miss makes the cell

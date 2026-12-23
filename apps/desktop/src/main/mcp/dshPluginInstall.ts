@@ -5,7 +5,7 @@
 // sidebar tab. The plugin's own files are plain JS in apps/desktop/dsh-plugin/,
 // bundled into main at build time.
 //
-// Electron-free (paths ride in as arguments): `electron` cannot load under the
+// Shell-free (paths ride in as arguments): `#shell` cannot load under the
 // unit runner.
 import fs from 'node:fs'
 import path from 'node:path'

@@ -102,7 +102,6 @@ describe('launchRecord', () => {
     appImage: undefined,
     platform: 'linux' as NodeJS.Platform,
     isPackaged: true,
-    appPath: '/opt/WeftCut/resources/app.asar',
     userDataDir: '/home/u/.config/WeftCut',
     userDataSwitch: false,
     version: '1.2.3',
@@ -121,26 +120,10 @@ describe('launchRecord', () => {
     expect(launchRecord({ ...base, userDataDir: '/home/u/second', userDataSwitch: true }).args).toEqual(['--user-data-dir=/home/u/second'])
   })
 
-  it('an unpackaged run gives Electron its app path first', () => {
-    const record = launchRecord({
-      ...base,
-      execPath: '/home/u/repo/node_modules/electron/dist/electron',
-      isPackaged: false,
-      appPath: '/home/u/repo/apps/desktop',
-      userDataDir: '/home/u/scratch',
-      userDataSwitch: true,
-    })
-    expect(record).toEqual({
-      exec: '/home/u/repo/node_modules/electron/dist/electron',
-      args: ['/home/u/repo/apps/desktop', '--user-data-dir=/home/u/scratch'],
-      version: '1.2.3',
-    })
-  })
-
   it('a packaged macOS app records its bundle; an unpackaged one and other platforms record none', () => {
     const mac = { ...base, platform: 'darwin' as NodeJS.Platform, execPath: '/Applications/WeftCut.app/Contents/MacOS/WeftCut' }
     expect(launchRecord(mac).bundle).toBe('/Applications/WeftCut.app')
-    const dev = { ...mac, isPackaged: false, execPath: '/Users/u/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron' }
+    const dev = { ...mac, isPackaged: false, execPath: '/Users/u/repo/WeftCut' }
     expect('bundle' in launchRecord(dev)).toBe(false)
     expect('bundle' in launchRecord(base)).toBe(false)
   })

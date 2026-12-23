@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { test } from 'node:test'
 import {
-  assertMacPortable, machOFiles, macMinimumSystemVersion, parseLoadCommands, portabilityProblems,
+  assertMacPortable, MAC_MINIMUM_SYSTEM_VERSION, parseLoadCommands, portabilityProblems,
 } from './macho-portability.mjs'
-import afterPackMacosPortable from './after-pack-macos-portable.mjs'
 import { MAC_SYSTEM_LIBRARIES, macConfigureArgs } from './fetch-ffmpeg-lgpl.mjs'
 
 /// `otool -l` text for one binary: its own id, the libraries it loads, its minimum macOS.
@@ -36,7 +32,7 @@ test('the minimum macOS and the loaded libraries are read from the load commands
 
 test('a binary that loads a host-installed library or targets a newer macOS is refused', () => {
   const floor = '13.0'
-  const portable = { deps: ['/usr/lib/libz.1.dylib', '@rpath/Electron Framework.framework/Electron Framework',
+  const portable = { deps: ['/usr/lib/libz.1.dylib', '@rpath/Example.framework/Example',
     '@loader_path/libavcodec.62.dylib', '@executable_path/../Frameworks/x'], minos: '13.0' }
   assert.deepEqual(portabilityProblems('ok', portable, floor), [])
   assert.deepEqual(portabilityProblems('older', { ...portable, minos: '11.0' }, floor), [])
@@ -75,38 +71,8 @@ test('the gate names every non-portable binary at once', () => {
   assertMacPortable(['c'], { floor: '13.0', label: 'gate:', read: f => texts[f] })
 })
 
-test('Mach-O files are found by content, without following symlinks',
-  { skip: process.platform === 'win32' && 'creating symlinks needs privileges on Windows' }, (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'macho-scan-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  const thin = Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0])
-  const fat = Buffer.from([0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2])
-  fs.mkdirSync(path.join(dir, 'Contents/Frameworks/X.framework/Versions/A'), { recursive: true })
-  fs.writeFileSync(path.join(dir, 'Contents/Frameworks/X.framework/Versions/A/X'), thin)
-  fs.symlinkSync('A', path.join(dir, 'Contents/Frameworks/X.framework/Versions/Current'))
-  fs.symlinkSync('Versions/Current/X', path.join(dir, 'Contents/Frameworks/X.framework/X'))
-  fs.writeFileSync(path.join(dir, 'Contents/app'), fat)
-  fs.writeFileSync(path.join(dir, 'Contents/Info.plist'), '<?xml version="1.0"?>')
-  fs.writeFileSync(path.join(dir, 'Contents/empty'), '')
-  assert.deepEqual(machOFiles(dir).map(f => path.relative(dir, f)),
-    [path.join('Contents', 'Frameworks', 'X.framework', 'Versions', 'A', 'X'), path.join('Contents', 'app')])
-})
-
-test('the packaged-app gate runs on macOS only, over the .app bundle, at the declared floor', (t) => {
-  const appOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-packed-'))
-  t.after(() => fs.rmSync(appOutDir, { recursive: true, force: true }))
-  fs.mkdirSync(path.join(appOutDir, 'WeftCut.app/Contents/MacOS'), { recursive: true })
-  fs.writeFileSync(path.join(appOutDir, 'WeftCut.app/Contents/MacOS/WeftCut'), Buffer.from([0xcf, 0xfa, 0xed, 0xfe]))
-  const context = (platform) => ({ appOutDir, electronPlatformName: platform, packager: { appInfo: { productFilename: 'WeftCut' } } })
-  const calls = []
-  afterPackMacosPortable(context('darwin'), (files, options) => calls.push({ files, options }))
-  assert.deepEqual(calls.map(c => c.files.map(f => path.relative(appOutDir, f))), [[path.join('WeftCut.app', 'Contents', 'MacOS', 'WeftCut')]])
-  assert.equal(calls[0].options.floor, macMinimumSystemVersion())
-  for (const platform of ['linux', 'win32']) afterPackMacosPortable(context(platform), () => assert.fail('ran off macOS'))
-})
-
 test('the macOS ffmpeg build links only SDK libraries and targets the app\'s minimum macOS', () => {
-  const floor = macMinimumSystemVersion()
+  const floor = MAC_MINIMUM_SYSTEM_VERSION
   assert.match(floor, /^\d+(\.\d+)*$/)
   const args = macConfigureArgs('/prefix', floor)
   assert.ok(args.includes('--disable-autodetect'), 'autodetect links whatever the build host has installed')

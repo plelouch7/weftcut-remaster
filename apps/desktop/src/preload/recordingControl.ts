@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer } from '#shell/preload';
 import type { RecordingClock, RecordingControlApi } from '../shared/recording';
 
 const api: RecordingControlApi = {

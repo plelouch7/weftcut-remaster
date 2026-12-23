@@ -1,0 +1,40 @@
+[package]
+name = "weftcut-tauri"
+version = "0.9.2"
+description = "WeftCut desktop shell"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = { version = "0.15", default-features = false, features = ["common-controls-v6"] }
+open = "5"
+trash = "5"
+png = "0.18"
+base64 = "0.22"
+getrandom = "0.4"
+
+[target."cfg(windows)".dependencies]
+webview2-com = "0.39"
+# `implement` names this crate itself.
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+    "Data_Xml_Dom", "UI_Notifications", "Win32_Graphics_Direct3D",
+    "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_System_Com_StructuredStorage",
+    "Win32_System_Performance", "Win32_System_Threading", "Win32_System_Variant", "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture", "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+strip = true
+lto = "thin"
+
+[workspace]

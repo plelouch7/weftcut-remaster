@@ -6,16 +6,16 @@ import tailwindcss from '@tailwindcss/vite'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
-// Vitest reads this config (the build is driven by electron.vite.config.ts).
+// Vitest reads this config (the build is driven by scripts/build-app.mjs).
 // The renderer's backend/platform calls go through src/renderer/bridge/* (the
-// Electron bridge), resolved via the @ alias just like the build.
+// preload bridge), resolved via the @ alias just like the build.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Unit tests live under the trees listed in `include` below. The Playwright
-  // Electron specs in e2e/ use the Playwright runner (npm run e2e) — keep
+  // specs in e2e/ use the Playwright runner (npm run e2e) — keep
   // Vitest from scooping up their *.spec.ts (they fail under Vitest; not Vitest
-  // tests). Only add main-process tests for modules that DON'T import `electron`
-  // (it can't load under Vitest).
+  // tests). Only add main-process tests for modules that DON'T import `#shell`
+  // (it needs the running shell).
   test: {
     include: [
       'src/renderer/**/*.{test,spec}.{ts,tsx}',
