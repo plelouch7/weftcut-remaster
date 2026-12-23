@@ -28,9 +28,9 @@ export function createSocial(deps: SocialDeps, core: Core = createRequire(import
   // Async, all of them: Rust reads a failure's message from the rejection.
   const social = new core.Social(
     async tag => deps.keys.load()[tag] ?? null,
-    async (tag, value) => deps.keys.set(tag, value),
-    async url => deps.openUrl(url),
-    async (event, payload) => deps.emit(event, JSON.parse(payload)),
+    async (tag, value) => { deps.keys.set(tag, value) },
+    async url => { await deps.openUrl(url) },
+    async (event, payload) => { deps.emit(event, JSON.parse(payload)) },
   )
   return {
     /// Read without the keyring, so opening Settings raises no system prompt.
