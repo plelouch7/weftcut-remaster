@@ -9,6 +9,7 @@ mod capture;
 mod commands;
 mod link;
 mod media;
+mod pixels;
 mod screen;
 mod system;
 mod windows;

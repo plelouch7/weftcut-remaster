@@ -10,17 +10,16 @@
 import { fork as forkChild, type ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import type { WebSocket } from 'ws'
 import { openHandoff, openTargetFromArgv } from '../main/fileAssociation/openTarget'
 import { decode, encode } from './codec'
-import { nativeImage, type NativeImage } from './images'
+import { core, nativeImage, type NativeImage } from './images'
 import { startPageServer, type PageAddresses, type SchemeHandler } from './page-server'
 import type { ColorSpace, LooseEmitter, OffscreenSharedTexture, SharedTextureImported, WebFrameMain } from './types'
 import { SHARED_HALF, SHARED_MIN, SharedLane } from './shared'
-import { boot, onShellEvent, onShellGone, request, type ShellDisplay, type ShellRect, type ShellWindowState } from './shell'
+import { boot, onShellEvent, onShellGone, request, type ShellDisplay, type ShellPicture, type ShellRect, type ShellWindowState } from './shell'
 import { SHELL_CAPTURE, SHELL_CAPTURE_STOP, SHELL_CONSOLE, SHELL_DRAG, SHELL_LOADED, SHELL_OPEN, type CaptureRequest, type HostMessage, type PageMessage, type PageShell } from './wire'
 
 export type { NativeImage } from './images'
@@ -39,9 +38,9 @@ process.argv = [boot.exe, ...boot.argv]
 Object.defineProperty(process, 'execPath', { value: boot.exe })
 Object.defineProperty(process, 'resourcesPath', { value: boot.resources })
 
-// A capture window shows its latest frame only: with several under way, all but
-// the last would be missed and drawn again.
-process.env.WEFTCUT_MOTIF_TUNING ??= 'framesInFlight=1'
+/** Every picture the shell names must come here: mapping it is what frees it. */
+const picture = ({ width, height, handle }: ShellPicture): NativeImage =>
+  nativeImage.createFromBitmap(core().mapSharedMemory(handle, width * height * 4), { width, height })
 
 class Preventable {
   defaultPrevented = false
@@ -119,9 +118,8 @@ export class WebContents extends Emitter {
       try {
         const id = ++nextShared
         const size = 2 * SHARED_HALF
-        const handle = await request<number>('window.share', { win: this.win.label, id, size, host: process.pid })
-        const core = createRequire(import.meta.url)('@weftcut/core') as typeof import('@weftcut/core')
-        const memory = core.mapSharedMemory(handle, size)
+        const handle = await request<number>('window.share', { win: this.win.label, id, size })
+        const memory = core().mapSharedMemory(handle, size)
         // A view, not a copy, and not the Buffer itself, whose `slice` is a view.
         return { id, lane: SharedLane.over(new Uint8Array(memory.buffer, memory.byteOffset, memory.byteLength), 'host') }
       } catch (error) {
@@ -226,6 +224,7 @@ export class WebContents extends Emitter {
   }
   setFrameRate(_rate: number): void {}
   stopPainting(): void {}
+  /** Asks for a picture outright: the window has sent none for a while. */
   startPainting(): void { this.win.paint() }
   capturePage(): Promise<NativeImage> { return Promise.reject(notYet('A window picture')) }
   setZoomFactor(_factor: number): void {}
@@ -379,8 +378,6 @@ ${await fs.promises.readFile(path.join(import.meta.dirname, 'preload', path.base
   private capture = false
   /** For a Motif, `motif://<id>/` and the origin the window has in its place. */
   private motif: { id: string; scheme: string; origin: string } | null = null
-  private painting = false
-  private paintAgain = false
 
   async loadURL(url: string): Promise<void> {
     const { protocol: scheme, hostname: id } = new URL(url)
@@ -407,27 +404,13 @@ ${await fs.promises.readFile(path.join(import.meta.dirname, 'preload', path.base
       expression: params.expression.replaceAll(motif.scheme, motif.origin)
         .replace(`__motifHostReady(${JSON.stringify(motif.id)})`, `__motifHostReady(${JSON.stringify(new URL(motif.origin).hostname)})`),
     } : params
-    const result = await request('capture.command', { win: this.label, method, params: sent })
-    // A capture window paints only when asked: each frame asks for its picture.
-    if ('expression' in params && String(params.expression).startsWith('window.__motifRender(')) this.paint()
-    return result
+    return request('capture.command', { win: this.label, method, params: sent })
   }
   setContentSize(width: number, height: number): void {
     void request('capture.size', { win: this.label, width, height }).catch(error => console.warn('[shell] capture size:', error))
   }
-  /** Takes one picture, and one more if asked meanwhile: the picture under way
-   *  may show the frame before. */
   paint(): void {
-    if (this.painting) { this.paintAgain = true; return }
-    this.painting = true
-    void (async () => {
-      const { width, height, file } = await request<{ width: number; height: number; file: string }>('capture.picture', { win: this.label })
-      const image: NativeImage = nativeImage.createFromBitmap(await fs.promises.readFile(file), { width, height })
-      if (!this.gone) this.webContents.emit('paint', {}, null, image)
-    })().catch(error => { if (!this.gone) console.warn('[shell] Motif picture:', error) }).finally(() => {
-      this.painting = false
-      if (this.paintAgain && !this.gone) { this.paintAgain = false; this.paint() }
-    })
+    void request('capture.picture', { win: this.label }).catch(error => { if (!this.gone) console.warn('[shell] Motif picture:', error) })
   }
 
   /** The shell's view of the window after something changed it. */
@@ -588,7 +571,10 @@ onShellEvent(event => {
   }
   const win = windows.get(event.win)
   if (event.event === 'state') win?.update(event.state)
-  else if (event.event === 'close-requested') win?.close()
+  else if (event.event === 'paint') {
+    const image = picture(event)
+    if (win && !win.isDestroyed()) win.webContents.emit('paint', {}, null, image)
+  } else if (event.event === 'close-requested') win?.close()
   else win?.closed()
 })
 // The shell is gone without having asked: save what an ordinary quit saves.
@@ -683,13 +669,6 @@ export class Notification {
   static isSupported(): boolean { return true }
   show(): void { void request('notify', { ...this.options }).catch(error => console.warn('[shell] notification:', error)) }
 }
-/** Loaded on first use: the addon is large, and most launches touch no key. */
-const core = () => createRequire(import.meta.url)('@weftcut/core') as {
-  protectSecret(bytes: Buffer): Buffer
-  unprotectSecret(bytes: Buffer): Buffer
-  holdShortcut(accelerator: string, pressed: () => void): boolean
-  releaseShortcut(accelerator: string): void
-}
 /** Windows encrypts for the signed-in user (native/src/key_storage.rs). The
  *  others refuse, as a system without a keyring does; the app then says that
  *  keys cannot be saved. */
@@ -727,10 +706,7 @@ export const desktopCapturer = {
 }
 /** At the display's own resolution, whatever size was asked. */
 async function displayPicture(display: number): Promise<NativeImage> {
-  const { width, height, file } = await request<{ width: number; height: number; file: string }>('screen.shot', { display })
-  const pixels = await fs.promises.readFile(file)
-  await fs.promises.rm(file, { force: true })
-  return nativeImage.createFromBitmap(pixels, { width, height })
+  return picture(await request<ShellPicture>('screen.shot', { display }))
 }
 
 type DisplayMediaHandler = (request: { frame: WebFrameMain | null; audioRequested: boolean }, callback: (streams: { video?: { id: string }; audio?: 'loopback' }) => void) => void

@@ -191,12 +191,13 @@ its host the measured build plus first-step time before it enters
 - **Output.** Every capture is the paint whose marker rows carry the frame's
   id and its canvas witness (`OffscreenFrames`, `shared/motifs/frameMarker.ts`):
   a new window's first commit can show the id without any canvas, and that
-  frame renders again. Windows: OSR shared textures, copied into the Motif
-  transport pool
-  ([ADR 0078](adr/0078-motifs-cache-pixels-and-transfer-persistent-textures.md)).
-  Elsewhere: the paint's bitmap, straightened natively and sent as RGBA
-  ([ADR 0159](adr/0159-motif-captures-are-pipelined-paints.md)). No capture
-  takes a screenshot; PNGs (MCP previews, covers) are encoded from the leased
+  frame renders again. The shell draws the host's page into a visual that is
+  on no screen and Windows hands over each new picture of it
+  (`src-tauri/src/capture.rs`); that bitmap is straightened natively and sent
+  as RGBA ([ADR 0159](adr/0159-motif-captures-are-pipelined-paints.md)). Only a
+  host that paints nothing for `stallNudgeMs` is asked for a screenshot. Shared
+  textures ([ADR 0078](adr/0078-motifs-cache-pixels-and-transfer-persistent-textures.md))
+  are off in this shell. PNGs (MCP previews, covers) are encoded from the leased
   pixels. A surface over the [texture limit](#limits) gets a bitmap host for
   that size only. A `device` failure or an uncoded one, which comes from the
   texture output itself (lease, GPU copy, readback), switches the session to bitmaps;

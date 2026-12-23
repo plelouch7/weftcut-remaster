@@ -8,7 +8,7 @@ Node process the shell starts. Windows only
 | --- | --- | --- |
 | Windows, dialogs, opening files, installer | Rust | `src-tauri/` |
 | Media files for the page | Rust | `src-tauri/src/media.rs` |
-| Motif pictures | Rust, in hidden WebView2 windows | `src-tauri/src/capture.rs` |
+| Motif pictures | Rust, from WebView2 pages drawn off screen | `src-tauri/src/capture.rs` |
 | The editor's page | WebView2 | `src/renderer` |
 | Project state, MCP, jobs | a bundled Node process, **until it is ported** | `src/main` |
 | Media work | the Rust addons, loaded by that process | `native/` |
@@ -22,6 +22,8 @@ Rust removes its share of that folder. The Node process goes with the last one.
   (`src/shell/page-server.ts`).
 - Bytes from 256 KiB up go beside that socket's messages, in memory the shell
   makes and both ends map (`src/shell/shared.ts`).
+- A picture for the host (a Motif frame, a display) comes in memory it maps
+  (`src-tauri/src/pixels.rs`).
 - A page reads media files from the shell, on a loopback server of its own
   (`src-tauri/src/media.rs`).
 

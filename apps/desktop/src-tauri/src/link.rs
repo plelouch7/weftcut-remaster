@@ -9,6 +9,7 @@ use std::{
     error::Error,
     fs::File,
     io::{BufRead, BufReader, Write},
+    os::windows::io::{AsHandle, OwnedHandle},
     process::{ChildStdin, Command, Stdio},
     sync::Mutex,
 };
@@ -24,6 +25,8 @@ struct Request {
 }
 
 pub struct Link {
+    /// The host process, to give it handles (`pixels.rs`).
+    pub host: OwnedHandle,
     stdin: Mutex<ChildStdin>,
 }
 
@@ -60,6 +63,7 @@ impl Link {
             command.creation_flags(CREATE_NO_WINDOW);
         }
         let mut child = command.spawn()?;
+        let host = child.as_handle().try_clone_to_owned()?;
         let stdin = child.stdin.take().ok_or("the host has no stdin")?;
         let stdout = child.stdout.take().ok_or("the host has no stdout")?;
         std::thread::spawn(move || {
@@ -84,6 +88,7 @@ impl Link {
             app.exit(code);
         });
         Ok(Self {
+            host,
             stdin: Mutex::new(stdin),
         })
     }

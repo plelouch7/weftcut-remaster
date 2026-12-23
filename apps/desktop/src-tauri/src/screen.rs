@@ -3,6 +3,7 @@
 //! gives an app no way to answer it, so the pictures and the sound are captured
 //! here and the page makes tracks of them (`src/shell/display-media.ts`).
 
+use crate::pixels;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -10,7 +11,6 @@ use std::{
     collections::HashMap,
     error::Error,
     mem::ManuallyDrop,
-    path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicI32, Ordering},
         mpsc, Arc, LazyLock, Mutex,
@@ -197,12 +197,9 @@ fn shot(app: &AppHandle, display: u64) -> Outcome {
     }
     // GDI leaves the fourth byte at 0.
     pixels.chunks_exact_mut(4).for_each(|pixel| pixel[3] = 255);
-    let file: PathBuf = std::env::temp_dir().join(format!(
-        "weftcut-{}-display{display}.bgra",
-        std::process::id()
-    ));
-    std::fs::write(&file, pixels)?;
-    Ok(json!({ "width": width, "height": height, "file": file }))
+    pixels::hand_over(app, width as u32, height as u32, |out| {
+        out.copy_from_slice(&pixels)
+    })
 }
 
 // --- Capture -----------------------------------------------------------------
@@ -496,14 +493,14 @@ fn pictures(
     Ok(())
 }
 
-struct Gpu {
-    device: ID3D11Device,
-    context: ID3D11DeviceContext,
-    winrt: IDirect3DDevice,
+pub struct Gpu {
+    pub device: ID3D11Device,
+    pub context: ID3D11DeviceContext,
+    pub winrt: IDirect3DDevice,
 }
 
 impl Gpu {
-    fn new() -> windows::core::Result<Self> {
+    pub fn new() -> windows::core::Result<Self> {
         let (mut device, mut context) = (None, None);
         unsafe {
             D3D11CreateDevice(

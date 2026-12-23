@@ -47,6 +47,7 @@ mod motif_limits;
 mod motif_pixels;
 mod motif_runtime;
 mod napi_backend;
+mod picture;
 mod resources;
 // Always compiled: `io::probe` spawns ffprobe even in the base build, so the
 // console-window suppression trait can't live behind a feature gate.

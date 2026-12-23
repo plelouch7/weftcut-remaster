@@ -11,18 +11,28 @@ use windows::Win32::{
 };
 
 /// Maps `size` bytes of the file mapping `handle`, and closes the handle. The
-/// memory stays mapped as long as the buffer lives.
+/// memory stays mapped as long as the buffer lives, and counts as the buffer's
+/// when the garbage collector decides to run.
 #[napi]
 pub fn map_shared_memory(env: &Env, handle: i64, size: u32) -> napi::Result<BufferSlice<'_>> {
     let view =
         map(handle, size as usize).map_err(|error| napi::Error::from_reason(error.to_string()))?;
     // SAFETY: the view holds `size` bytes until the finalizer unmaps it. The
     // page writes only where it has told this process nothing yet (shared.ts).
-    unsafe {
-        BufferSlice::from_external(env, view.Value.cast(), size as usize, view, |_, view| {
-            _ = UnmapViewOfFile(view);
-        })
-    }
+    let buffer = unsafe {
+        BufferSlice::from_external(
+            env,
+            view.Value.cast(),
+            size as usize,
+            view,
+            move |env, view| {
+                _ = UnmapViewOfFile(view);
+                _ = env.adjust_external_memory(-i64::from(size));
+            },
+        )?
+    };
+    env.adjust_external_memory(i64::from(size))?;
+    Ok(buffer)
 }
 
 fn map(handle: i64, size: usize) -> windows::core::Result<MEMORY_MAPPED_VIEW_ADDRESS> {

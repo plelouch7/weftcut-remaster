@@ -18,6 +18,8 @@ export interface ShellBoot {
 }
 export interface ShellRect { x: number; y: number; width: number; height: number }
 export interface ShellDisplay { id: number; label?: string; primary: boolean; scaleFactor: number; bounds: ShellRect; workArea: ShellRect }
+/** BGRA pixels in memory this process has to map (pixels.rs). */
+export interface ShellPicture { width: number; height: number; handle: number }
 export interface ShellWindowState extends ShellRect {
   maximized: boolean
   minimized: boolean
@@ -28,6 +30,8 @@ export interface ShellWindowState extends ShellRect {
 export type ShellEvent =
   | { event: 'state'; win: string; state: ShellWindowState }
   | { event: 'close-requested' | 'destroyed'; win: string }
+  /** A capture window drew a picture (capture.rs). */
+  | { event: 'paint'; win: string } & ShellPicture
   | { event: 'second-instance'; argv: string[]; cwd: string }
 
 const MARK = '\x1e'

@@ -1,6 +1,6 @@
 //! Windows, by the host's labels.
 
-use crate::{boot, link::Link};
+use crate::{boot, link::Link, pixels};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::error::Error;
@@ -21,11 +21,8 @@ use webview2_com::{
     SetPermissionStateCompletedHandler, WebMessageReceivedEventHandler,
 };
 use windows::{
-    core::{w, Interface, Owned, HSTRING, PWSTR},
-    Win32::{
-        Foundation::{DuplicateHandle, DUPLICATE_SAME_ACCESS, HANDLE},
-        System::Threading::{GetCurrentProcess, OpenProcess, PROCESS_DUP_HANDLE},
-    },
+    core::{w, Interface, HSTRING, PWSTR},
+    Win32::Foundation::HANDLE,
 };
 
 type Outcome = Result<Value, Box<dyn Error>>;
@@ -66,7 +63,6 @@ struct Bounds {
 struct Share {
     id: u32,
     size: u64,
-    host: u32,
 }
 
 #[derive(Deserialize)]
@@ -197,6 +193,7 @@ fn create(app: &AppHandle, options: Create) -> Outcome {
 /// and returns the host's handle to it.
 fn share(window: &WebviewWindow, ask: Share) -> Outcome {
     let (tell, told) = std::sync::mpsc::channel();
+    let app = window.app_handle().clone();
     window.with_webview(move |webview| {
         let made = || unsafe {
             let buffer = webview
@@ -205,17 +202,7 @@ fn share(window: &WebviewWindow, ask: Share) -> Outcome {
                 .CreateSharedBuffer(ask.size)?;
             let mut mapping = HANDLE::default();
             buffer.FileMappingHandle(&mut mapping)?;
-            let host = Owned::new(OpenProcess(PROCESS_DUP_HANDLE, false, ask.host)?);
-            let mut handle = HANDLE::default();
-            DuplicateHandle(
-                GetCurrentProcess(),
-                mapping,
-                *host,
-                &mut handle,
-                0,
-                false,
-                DUPLICATE_SAME_ACCESS,
-            )?;
+            let handle = pixels::give(&app, mapping)?;
             webview
                 .controller()
                 .CoreWebView2()?
@@ -227,9 +214,9 @@ fn share(window: &WebviewWindow, ask: Share) -> Outcome {
                 )?;
             // The page and the host hold it from here.
             buffer.Close()?;
-            windows::core::Result::Ok(handle.0 as isize)
+            Ok(handle)
         };
-        _ = tell.send(made());
+        _ = tell.send(made().map_err(|error: Box<dyn Error>| error.to_string()));
     })?;
     Ok(json!(told.recv()??))
 }
