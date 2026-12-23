@@ -3,14 +3,14 @@
 use crate::{boot, link::Link, pixels};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::error::Error;
+use std::{error::Error, sync::Mutex};
 use tauri::{
     window::{Color, ProgressBarState, ProgressBarStatus},
-    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent, Wry,
 };
 use webview2_com::{
-    take_pwstr,
+    take_pwstr, AddScriptToExecuteOnDocumentCreatedCompletedHandler,
     Microsoft::Web::WebView2::Win32::{
         ICoreWebView2Environment12, ICoreWebView2File, ICoreWebView2Profile4,
         ICoreWebView2WebMessageReceivedEventArgs, ICoreWebView2WebMessageReceivedEventArgs2,
@@ -134,35 +134,59 @@ pub fn run(app: &AppHandle, action: &str, args: Value) -> Outcome {
     Ok(Value::Null)
 }
 
+/// The host's label for its first window, the editor's.
+const EDITOR: &str = "w1";
+
+/// Makes the editor's window, hidden and empty, while the host still loads:
+/// WebView2 takes about as long to start as the host does. `create` fills it.
+pub fn prepare(app: &AppHandle) -> tauri::Result<()> {
+    let blank = WebviewUrl::External("about:blank".parse().expect("a valid address"));
+    let window = finish(
+        WebviewWindowBuilder::new(app, EDITOR, blank)
+            .decorations(false)
+            .visible(false)
+            .focused(false),
+    )?;
+    app.manage(Prepared(Mutex::new(Some(window))));
+    Ok(())
+}
+
+struct Prepared(Mutex<Option<WebviewWindow>>);
+
 fn create(app: &AppHandle, options: Create) -> Outcome {
-    let mut builder =
-        WebviewWindowBuilder::new(app, &options.win, WebviewUrl::App(options.page.into()))
-            .title(&options.title)
-            .position(options.x, options.y)
-            .inner_size(options.width, options.height)
-            .min_inner_size(options.min_width, options.min_height)
-            .decorations(options.frame)
-            .resizable(options.resizable)
-            .visible(options.show)
-            .fullscreen(options.fullscreen)
-            .maximized(options.maximized)
-            .focusable(options.focusable)
-            .skip_taskbar(options.skip_taskbar)
-            .always_on_top(options.always_on_top)
-            .content_protected(options.content_protected)
-            .background_color(Color(10, 10, 10, 255))
-            // Tauri's own file-drop target would swallow the page's drags, which
-            // the timeline and the panels are built on.
-            .disable_drag_drop_handler()
-            .initialization_script(&options.script)
-            // The page is the app; nothing may take its window elsewhere.
-            .on_navigation(|url| url.host_str() == Some("tauri.localhost"));
-    if let Some(profile) = boot::own_profile() {
-        builder = builder.data_directory(profile.join("webview"));
-    }
-    let window = builder.build()?;
-    allow_recording(&window)?;
-    answer_file_paths(&window)?;
+    let prepared = app
+        .try_state::<Prepared>()
+        .and_then(|prepared| prepared.0.lock().ok()?.take());
+    let window = match prepared {
+        Some(window) if options.suits(&window) => {
+            fill(&window, options)?;
+            window
+        }
+        other => {
+            if let Some(window) = other {
+                window.destroy()?;
+            }
+            finish(
+                WebviewWindowBuilder::new(app, &options.win, WebviewUrl::App(options.page.into()))
+                    .title(&options.title)
+                    .position(options.x, options.y)
+                    .inner_size(options.width, options.height)
+                    .min_inner_size(options.min_width, options.min_height)
+                    .decorations(options.frame)
+                    .resizable(options.resizable)
+                    .visible(options.show)
+                    // By default even a hidden window takes the focus.
+                    .focused(options.show)
+                    .fullscreen(options.fullscreen)
+                    .maximized(options.maximized)
+                    .focusable(options.focusable)
+                    .skip_taskbar(options.skip_taskbar)
+                    .always_on_top(options.always_on_top)
+                    .content_protected(options.content_protected)
+                    .initialization_script(&options.script),
+            )?
+        }
+    };
     let seen = window.clone();
     window.on_window_event(move |event| {
         let app = seen.app_handle();
@@ -187,6 +211,91 @@ fn create(app: &AppHandle, options: Create) -> Outcome {
     });
     report(&window);
     Ok(Value::Null)
+}
+
+/// Builds a window with what every window of the app has.
+fn finish(mut builder: WebviewWindowBuilder<Wry, AppHandle>) -> tauri::Result<WebviewWindow> {
+    if let Some(profile) = boot::own_profile() {
+        builder = builder.data_directory(profile.join("webview"));
+    }
+    let window = builder
+        .background_color(Color(10, 10, 10, 255))
+        // Tauri's own file-drop target would swallow the page's drags, which
+        // the timeline and the panels are built on.
+        .disable_drag_drop_handler()
+        // The page is the app; nothing may take its window elsewhere.
+        .on_navigation(|url| {
+            url.host_str() == Some("tauri.localhost") || url.as_str() == "about:blank"
+        })
+        .build()?;
+    allow_recording(&window)?;
+    answer_file_paths(&window)?;
+    Ok(window)
+}
+
+impl Create {
+    /// Whether `window`, the prepared one, is what this asks for once filled.
+    fn suits(&self, window: &WebviewWindow) -> bool {
+        self.win == window.label()
+            && self.resizable
+            && self.focusable
+            && !(self.frame || self.skip_taskbar || self.always_on_top || self.content_protected)
+    }
+}
+
+/// Makes the prepared window the one `options` asks for.
+fn fill(window: &WebviewWindow, options: Create) -> tauri::Result<()> {
+    window.set_title(&options.title)?;
+    window.set_min_size(Some(LogicalSize::new(
+        options.min_width,
+        options.min_height,
+    )))?;
+    // The host's coordinates count in the scale of the display they are on,
+    // which need not be the one the window is on now.
+    let at = LogicalPosition::new(options.x, options.y);
+    let there = window.available_monitors()?.iter().find_map(|monitor| {
+        let spot: PhysicalPosition<i32> = at.to_physical(monitor.scale_factor());
+        let (from, size) = (monitor.position(), monitor.size());
+        let inside = |at: i32, from: i32, size: u32| {
+            (from..from.saturating_add_unsigned(size)).contains(&at)
+        };
+        (inside(spot.x, from.x, size.width) && inside(spot.y, from.y, size.height)).then_some(spot)
+    });
+    match there {
+        Some(spot) => window.set_position(spot)?,
+        None => window.set_position(at)?,
+    }
+    window.set_size(LogicalSize::new(options.width, options.height))?;
+    if options.maximized {
+        window.maximize()?;
+    }
+    if options.fullscreen {
+        window.set_fullscreen(true)?;
+    }
+    if options.show {
+        window.show()?;
+        window.set_focus()?;
+    }
+    let page = HSTRING::from(format!("http://tauri.localhost/{}", options.page));
+    window.with_webview(move |webview| {
+        let load = || unsafe {
+            let core = webview.controller().CoreWebView2()?;
+            let there = core.clone();
+            core.AddScriptToExecuteOnDocumentCreated(
+                &HSTRING::from(options.script),
+                // The page must not load before its script is in place.
+                &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(
+                    move |added, _| {
+                        added?;
+                        there.Navigate(&page)
+                    },
+                )),
+            )
+        };
+        if let Err(error) = load() {
+            eprintln!("[shell] the editor's page: {error}");
+        }
+    })
 }
 
 /// Makes memory that the page and the host process share (`src/shell/shared.ts`)

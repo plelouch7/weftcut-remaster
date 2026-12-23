@@ -52,6 +52,8 @@ impl Link {
             .arg(host.join("index.js"))
             .env("WEFTCUT_SHELL_BOOT", serde_json::to_string(boot)?)
             .env("PATH", path)
+            // Node keeps its scripts compiled here from one start to the next.
+            .env("NODE_COMPILE_CACHE", boot.user_data().join("code-cache"))
             .env_remove("NODE_OPTIONS")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

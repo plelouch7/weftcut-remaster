@@ -200,7 +200,9 @@ test('colorpick: a pick outside the app reads the pixel on the screen @serial', 
     const opened = app.waitForEvent('window')
     await page.keyboard.press('s')
     const overlay = await opened
-    await expect(overlay.locator('canvas').first()).toBeVisible()
+    // Shown only once it can take a click; its canvas is there before.
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().some(win => win.webContents.getURL().endsWith('screen-pick.html') && win.isVisible()))).toBe(true)
     const at = await app.evaluate(({ BrowserWindow, screen }) => {
       const app = BrowserWindow.getAllWindows().find(win => win.webContents.getURL().endsWith('index.html'))!.getBounds()
       const display = screen.getDisplayMatching(app).bounds

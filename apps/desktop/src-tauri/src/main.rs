@@ -36,6 +36,8 @@ fn main() {
             let boot = boot::Boot::read(app)?;
             app.manage(boot::UserData(boot.user_data().clone()));
             app.manage(link::Link::start(app.handle().clone(), &boot)?);
+            // Without it the editor's window only opens later.
+            _ = windows::prepare(app.handle());
             Ok(())
         })
         .build(context)
