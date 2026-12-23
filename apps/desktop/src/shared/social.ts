@@ -1,5 +1,5 @@
 /// The social networks a finished export can be posted to, and the wire shapes
-/// between the renderer's forms and `main/social.ts`.
+/// between the renderer's forms, `main/social.ts` and `native/src/social.rs`.
 
 export const SOCIAL_NETWORKS = ['youtube', 'tiktok', 'facebook', 'x'] as const
 export type SocialNetwork = typeof SOCIAL_NETWORKS[number]

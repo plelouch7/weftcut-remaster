@@ -289,8 +289,9 @@ frozen while a job is active or awaiting retry (ADR 0111).
 
 A completed video export can be posted to YouTube, TikTok, a Facebook Page or X
 from the export dialog. Accounts are connected there or in Settings → Social
-networks. `src/main/social.ts` owns the sign-in, the tokens and the uploads;
-`src/shared/social.ts` holds what both sides share.
+networks. `native/src/social.rs` owns the sign-in, the tokens and the uploads;
+`src/main/social.ts` gives it the stored keys, the browser and the exported
+file; `src/shared/social.ts` holds what the renderer shares with them.
 
 - **Developer apps.** WeftCut ships no app keys: each user registers their own
   app at the network and enters its ID and secret. The redirect address to
