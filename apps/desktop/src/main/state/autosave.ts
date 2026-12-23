@@ -6,26 +6,35 @@
 // no later than the project's autosave interval under a steady stream of edits,
 // and when a failing write has gone on long enough to tell the user
 // (`onSaveState`; shared/save-status.ts).
-// Serialization belongs to persistence.ts, the crash-safe replacement to the
-// injected `AutosaveFs.writeFile` (atomicWrite.ts in production). Pure +
+// Serialization belongs to persistence.ts, the crash-safe replacement of a forced
+// save to the injected `AutosaveFs.writeFile` (atomicWrite.ts in production). Pure +
 // injected (fs / clock / timer / workspace-dir) so the cadence and gc are
 // deterministic in tests. Wired by ts-actor-host: subscribed at backend
 // bring-up; project_save → forceFlush.
 import type { ActorHandle, ChangeEvent } from './actor'
 import type { Project, ProjectSettings } from './model'
 import { PROJECT_FILE } from '../../shared/projectFile'
-import { currentEditTrace, measureEditStage, runEditTrace } from '../../shared/editTrace'
+import { currentEditTrace, EditTrace, measureEditStage, runEditTrace } from '../../shared/editTrace'
 import { AUTOSAVE_INTERVAL_DEFAULT_SECS, AUTOSAVE_INTERVAL_MAX_SECS, AUTOSAVE_INTERVAL_MIN_SECS } from '../../shared/save-status'
 import { RETAIN_SNAPSHOTS, SNAPSHOT_EVERY_COMMITS, SNAPSHOT_EVERY_MS } from '../../shared/tuning'
 
 /** Quiet window before a write — a 10-event drag coalesces into one. */
 const DEBOUNCE_MS = 500
 export const BACKUPS_DIR = 'Backups'
+/** What a timer write fills before it takes the project file's place. Not the
+ *  temp of `writeFileAtomic`: a forced save may run while this one is being
+ *  written. `.tmp` keeps it out of packs and scans. */
+export const AUTOSAVE_TEMP = `${PROJECT_FILE}.autosave.tmp`
 
 export interface AutosaveFs {
   /** Replaces the file whole: on failure it throws and the previous file stays
    *  (atomicWrite.ts in production). */
   writeFile(path: string, text: string): void
+  /** Creates or truncates the file, off this thread; resolves once its bytes
+   *  are on the device. */
+  writeSynced(path: string, text: string): Promise<void>
+  /** Replaces `to` in one step; throws if it cannot. */
+  rename(from: string, to: string): void
   exists(path: string): boolean
   copyFile(src: string, dest: string): void
   mkdirp(dir: string): void
@@ -60,10 +69,11 @@ export interface AutosaveController {
   start(): void
   /** Writes now, skipping both timers (Cmd-S / project switch / quit gate).
    *  Synchronous, so a caller can shut its write gate in the same tick as the
-   *  write and no edit falls between them. A failed write throws and leaves
-   *  the edits dirty for a later cycle. */
+   *  write and no edit falls between them. A timer write still on its way is
+   *  dropped: this one is newer. A failed write throws and leaves the edits
+   *  dirty for a later cycle. */
   forceFlush(): void
-  /** Edits not on disk yet. */
+  /** Edits not on disk yet, those of a write still on its way included. */
   unsaved(): boolean
   /** The workspace now holds another project (or none): its unsaved age and
    *  last save start over, and a failing state reported for the previous one is
@@ -87,6 +97,18 @@ export function autosaveMaxWaitMs(settings: Pick<ProjectSettings, 'autosave_inte
   const secs = settings.autosave_interval_secs
   if (typeof secs !== 'number' || !Number.isFinite(secs) || secs <= 0) return AUTOSAVE_INTERVAL_DEFAULT_SECS * 1000
   return Math.min(AUTOSAVE_INTERVAL_MAX_SECS, Math.max(AUTOSAVE_INTERVAL_MIN_SECS, secs)) * 1000
+}
+
+/** A timer write whose bytes are on their way to the device. */
+interface PendingWrite {
+  /** A forced save, a hold or a stop came after it: it must not take the
+   *  project file's place. */
+  dropped: boolean
+  /** The first edit it does not hold. */
+  editedSince: Date | null
+  /** A timer that fired meanwhile, run once this write ends: both use
+   *  `AUTOSAVE_TEMP`. */
+  next: (() => void) | null
 }
 
 export function createAutosave(deps: AutosaveDeps): AutosaveController {
@@ -114,6 +136,7 @@ export function createAutosave(deps: AutosaveDeps): AutosaveController {
   let held = false
   /** A change arrived during the hold. */
   let changedWhileHeld = false
+  let writing: PendingWrite | null = null
 
   /** ISO-8601, no colons/dashes/dots — sorts lexicographically == chronologically
    *  (Windows-filename-safe). */
@@ -125,8 +148,13 @@ export function createAutosave(deps: AutosaveDeps): AutosaveController {
     const json = measureEditStage('serialize', () => deps.serialize(deps.actor.snapshot()))
     currentEditTrace()?.fact('jsonChars', json.length)
     measureEditStage('write_file', () => deps.fs.writeFile(deps.join(ws, PROJECT_FILE), json))
-    dirty = false
-    dirtySince = null
+    saved(null)
+  }
+
+  /** `editedSince`: the first edit the write does not hold. */
+  function saved(editedSince: Date | null): void {
+    dirty = editedSince !== null
+    dirtySince = editedSince
     lastSavedAt = now()
     if (reported.kind === 'failing') report({ kind: 'ok', cause: 'saved' })
   }
@@ -190,38 +218,65 @@ export function createAutosave(deps: AutosaveDeps): AutosaveController {
     deadline = setTimer(() => flushOnTimer(dueAt, true), ms)
   }
 
-  /** Timer write: persist, then snapshot if the commit/time threshold passed. */
-  function flushOnTimer(dueAt: number, atDeadline: boolean): void {
-    clearTimers()
-    const traceId = pendingTraceId
-    pendingTraceId = undefined
-    try {
-      runEditTrace(traceId, 'main.autosave', () => {
-        if (traceId) currentEditTrace()?.fact('timerLateMs', Math.max(0, performance.now() - dueAt))
-        flushOnTimerInner()
-      })
-    } catch (error) {
-      // Thrown out of a timer callback this would be an uncaught exception in
-      // main (a modal error box on Windows). The edits stay dirty; the next edit
-      // or the re-armed deadline retries.
-      console.warn('[autosave] project.wcpr was not written; will retry', error)
-      writeFailed(error, atDeadline)
-      if (dirty && unsubscribe !== null) armDeadline()
-    }
+  function dropPendingWrite(): void {
+    if (writing !== null) { writing.dropped = true; writing.next = null }
   }
 
-  function flushOnTimerInner(): void {
+  function flushOnTimer(dueAt: number, atDeadline: boolean): void {
+    clearTimers()
+    if (writing !== null) { writing.next = () => flushOnTimer(dueAt, atDeadline); return }
     const ws = deps.workspaceDir()
+    const trace = pendingTraceId ? new EditTrace(pendingTraceId, 'main.autosave') : undefined
+    pendingTraceId = undefined
     if (ws === null) return // no workspace yet — edits stay dirty for the next cycle
-    persist(ws)
-    // One per timer write (a flurry coalesced into one write), NOT per raw
-    // actor commit.
-    commitsSinceSnapshot += 1
-    if (commitsSinceSnapshot >= SNAPSHOT_EVERY_COMMITS || now().getTime() - lastSnapshotAtMs >= SNAPSHOT_EVERY_MS) {
-      measureEditStage('backup_and_gc', () => takeSnapshot(ws))
-      commitsSinceSnapshot = 0
-      lastSnapshotAtMs = now().getTime()
-    }
+    trace?.fact('timerLateMs', Math.max(0, performance.now() - dueAt))
+    const write: PendingWrite = { dropped: false, editedSince: null, next: null }
+    writing = write
+    void writeOnTimer(write, ws, atDeadline, trace).then(() => {
+      writing = null
+      if (dirty) write.next?.()
+    })
+  }
+
+  /** Timer write: the project file, then a snapshot if the commit/time
+   *  threshold passed. Waiting for the device takes most of it and is not done
+   *  on this thread, so edits go on meanwhile. Never rejects. */
+  async function writeOnTimer(write: PendingWrite, ws: string, atDeadline: boolean, trace: EditTrace | undefined): Promise<void> {
+    const measure = <T>(stage: string, work: () => T): T => trace ? trace.measure(stage, work) : work()
+    const temp = deps.join(ws, AUTOSAVE_TEMP)
+    let ok = false
+    try {
+      const json = measure('serialize', () => deps.serialize(deps.actor.snapshot()))
+      trace?.fact('jsonChars', json.length)
+      const written = trace?.span('write_file')
+      try {
+        await deps.fs.writeSynced(temp, json)
+        if (!write.dropped) deps.fs.rename(temp, deps.join(ws, PROJECT_FILE))
+        written?.()
+      } catch (error) { written?.(false); throw error }
+      ok = true
+      if (write.dropped) { removeTemp(temp); return }
+      saved(write.editedSince)
+      // One per timer write (a flurry coalesced into one write), NOT per raw
+      // actor commit.
+      commitsSinceSnapshot += 1
+      if (commitsSinceSnapshot >= SNAPSHOT_EVERY_COMMITS || now().getTime() - lastSnapshotAtMs >= SNAPSHOT_EVERY_MS) {
+        measure('backup_and_gc', () => takeSnapshot(ws))
+        commitsSinceSnapshot = 0
+        lastSnapshotAtMs = now().getTime()
+      }
+    } catch (error) {
+      removeTemp(temp)
+      if (write.dropped) return
+      // The edits stay dirty; the next edit or the re-armed deadline retries.
+      console.warn('[autosave] project.wcpr was not written; will retry', error)
+      writeFailed(error, atDeadline)
+      if (dirty && unsubscribe !== null && deadline === null) armDeadline()
+    } finally { trace?.report(ok) }
+  }
+
+  function removeTemp(temp: string): void {
+    try { deps.fs.rm(temp) } catch { /* the next timer write truncates it */ }
   }
 
   function onChange(e: ChangeEvent): void {
@@ -237,6 +292,7 @@ export function createAutosave(deps: AutosaveDeps): AutosaveController {
   function markDirty(): void {
     if (!dirty) dirtySince = now()
     dirty = true
+    if (writing !== null) writing.editedSince ??= now()
     if (quiet !== null) clearTimer(quiet)
     // A coalesced save belongs to its latest edit; never attribute a later,
     // untraced edit to the previous drag. IDs are session-only, never persisted.
@@ -257,6 +313,7 @@ export function createAutosave(deps: AutosaveDeps): AutosaveController {
       // it; a save asked for during the hold has nothing of its own to write.
       if (held) return
       clearTimers()
+      dropPendingWrite()
       const traceId = pendingTraceId
       pendingTraceId = undefined
       try {
@@ -287,6 +344,7 @@ export function createAutosave(deps: AutosaveDeps): AutosaveController {
       held = true
       changedWhileHeld = false
       clearTimers()
+      dropPendingWrite()
     },
     release(keep) {
       if (!held) return
@@ -301,6 +359,7 @@ export function createAutosave(deps: AutosaveDeps): AutosaveController {
       changedWhileHeld = false
       pendingTraceId = undefined
       clearTimers()
+      dropPendingWrite()
       if (unsubscribe) { unsubscribe(); unsubscribe = null }
     },
   }

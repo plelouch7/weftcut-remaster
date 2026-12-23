@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { createAutosave, autosaveMaxWaitMs, BACKUPS_DIR, type AutosaveFs, type AutosaveDeps, type AutosaveSaveState } from '../autosave'
+import { createAutosave, autosaveMaxWaitMs, AUTOSAVE_TEMP, BACKUPS_DIR, type AutosaveFs, type AutosaveDeps, type AutosaveSaveState } from '../autosave'
 import { AUTOSAVE_INTERVAL_DEFAULT_SECS, AUTOSAVE_INTERVAL_MAX_SECS, AUTOSAVE_INTERVAL_MIN_SECS } from '../../../shared/save-status'
 import { createActor, type ActorHandle, type ChangeEvent } from '../actor'
 import { serializeProjectToJson } from '../persistence'
@@ -11,13 +11,18 @@ import { ATOMIC_TEMP_SUFFIX, writeFileAtomic } from '../../atomicWrite'
 import { errno, memAtomicIo, type MemAtomicIo } from './fixtures/memAtomicIo'
 import { RETAIN_SNAPSHOTS, SNAPSHOT_EVERY_COMMITS, SNAPSHOT_EVERY_MS } from '../../../shared/tuning'
 
-/** In-memory fs: files map + dirs set, with copyFile/readdir for Backups. */
+/** In-memory fs: files map + dirs set, with copyFile/readdir for Backups. The
+ *  text of a timer write reaches `writeFile` when it takes its target's place,
+ *  so a test that replaces `writeFile` sees every write of a file. */
 function memFs(): AutosaveFs & { files: Map<string, string>; dirs: Set<string> } {
   const files = new Map<string, string>()
   const dirs = new Set<string>()
+  const temps = new Map<string, string>()
   return {
     files, dirs,
     writeFile: (p, t) => { files.set(p, t) },
+    writeSynced: async (p, t) => { temps.set(p, t) },
+    rename(from, to) { this.writeFile(to, temps.get(from)!); temps.delete(from) },
     exists: (p) => files.has(p) || dirs.has(p),
     copyFile: (s, d) => { const t = files.get(s); if (t === undefined) throw new Error(`ENOENT ${s}`); files.set(d, t) },
     mkdirp: (d) => { dirs.add(d) },
@@ -188,12 +193,14 @@ describe('Backups gc + snapshot interval', () => {
   })
 })
 
-/** AutosaveFs whose writeFile is the production atomic write over an in-memory
- *  io, so a test can fail one step of it. */
+/** AutosaveFs whose writes go step by step over an in-memory io, so a test can
+ *  fail one step of them. */
 function atomicMemFs(io: MemAtomicIo): AutosaveFs {
   const { files } = io
   return {
     writeFile: (p, t) => writeFileAtomic(io, p, t),
+    writeSynced: async (p, t) => { const fd = io.open(p); io.write(fd, t); io.fsync(fd); io.close(fd) },
+    rename: (from, to) => io.rename(from, to),
     exists: (p) => files.has(p),
     copyFile: (s, d) => { const t = files.get(s); if (t === undefined) throw new Error(`ENOENT ${s}`); files.set(d, t) },
     mkdirp: () => {},
@@ -223,12 +230,12 @@ describe('autosave write failures', () => {
         // A throw out of the timer callback would surface here.
         await vi.advanceTimersByTimeAsync(debounceMs)
         expect(io.files.get(target)).toBe(GOOD)
-        expect(io.files.has(target + ATOMIC_TEMP_SUFFIX)).toBe(false)
+        expect([...io.files.keys()]).toEqual([target])
         expect(warn).toHaveBeenCalled()
         // No further edit: the retry comes from autosave itself, within the interval.
         await vi.advanceTimersByTimeAsync(autosaveMaxWaitMs(actor.snapshot().settings))
         expect(io.files.get(target)).toBe(serializeProjectToJson(actor.snapshot()))
-        expect(io.files.has(target + ATOMIC_TEMP_SUFFIX)).toBe(false)
+        expect([...io.files.keys()]).toEqual([target])
       } finally { ctl.stop(); warn.mockRestore() }
     },
   )
@@ -511,6 +518,78 @@ describe('autosave save state', () => {
   })
 })
 
+describe('edits and saves while a timer write is on its way', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  const target = `/ws/${PROJECT_FILE}`, temp = `/ws/${AUTOSAVE_TEMP}`
+
+  /** A device that answers when the test says so. */
+  async function onItsWay() {
+    const fs = memFs()
+    const device: { text: string; done: () => void; fail: (error: Error) => void }[] = []
+    fs.writeSynced = (p, text) => new Promise((resolve, reject) => {
+      device.push({ text, done: () => { fs.files.set(p, text); resolve() }, fail: reject })
+    })
+    fs.rename = (from, to) => { fs.files.set(to, fs.files.get(from)!); fs.files.delete(from) }
+    const s = setup({ fs })
+    const text = () => serializeProjectToJson(s.actor.snapshot())
+    s.ctl.start()
+    s.actor.dispatch('add_track', {})
+    await vi.advanceTimersByTimeAsync(500)
+    expect(device).toHaveLength(1)
+    return { ...s, device, text, settle: () => vi.advanceTimersByTimeAsync(0) }
+  }
+
+  it('counts the edits as unsaved until the file has taken its place', async () => {
+    const s = await onItsWay()
+    expect(s.ctl.unsaved()).toBe(true)
+    expect(s.fs.files.has(target)).toBe(false)
+    s.device[0].done(); await s.settle()
+    expect(s.ctl.unsaved()).toBe(false)
+    expect(s.fs.files.get(target)).toBe(s.text())
+    expect(s.fs.files.has(temp)).toBe(false)
+    s.ctl.stop()
+  })
+
+  it('writes an edit made meanwhile next, one write at a time', async () => {
+    const s = await onItsWay()
+    const first = s.text()
+    s.actor.dispatch('add_track', {})
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(s.device).toHaveLength(1)
+    s.device[0].done(); await s.settle()
+    expect(s.fs.files.get(target)).toBe(first)
+    expect(s.ctl.unsaved()).toBe(true)
+    expect(s.device[1].text).toBe(s.text())
+    s.device[1].done(); await s.settle()
+    expect(s.fs.files.get(target)).toBe(s.text())
+    expect(s.ctl.unsaved()).toBe(false)
+    s.ctl.stop()
+  })
+
+  it.each(['done', 'fail'] as const)('a forced save is not undone by the older write it overtook (%s)', async (end) => {
+    const s = await onItsWay()
+    s.actor.dispatch('add_track', {})
+    s.ctl.forceFlush()
+    expect(s.ctl.unsaved()).toBe(false)
+    if (end === 'done') s.device[0].done(); else s.device[0].fail(errno('ENOSPC'))
+    await s.settle()
+    expect(s.fs.files.get(target)).toBe(s.text())
+    expect(s.fs.files.has(temp)).toBe(false)
+    expect(s.ctl.unsaved()).toBe(false)
+    s.ctl.stop()
+  })
+
+  it.each(['hold', 'stop'] as const)('nothing takes the project file\'s place after a %s', async (end) => {
+    const s = await onItsWay()
+    s.ctl[end]()
+    s.device[0].done(); await s.settle()
+    expect(s.fs.files.size).toBe(0)
+    s.ctl.stop()
+  })
+})
+
 describe('autosave hold, the span of a workspace replacement', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
@@ -546,19 +625,19 @@ describe('autosave hold, the span of a workspace replacement', () => {
     ctl.stop()
   })
 
-  it('owes the disk what changed during the hold when the project stayed', () => {
+  it('owes the disk what changed during the hold when the project stayed', async () => {
     const { actor, ctl, projectWrites } = held()
     ctl.hold()
     actor.dispatch('add_track', {})
     ctl.release(true)
     expect(ctl.unsaved()).toBe(true)
-    vi.runOnlyPendingTimers()
+    await vi.runOnlyPendingTimersAsync()
     expect(projectWrites()).toBe(1)
     expect(ctl.unsaved()).toBe(false)
     ctl.stop()
   })
 
-  it('keeps an edit the opening flush failed to write, and retries it only after the hold', () => {
+  it('keeps an edit the opening flush failed to write, and retries it only after the hold', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { actor, ctl, write, projectWrites } = held()
     actor.dispatch('add_track', {})
@@ -568,7 +647,7 @@ describe('autosave hold, the span of a workspace replacement', () => {
     vi.advanceTimersByTime(60 * 60 * 1000)
     expect(projectWrites()).toBe(1)
     ctl.release(true)
-    vi.advanceTimersByTime(60 * 60 * 1000)
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
     expect(projectWrites()).toBe(2)
     expect(ctl.unsaved()).toBe(false)
     ctl.stop()

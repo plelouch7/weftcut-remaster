@@ -96,7 +96,9 @@ describe('createTsActorHost — persistence-route integration', () => {
         return vfs[p]!
       },
       writeFile: (p: string, t: string) => { vfs[p] = t },
-      rename: (a: string, b: string) => { vfs[b] = vfs[a]!; delete vfs[a] },
+      writeSynced: async (p: string, t: string) => { vfs[p] = t },
+      // Through `writeFile`, so a test that replaces it sees a timer write land.
+      rename(a: string, b: string) { this.writeFile(b, vfs[a]!); delete vfs[a] },
       mkdirp: (d: string) => { dirsMade.add(d) },
       copyFile: (s: string, d: string) => { vfs[d] = vfs[s]! },
       readdir: (d: string) => Object.keys(vfs).filter((k) => k.startsWith(d + '/') && k.slice(d.length + 1).indexOf('/') === -1).map((k) => k.slice(d.length + 1)),
@@ -659,6 +661,7 @@ describe('createTsActorHost — persistence-route integration', () => {
       exists: existsSync,
       readFile: (p) => readFileSync(p, 'utf8'),
       writeFile: (p, text) => writeFileSync(p, text, 'utf8'),
+      writeSynced: async (p, text) => writeFileSync(p, text, 'utf8'),
       mkdirp: (p) => { mkdirSync(p, { recursive: true }) },
       copyFile: copyFileSync,
       readdir: readdirSync,
@@ -1003,7 +1006,7 @@ describe('createTsActorHost — persistence-route integration', () => {
         const MID = '00000000-0000-0000-0000-0000000000ab'
         const item = mediaItemTemplate(MID, 'Video', 4_000_000)
         expect(t.host.actor.dispatch('add_media_item', { media: item }).ok).toBe(true)
-        vi.advanceTimersByTime(10 * 60 * 1000)
+        await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
         expect(t.host.hasUnsavedEdits()).toBe(false)
         // The workspace slot names the next folder; the actor still holds the first project.
         t.deps.napi.commitWorkspace = async (p) => { await commit(p); await new Promise<void>((r) => { resume = r }) }
@@ -1012,7 +1015,7 @@ describe('createTsActorHost — persistence-route integration', () => {
         // poolFiles confirming a file of the outgoing project: a write-back `replacing` does not gate.
         expect(t.host.actor.dispatch('set_media_workspace_paths', { media: MID, paths: {
           path_abs: item.path_abs, path_rel: item.path_rel, file_hash_blake3: item.file_hash_blake3, file_size: item.file_size, file_mtime: 1 } }).ok).toBe(true)
-        vi.advanceTimersByTime(10 * 60 * 1000)
+        await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
         resume!()
         const next = await opening
         expect(next).not.toBe(first)

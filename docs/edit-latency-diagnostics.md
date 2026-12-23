@@ -54,7 +54,7 @@ IDs are emitted. At most four observation windows run concurrently.
 | `renderer.refresh / summary_ipc` | Waiting for that reply, incl. IPC and main queuing; `patches` is its size, absent for a whole projection ([ADR 0157](adr/0157-a-publication-crosses-as-a-difference.md)) |
 | `renderer.refresh / store_apply` | Synchronous store/index/selection work, before React render |
 | `store_apply_to_two_raf` | Two rAF opportunities after applying; does not prove pixels were presented |
-| `main.autosave / serialize`, `write_file`, `backup_and_gc` | Actual save costs |
+| `main.autosave / serialize`, `write_file`, `backup_and_gc` | Actual save costs; `write_file` is spent on another thread, except in `main.force_save` |
 | `main.autosave / timerLateMs` | Lateness of the autosave timer (500 ms debounce, or the interval deadline under continuous edits) — event-loop contention, not write time |
 | `renderer.frames` | 2 s window from invocation: max rAF gap and offset, gaps > 50 ms, long tasks, visibility |
 

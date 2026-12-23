@@ -12,6 +12,8 @@ import { ownProcessTree, closeProcessTree } from '../../lib/process-cleanup.mjs'
 /// renderer's `ExportState` mirror field by field (labels, progress.frame,
 /// step), and a rename there must fail HERE at type-check time rather than
 /// freeze a cursor and surface as a STALLED export one budget later.
+import { ATOMIC_TEMP_SUFFIX } from '../../../src/main/atomicWrite'
+import { AUTOSAVE_TEMP } from '../../../src/main/state/autosave'
 import type { ExportState } from '../../../src/renderer/panels/ExportPanel'
 import type { CompositionSummary, ProjectSummary as ProjectSummaryWire } from '../../../src/main/state/summary'
 
@@ -116,6 +118,16 @@ export function tmpDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   mintedTmpDirs.add(dir)
   return dir
+}
+
+/// Makes every write of `projectFile` fail until `unblock` is called or, for a
+/// forced save alone, `forced` is removed: a DIRECTORY stands where each kind of
+/// save puts its temp file, and opening one for writing fails on every OS.
+export function blockSaves(projectFile: string): { forced: string; unblock: () => void } {
+  const forced = projectFile + ATOMIC_TEMP_SUFFIX
+  const dirs = [forced, path.join(path.dirname(projectFile), AUTOSAVE_TEMP)]
+  for (const dir of dirs) fs.mkdirSync(dir)
+  return { forced, unblock: () => { for (const dir of dirs) fs.rmSync(dir, { recursive: true }) } }
 }
 
 /// Export-fidelity SSIM floor for the 1:1 export gates. Default 0.8; a CI leg

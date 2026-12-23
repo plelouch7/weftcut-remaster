@@ -45,6 +45,7 @@ function host(recents: { parent?: string | null } = {}) {
     exists: (p: string) => p in vfs || dirs.has(p),
     readFile: (p: string) => { if (!(p in vfs)) throw new Error(`vfs: ${p}`); return vfs[p]! },
     writeFile: (p: string, t: string) => { vfs[p] = t },
+    writeSynced: async (p: string, t: string) => { vfs[p] = t },
     mkdirp: (d: string) => { dirs.add(d) },
     copyFile: (s: string, d: string) => { vfs[d] = vfs[s]! },
     readdir: (d: string) => Object.keys(vfs).filter((k) => k.startsWith(d + '/')).map((k) => k.slice(d.length + 1)),

@@ -768,12 +768,16 @@ folder while the outgoing project is still in memory. Before the swap, pending
 copies into `Fonts/` finish (the work pill shows them); a copy is written as a
 `.part` file and renamed, so one cut short leaves no partial font.
 
-Every write of `project.wcpr` (autosave, Save As, New, the pre-upgrade copy)
+Every forced write of `project.wcpr` (Save As, New, the pre-upgrade copy)
 writes `project.wcpr.tmp` beside it, flushes it to disk, renames it over the
 target and flushes the folder entry (`main/atomicWrite.ts`, except on Windows),
-so an interrupted or failed write leaves the previous file whole. A failed autosave keeps the edits unsaved and retries
+so an interrupted or failed write leaves the previous file whole. A timer's autosave
+goes the same way through `project.wcpr.autosave.tmp`, but the addon writes and
+flushes that file on another thread, so edits and playback go on meanwhile; its
+edits stay unsaved until the rename, and a forced write that comes first drops
+it. A failed autosave keeps the edits unsaved and retries
 within the interval; an explicit save reports the failure to its caller. A
-leftover `project.wcpr.tmp` from a crash is harmless and is replaced by the next
+leftover `.tmp` file from a crash is harmless and is replaced by the next
 write.
 
 When saving keeps failing, the user is told. The project counts as **failing to save**

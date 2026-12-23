@@ -20,6 +20,7 @@ function makeHost() {
     exists: (p: string) => p in vfs || dirs.has(p),
     readFile: (p: string) => { if (!(p in vfs)) throw new Error(`vfs: no ${p}`); return vfs[p]! },
     writeFile: (p: string, t: string) => { vfs[p] = t },
+    writeSynced: async (p: string, t: string) => { vfs[p] = t },
     rename: (a: string, b: string) => { vfs[b] = vfs[a]!; delete vfs[a] },
     mkdirp: (d: string) => { dirs.add(d) },
     copyFile: (s: string, d: string) => { vfs[d] = vfs[s]! },

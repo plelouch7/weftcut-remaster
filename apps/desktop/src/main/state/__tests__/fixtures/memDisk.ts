@@ -28,7 +28,7 @@ export interface MemDisk {
   refuse: { clone?: string; link?: string; copy?: (src: string) => string | null }
   /** Every content-fs call, in order: `clone`, `link`, `copy`, `utimes`. */
   log: string[]
-  fs: OrchestratorFs & { copyFile(src: string, dst: string): void; readdir(dir: string): string[]; rename(a: string, b: string): void }
+  fs: OrchestratorFs & { copyFile(src: string, dst: string): void; readdir(dir: string): string[]; rename(a: string, b: string): void; writeSynced(path: string, text: string): Promise<void> }
   contentFs: ProjectContentFs
   poolFs: { stat(p: string): FileStat | null; statAsync(p: string): Promise<FileStat | null> }
 }
@@ -136,6 +136,7 @@ export function memDisk(): MemDisk {
       exists: (p) => entries.has(norm(p)),
       readFile: (p) => { const e = file(p); if (!e) throw errno('ENOENT'); return e.inode.data },
       writeFile: (p, t) => { mkdirp(path.posix.dirname(p)); newFile(p, t) },
+      writeSynced: async (p, t) => { newFile(p, t) },
       mkdirp,
       rm: (p) => { const e = file(p); if (e) entries.delete(norm(p)) },
       copyFile: (s, d) => { const e = file(s); if (!e) throw errno('ENOENT'); newFile(d, e.inode.data) },

@@ -126,7 +126,7 @@ import { MODEL_EVENTS, isCloudBackend, speechModelLanguages, type ModelUseReques
 import { stalledEncoderLimitMs } from './exportE2EStall.js'
 
 const require_ = createRequire(import.meta.url)
-const { Backend, jobsConfigureQuickProxies, guardProcess, releaseProcess } = require_('@weftcut/core') as typeof import('@weftcut/core')
+const { Backend, jobsConfigureQuickProxies, guardProcess, releaseProcess, writeSynced } = require_('@weftcut/core') as typeof import('@weftcut/core')
 
 let backend: import('@weftcut/core').Backend | null = null
 // E2E builds only (exportE2EStall.ts). A production build folds the flag to
@@ -834,6 +834,10 @@ void app.whenReady().then(async () => {
     exists: (p: string) => fs.existsSync(p),
     readFile: (p: string) => fs.readFileSync(p, 'utf8'),
     writeFile: (p: string, t: string) => writeFileAtomic(nodeAtomicWriteIo, p, t),
+    writeSynced: async (p: string, t: string) => {
+      const fault = await writeSynced(p, t)
+      if (fault) throw Object.assign(new Error(fault.message), { code: fault.code })
+    },
     mkdirp: (d: string) => { fs.mkdirSync(d, { recursive: true }) },
     copyFile: (s: string, d: string) => fs.copyFileSync(s, d),
     readdir: (d: string) => fs.readdirSync(d) as string[],

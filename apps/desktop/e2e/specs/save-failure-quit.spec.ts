@@ -1,18 +1,16 @@
 import { test, expect, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { invokeCmd, launchApp, newProject, summary, tmpDir, type App } from './helpers/driver'
+import { blockSaves, invokeCmd, launchApp, newProject, summary, tmpDir, type App } from './helpers/driver'
 import { AUTOSAVE_INTERVAL_MIN_SECS, SAVE_STATUS_CHANNEL, type SaveStatus } from '../../src/shared/save-status'
 import { MOTIF_BAKE_READY_EVENT } from '../../src/shared/motifs/baking'
-import { ATOMIC_TEMP_SUFFIX } from '../../src/main/atomicWrite'
 import { QUIT_SAVE_CHOICES, quitSaveDialog, type QuitSaveChoice } from '../../src/main/quitSave'
 import enUS from '../../src/renderer/i18n/locales/en-US'
 
 // Quitting a project that cannot be saved (docs/data-model.md § Saving): the
 // question the quit asks, and on which window, what each answer leaves on disk
 // and running, that opening alone is not unsaved, and the Save failed popover's
-// Open folder. Saves fail as in save-failure-status.spec.ts: a directory where
-// atomicWrite puts its temp file.
+// Open folder. Saves fail through `blockSaves` (helpers/driver.ts).
 //
 // The native dialog and the file manager are replaced in main: a test can
 // answer neither, and a real opener on a headless runner wedges the quit.
@@ -47,8 +45,6 @@ function layerIds(projectFile: string): string[] {
 interface FastAutosaveProject {
   dir: string
   projectFile: string
-  /** Made a directory, it makes every write of `projectFile` fail. */
-  blocker: string
 }
 
 /** A project with the shortest autosave interval, so the Save failed state turns
@@ -63,7 +59,7 @@ async function writeFastAutosaveProject(page: Page): Promise<FastAutosaveProject
   const projectFile = path.join(dir, 'project.wcpr')
   fs.mkdirSync(dir)
   fs.writeFileSync(projectFile, JSON.stringify(seed))
-  return { dir, projectFile, blocker: projectFile + ATOMIC_TEMP_SUFFIX }
+  return { dir, projectFile }
 }
 
 async function openProject(page: Page, dir: string): Promise<void> {
@@ -187,8 +183,8 @@ test('a quit that cannot save asks first: Cancel keeps the app editing, Retry on
   const { app, page } = await launchApp()
   const record = test.info().outputPath('quit-dialog.jsonl')
   try {
-    const { projectFile, blocker } = await openFastAutosaveProject(page)
-    fs.mkdirSync(blocker)
+    const { projectFile } = await openFastAutosaveProject(page)
+    const { forced: blocker } = blockSaves(projectFile)
     const first = await addLayer(page)
     const pill = page.getByTestId('save-failed-pill')
     await expect(pill).toBeVisible({ timeout: PILL_WITHIN_MS })
@@ -234,8 +230,8 @@ test('Quit Without Saving quits and leaves the last good project.wcpr untouched'
   const { app, page } = await launchApp()
   const record = test.info().outputPath('quit-dialog.jsonl')
   try {
-    const { projectFile, blocker } = await openFastAutosaveProject(page)
-    fs.mkdirSync(blocker)
+    const { projectFile } = await openFastAutosaveProject(page)
+    const { forced: blocker } = blockSaves(projectFile)
     const unsaved = await addLayer(page)
     const lastGood = fs.readFileSync(projectFile)
     expect(layerIds(projectFile)).not.toContain(unsaved)
@@ -260,8 +256,8 @@ test('a quit with nothing unsaved asks nothing, even when the save fails', async
   const { app, page } = await launchApp()
   const record = test.info().outputPath('quit-dialog.jsonl')
   try {
-    const { blocker } = await openFastAutosaveProject(page)
-    fs.mkdirSync(blocker)
+    const { projectFile } = await openFastAutosaveProject(page)
+    blockSaves(projectFile)
 
     await answerQuitDialog(app, record, 'discard')
     await quitToExit(app)
@@ -278,8 +274,8 @@ test('a project opened where no save can land, and not edited, never shows Save 
   const { app, page } = await launchApp()
   const record = test.info().outputPath('quit-dialog.jsonl')
   try {
-    const { dir, blocker } = await writeFastAutosaveProject(page)
-    fs.mkdirSync(blocker)
+    const { dir, projectFile } = await writeFastAutosaveProject(page)
+    blockSaves(projectFile)
     await openProject(page, dir)
 
     // A quiet window (e2e/README.md § Waiting inside a spec): what must not
@@ -310,8 +306,8 @@ test('closing the editor asks even with another window open; Cancel keeps both, 
   const { app, page } = await launchApp()
   const record = test.info().outputPath('quit-dialog.jsonl')
   try {
-    const { blocker } = await openFastAutosaveProject(page)
-    fs.mkdirSync(blocker)
+    const { projectFile } = await openFastAutosaveProject(page)
+    blockSaves(projectFile)
     const unsaved = await addLayer(page)
     await answerQuitDialog(app, record, 'cancel')
     await page.evaluate((label) => (window as unknown as { api: { win: { create(l: string, o: unknown): Promise<void> } } })
@@ -385,8 +381,8 @@ test("the Save failed popover's Open folder opens the project folder", async () 
   test.setTimeout(120_000 + PILL_WITHIN_MS)
   const { app, page } = await launchApp()
   try {
-    const { dir, blocker } = await openFastAutosaveProject(page)
-    fs.mkdirSync(blocker)
+    const { dir, projectFile } = await openFastAutosaveProject(page)
+    blockSaves(projectFile)
     await addLayer(page)
     const pill = page.getByTestId('save-failed-pill')
     await expect(pill).toBeVisible({ timeout: PILL_WITHIN_MS })
