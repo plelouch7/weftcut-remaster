@@ -40,6 +40,8 @@ which rewrites it needed.
   historical step.
 - **The runner owns the stamp and the clone.** It writes `schema_version` after
   each step and clones the input once, so a throwing step leaves the original.
+  The open gives up its freshly parsed object (`ownsWire`) and skips the clone:
+  its original is the text.
 - **Upgrade is in memory; the original bytes are kept.** `project.wcpr` is
   rewritten by the first autosave. Before the workspace swap, opening writes and
   verifies a byte-identical `project.pre-v{n}.json` beside it (identical bytes

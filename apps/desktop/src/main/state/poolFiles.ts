@@ -30,8 +30,8 @@ export interface MediaFiles {
 export interface PoolFilesFs {
   /** null when no regular file is readable there. */
   stat(path: string): FileStat | null
-  /** The same off the main thread; never rejects. */
-  statAsync(path: string): Promise<FileStat | null>
+  /** The same for many paths at once, in their order, off the main thread. */
+  statAll(paths: string[]): Promise<(FileStat | null)[]>
 }
 
 export interface PoolFilesDeps extends PoolFilesFs {
@@ -41,16 +41,15 @@ export interface PoolFilesDeps extends PoolFilesFs {
    *  so the screen passes again without reading them. */
   confirmed(item: MediaItem, mtimeSecs: number): void
   /** A fact already handed out is no longer true: what was published from it
-   *  is stale. A fresh `read` calls it before returning. */
+   *  is stale. */
   changed(): void
 }
 
 export interface PoolFiles {
   /** Every item's files, as a lookup that touches no disk. Reads the files of
-   *  items not seen before, or changed in the model since; `fresh` reads them
-   *  all again, for a reader about to use them (export). An item outside
+   *  items not seen before, or changed in the model since. An item outside
    *  `pool` reads as missing. */
-  read(pool: Record<string, MediaItem>, fresh?: boolean): (item: MediaItem) => MediaFiles
+  read(pool: Record<string, MediaItem>): (item: MediaItem) => MediaFiles
   /** What the item's source is now, from a fresh stat, waiting for the read of
    *  its bytes when only the mtime differs: what a reader of the bytes asks. */
   settle(item: MediaItem): Promise<SourceState>
@@ -59,6 +58,10 @@ export interface PoolFiles {
   /** Read every known item's files again off the main thread; one run at a
    *  time, and a call during a run queues one more. */
   refresh(): Promise<void>
+  /** Read `pool`'s files off the main thread and forget every other item, so
+   *  the first `read` of a project just opened touches no disk. Never rejects:
+   *  what it could not read is a first sight. */
+  restart(pool: Record<string, MediaItem>): Promise<void>
   /** Forget every item: the next read is a first sight. */
   clear(): void
 }
@@ -107,11 +110,27 @@ export function createPoolFiles(deps: PoolFilesDeps): PoolFiles {
     return { item, source: deps.stat(item.path_abs), quick_proxy: there(s.quick_proxy), full_proxy: there(s.full_proxy), conform: there(s.conform) }
   }
 
-  async function readEntryAsync(item: MediaItem): Promise<Entry> {
-    const s = slots(item)
-    const paths = [item.path_abs, s.quick_proxy, s.full_proxy, s.conform]
-    const [source, quick, full, conform] = await Promise.all(paths.map((p) => (p ? deps.statAsync(p) : Promise.resolve(null))))
-    return { item, source: source ?? null, quick_proxy: quick != null, full_proxy: full != null, conform: conform != null }
+  let batch: { paths: string[]; found: Promise<(FileStat | null)[]> } | null = null
+  /** A stat off the main thread, one read for all those asked for in a turn:
+   *  an open settles the whole pool at once. */
+  async function statSoon(path: string): Promise<FileStat | null> {
+    if (batch === null) {
+      const paths: string[] = []
+      batch = { paths, found: Promise.resolve().then(() => { batch = null; return deps.statAll(paths) }) }
+    }
+    const { paths, found } = batch
+    const at = paths.push(path) - 1
+    return (await found)[at] ?? null
+  }
+
+  async function readEntries(items: MediaItem[]): Promise<Entry[]> {
+    const paths = items.map((item) => { const s = slots(item); return [item.path_abs, s.quick_proxy, s.full_proxy, s.conform] })
+    const found = await deps.statAll(paths.flat().filter((p): p is string => !!p))
+    let at = 0
+    return items.map((item, i) => {
+      const [source, quick, full, conform] = paths[i].map((p) => (p ? found[at++] ?? null : null))
+      return { item, source, quick_proxy: quick !== null, full_proxy: full !== null, conform: conform !== null }
+    })
   }
 
   function screen(item: MediaItem, facts: FileStat | null): { state: SourceState } | { key: string; mtimeSecs: number } {
@@ -156,10 +175,7 @@ export function createPoolFiles(deps: PoolFilesDeps): PoolFiles {
 
   async function refreshOnce(): Promise<void> {
     const taken = [...entries.values()]
-    // All at once: completions then arrive in batches per loop turn. Capping
-    // what is in flight wakes the loop once per stat, which costs the main
-    // thread several times the stats themselves.
-    const read = await Promise.all(taken.map((e) => readEntryAsync(e.item)))
+    const read = await readEntries(taken.map((e) => e.item))
     let moved = false
     taken.forEach((before, i) => {
       // Re-read synchronously meanwhile (the item changed, a settle, a
@@ -175,26 +191,20 @@ export function createPoolFiles(deps: PoolFilesDeps): PoolFiles {
   let again = false
 
   return {
-    read(pool, fresh = false) {
+    read(pool) {
       const files = new Map<string, MediaFiles>()
-      let moved = false
       for (const item of Object.values(pool)) {
         let e = entries.get(item.id)
-        if (e === undefined || e.item !== item || fresh) {
-          const next = readEntry(item)
-          if (e !== undefined && e.item === item && !sameFacts(e, next)) moved = true
-          entries.set(item.id, e = next)
-        }
+        if (e === undefined || e.item !== item) entries.set(item.id, e = readEntry(item))
         files.set(item.id, { source: sourceState(item, e.source), quick_proxy: e.quick_proxy, full_proxy: e.full_proxy, conform: e.conform })
       }
-      // Only a fresh read can find an item it already handed out changed.
-      if (moved) deps.changed()
       return (item) => files.get(item.id) ?? NOT_READ
     },
     async settle(item) {
-      const facts = deps.stat(item.path_abs)
       const e = entries.get(item.id)
-      if (e !== undefined && e.item === item && !sameStat(e.source, facts)) {
+      const facts = await statSoon(item.path_abs)
+      // An entry replaced meanwhile was read later than this.
+      if (e !== undefined && entries.get(item.id) === e && e.item === item && !sameStat(e.source, facts)) {
         entries.set(item.id, { ...e, source: facts })
         deps.changed()
       }
@@ -216,6 +226,13 @@ export function createPoolFiles(deps: PoolFilesDeps): PoolFiles {
         finally { refreshing = null }
       }
       return (refreshing = run())
+    },
+    async restart(pool) {
+      let read: Entry[] = []
+      try { read = await readEntries(Object.values(pool)) }
+      catch (error) { console.warn('[media] the pool files were not read ahead', error) }
+      entries.clear()
+      for (const e of read) entries.set(e.item.id, e)
     },
     clear() { entries.clear() },
   }

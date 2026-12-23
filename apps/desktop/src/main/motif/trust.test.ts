@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { composeMotifHtml, type Manifest } from '../../shared/motifs/catalog'
-import { encodeMotifZip } from './archive'
 import { builtinMotifs, motifRevision } from './authoring'
 import { newLineage } from './lineage'
 import { normalize } from './motifPackage'
@@ -268,9 +267,8 @@ describe('what seeing a revision earns', () => {
     received(outside, 'Card')
     const fromFolder = project.create({ kind: 'directory', path: outside }, {})
     expect(trust.trusted(fromFolder.entry.revision!)).toBe(false)
-    const zip = path.join(root, 'card.zip')
-    writeFileSync(zip, encodeMotifZip('card', [{ path: 'index.html', bytes: page('Zipped') }], newLineage()))
-    const fromZip = project.create({ kind: 'zip', path: zip }, { [fromFolder.id]: fromFolder.entry })
+    const zipped = { files: [{ path: 'index.html', bytes: page('Zipped') }], lineage: newLineage() }
+    const fromZip = project.create({ kind: 'zip', archive: zipped }, { [fromFolder.id]: fromFolder.entry })
     expect(trust.trusted(fromZip.entry.revision!)).toBe(false)
     // An untrusted revision never has a trusted child.
     const edited = project.applyChanges(fromZip.id, fromZip.entry.revision!, new Map([['a.txt', Buffer.from('a')]]))
@@ -280,14 +278,13 @@ describe('what seeing a revision earns', () => {
   it('trusts a ZIP this library exported, under its own id and under another when the project holds its own', () => {
     install('lower')
     const pkg = libraryPackage(library, [], 'lower')!
-    const zip = path.join(root, 'lower.zip')
-    writeFileSync(zip, encodeMotifZip('lower', pkg.files, pkg.uid))
-    const first = project.create({ kind: 'zip', path: zip }, {})
+    const exported = { files: [...pkg.files], lineage: pkg.uid }
+    const first = project.create({ kind: 'zip', archive: exported }, {})
     expect(first.id).toBe('lower')
     expect(trust.trusted(first.entry.revision!)).toBe(true)
     // Renamed beside it, the copy's manifest names its new id: other bytes,
     // trusted for the bytes it came as.
-    const beside = project.create({ kind: 'zip', path: zip }, { [first.id]: first.entry })
+    const beside = project.create({ kind: 'zip', archive: exported }, { [first.id]: first.entry })
     expect(beside.id).not.toBe('lower')
     expect(beside.entry.revision).not.toBe(first.entry.revision)
     expect(trust.trusted(beside.entry.revision!)).toBe(true)

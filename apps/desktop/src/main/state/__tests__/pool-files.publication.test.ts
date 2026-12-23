@@ -31,7 +31,7 @@ function makeHost() {
   const disk = new Map<string, FileStat>()
   const poolFs = {
     stat: vi.fn((p: string) => disk.get(p) ?? null),
-    statAsync: vi.fn(async (p: string) => disk.get(p) ?? null),
+    statAll: vi.fn(async (paths: string[]) => paths.map((p) => disk.get(p) ?? null)),
   }
   let wsDir: string | null = null
   const sent: { event: string; payload: unknown }[] = []
@@ -47,7 +47,7 @@ function makeHost() {
     statPath: () => ({ kind: 'file' as const, readable: true }),
     workspaceDir: () => wsDir,
   })
-  const fsCalls = () => poolFs.stat.mock.calls.length + poolFs.statAsync.mock.calls.length
+  const fsCalls = () => poolFs.stat.mock.calls.length + poolFs.statAll.mock.calls.length
   const changes = () => sent.filter((s) => s.event === 'project:changed').length
   return { host, disk, poolFs, fsCalls, changes }
 }
@@ -180,12 +180,19 @@ describe('pool files on the publication path', () => {
     t.host.stop()
   })
 
-  it('a workspace replacement forgets every file read', async () => {
+  it('a workspace replacement reads every file again before it publishes, off the main thread', async () => {
     const t = await openWithClips()
+    const gone = t.clips[1]!
+    t.disk.delete(gone.path_abs)
+    const read = t.poolFs.statAll.mock.calls.length
+    const waited = t.poolFs.stat.mock.calls.length
+    const changes = t.changes()
     await t.host.handleInvoke('project_save_as', { path: '/projects/Copy' })
-    const before = t.fsCalls()
-    t.host.publication()
-    expect(t.poolFs.stat.mock.calls.slice(before).map(([p]) => p)).toEqual(expect.arrayContaining(t.clips.map((c) => c.path_abs)))
+    expect(t.changes()).toBe(changes + 1)
+    expect(shown(t, gone.id).available).toBe(false)
+    expect(shown(t, t.clips[0]!.id).available).toBe(true)
+    expect(t.poolFs.statAll.mock.calls.slice(read).flatMap(([paths]) => paths)).toEqual(expect.arrayContaining(t.clips.map((c) => c.path_abs)))
+    expect(t.poolFs.stat.mock.calls.length).toBe(waited)
     t.host.stop()
   })
 })

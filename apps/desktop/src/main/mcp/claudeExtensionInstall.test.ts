@@ -1,7 +1,6 @@
 // The Claude Desktop extension the app writes (ADR 0187): the names Claude
 // keys it by, the binary it runs, a version that moves with its content and
-// nothing else, the bundle's files, and that a start rewrites it only when
-// it changed.
+// nothing else, and the bundle's files.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -110,30 +109,18 @@ describe('the bundle', () => {
 })
 
 describe('installClaudeExtension', () => {
-  it('writes the bundle into the profile and returns its path', () => {
-    const dest = installClaudeExtension({ cliPath })
+  it('writes the bundle into the profile and returns its path', async () => {
+    const written: Array<[string, Buffer]> = []
+    const dest = await installClaudeExtension({ cliPath }, async (into, all) => {
+      for (const { path: rel, content } of all) written.push([path.join(into, rel), content])
+    })
     expect(dest).toBe(path.join(profile, 'with space', 'claude-desktop', 'weftcut.mcpb'))
-    expect(fs.readFileSync(dest!).equals(Buffer.from(claudeExtensionBundle({ cliPath })))).toBe(true)
+    expect(written).toHaveLength(1)
+    expect(written[0]![0]).toBe(dest)
+    expect(written[0]![1].equals(Buffer.from(claudeExtensionBundle({ cliPath })))).toBe(true)
   })
 
-  it('leaves an equal bundle untouched, and replaces one that differs', () => {
-    const dest = installClaudeExtension({ cliPath })!
-    const inode = fs.statSync(dest).ino
-    expect(installClaudeExtension({ cliPath })).toBe(dest)
-    expect(fs.statSync(dest).ino).toBe(inode)
-
-    // A rewrite renames a new file into place.
-    fs.writeFileSync(dest, 'stale')
-    const stale = fs.statSync(dest).ino
-    installClaudeExtension({ cliPath })
-    expect(fs.statSync(dest).ino).not.toBe(stale)
-    expect(fs.readFileSync(dest).equals(Buffer.from(claudeExtensionBundle({ cliPath })))).toBe(true)
-  })
-
-  it('answers null when the bundle cannot be written', () => {
-    // A file where the folder should be.
-    fs.mkdirSync(path.join(profile, 'with space'), { recursive: true })
-    fs.writeFileSync(path.join(profile, 'with space', 'claude-desktop'), '')
-    expect(installClaudeExtension({ cliPath })).toBeNull()
+  it('answers null when the bundle cannot be written', async () => {
+    expect(await installClaudeExtension({ cliPath }, () => Promise.reject(new Error('disk full')))).toBeNull()
   })
 })

@@ -126,7 +126,10 @@ import { MODEL_EVENTS, isCloudBackend, speechModelLanguages, type ModelUseReques
 import { stalledEncoderLimitMs } from './exportE2EStall.js'
 
 const require_ = createRequire(import.meta.url)
-const { Backend, jobsConfigureQuickProxies, guardProcess, releaseProcess, writeSynced } = require_('@weftcut/core') as typeof import('@weftcut/core')
+const { Backend, jobsConfigureQuickProxies, guardProcess, releaseProcess, writeSynced,
+  installCli, installSkills: mirrorSkills, writeCompanionFiles, hashPackageFiles, encodeMotifZip, decodeMotifZip,
+  statPaths, walkFolder, listEntry, copyEntry,
+} = require_('@weftcut/core') as typeof import('@weftcut/core')
 
 let backend: import('@weftcut/core').Backend | null = null
 // E2E builds only (exportE2EStall.ts). A production build folds the flag to
@@ -385,7 +388,7 @@ async function createWindow(): Promise<BrowserWindow> {
   quitWithEditor(win)
   // Back from elsewhere, where the user may have changed a pool file or a
   // derivative: the summary says so if they did (ADR 0153).
-  win.on('focus', () => { void tsHost?.poolFiles.refresh() })
+  win.on('focus', () => { tsHost?.poolFiles.refresh().catch((error: unknown) => { console.warn('[media] pool files not read again', error) }) })
 
   // Forward the fullscreen state so the renderer can drop its self-drawn window
   // edge (base.css .app-window-fullscreen) while the window owns the screen.
@@ -828,6 +831,10 @@ void app.whenReady().then(async () => {
   // (snap.ts contract).
   await initEval()
 
+  const throwFault = (fault: { code?: string | null; message: string } | null | undefined): void => {
+    if (fault) throw Object.assign(new Error(fault.message), { code: fault.code })
+  }
+
   // Node fs adapter — satisfies both OrchestratorFs and AutosaveFs. Their
   // `writeFile` replaces the project file whole, so it is the atomic write.
   const nodeFs = {
@@ -835,8 +842,7 @@ void app.whenReady().then(async () => {
     readFile: (p: string) => fs.readFileSync(p, 'utf8'),
     writeFile: (p: string, t: string) => writeFileAtomic(nodeAtomicWriteIo, p, t),
     writeSynced: async (p: string, t: string) => {
-      const fault = await writeSynced(p, t)
-      if (fault) throw Object.assign(new Error(fault.message), { code: fault.code })
+      throwFault(await writeSynced(p, t))
     },
     mkdirp: (d: string) => { fs.mkdirSync(d, { recursive: true }) },
     copyFile: (s: string, d: string) => fs.copyFileSync(s, d),
@@ -852,38 +858,33 @@ void app.whenReady().then(async () => {
   const statFile = (p: string) => { try { return fileStat(fs.statSync(p, { throwIfNoEntry: false })) } catch { return null } }
   const poolFs = {
     stat: statFile,
-    // The callback form: fs.promises.stat costs the main thread several times
-    // as much per call, which a focus refresh pays once per pool path.
-    statAsync: (p: string) => new Promise<ReturnType<typeof fileStat>>((resolve) => fs.stat(p, (error, s) => resolve(error ? null : fileStat(s)))),
+    statAll: async (paths: string[]) => (await statPaths(paths)).map((s) => (s?.isFile ? { size: s.size, mtimeSecs: s.mtimeSecs } : null)),
   }
 
   // Directory-scan/stat/rename shell for the open-time media relink self-heal.
   const relinkFs = {
     exists: (p: string) => fs.existsSync(p),
-    walk: (root: string) => {
-      const found: { segments: string[]; abs: string; size: number }[] = []
-      const visit = (d: string, segments: string[]) => {
-        let entries: fs.Dirent[]
-        try { entries = fs.readdirSync(d, { withFileTypes: true }) } catch { return }
-        for (const e of entries) {
-          if (e.name.startsWith('.') || e.name.endsWith('.tmp')) continue
-          const abs = path.join(d, e.name)
-          // Dirent types come from lstat: a symlink is neither a file nor a
-          // folder here, so the walk never leaves Media/.
-          if (e.isDirectory()) visit(abs, [...segments, e.name])
-          else if (e.isFile()) {
-            const s = statFile(abs)
-            if (s) found.push({ segments: [...segments, e.name], abs, size: s.size })
-          }
-        }
-      }
-      visit(root, [])
-      return found
-    },
+    existAll: async (paths: string[]) => (await statPaths(paths)).map((s) => s != null),
+    walk: (dir: string) => walkFolder(dir),
     statFile,
     rename: (from: string, to: string) => {
       fs.mkdirSync(path.dirname(to), { recursive: true })
       fs.renameSync(from, to)
+    },
+  }
+
+  // The files Save As, a pack and an upgrade carry.
+  const contentFs = {
+    ...fs.promises,
+    listEntry: async (p: string, scratch: boolean) => {
+      const { files, fault } = await listEntry(p, scratch)
+      throwFault(fault)
+      return files
+    },
+    copyEntry: async (from: string, to: string, { link = false, keep = false }: { link?: boolean; keep?: boolean }) => {
+      const { files, fault } = await copyEntry(from, to, link, keep)
+      throwFault(fault)
+      return files
     },
   }
 
@@ -1164,6 +1165,7 @@ void app.whenReady().then(async () => {
       builtin: app.isPackaged ? path.join(process.resourcesPath, 'styles', 'builtin') : path.join(import.meta.dirname, '../../src/shared/styles/builtin'),
       user: path.join(dataRoot.dataRoot, 'taste', 'styles'),
     },
+    hashFiles: hashPackageFiles,
     computeJobs,
     onWorkspaceChanging: () => {
       viewer?.stop()
@@ -1198,7 +1200,7 @@ void app.whenReady().then(async () => {
     poolFs,
     fs: nodeFs,
     relinkFs,
-    contentFs: fs.promises,
+    contentFs,
     join: path.join,
     packNative: {
       invoke: (cmd, argsJson) => backend!.invoke(cmd, argsJson),
@@ -1246,6 +1248,7 @@ void app.whenReady().then(async () => {
     onTrustRevoked: () => motifCapturer?.trustRevoked(),
     rewatchProjectMotif: (id) => projectMotifWatcher?.forget(id),
     motifStore,
+    motifZip: { encode: (id, files, lineage) => encodeMotifZip(id, [...files], lineage), decode: decodeMotifZip },
     motifBuiltins,
     appSettings,
     viewState,
@@ -1460,15 +1463,19 @@ void app.whenReady().then(async () => {
 
   // Refresh <userData>/cli/: the `weftcut` binary a client config names, and
   // the record of how to start this app again (ADR 0165, docs/mcp.md).
-  const { cliBinaryName, installCli, launchRecord, shippedCliDir } = await import('./mcp/cliInstall.js')
-  const cliPath = installCli({
-    source: path.join(
+  // The window does not wait for this nor for the skills below; what hands out
+  // their paths does.
+  const { LEGACY_SHIM_NAME, cliBinaryName, launchRecord, launchRecordText, shippedCliDir } = await import('./mcp/cliInstall.js')
+  const { installDshPlugin } = await import('./mcp/dshPluginInstall.js')
+  const { installClaudeExtension } = await import('./mcp/claudeExtensionInstall.js')
+  const cliDest = path.join(app.getPath('userData'), 'cli', cliBinaryName(process.platform))
+  const cliInstalled = installCli(
+    path.join(
       shippedCliDir({ isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, mainDir: import.meta.dirname }),
       cliBinaryName(process.platform),
     ),
-    userDataDir: app.getPath('userData'),
-    platform: process.platform,
-    launch: launchRecord({
+    cliDest,
+    launchRecordText(launchRecord({
       execPath: process.execPath,
       appImage: process.env.APPIMAGE,
       platform: process.platform,
@@ -1476,24 +1483,28 @@ void app.whenReady().then(async () => {
       userDataDir: app.getPath('userData'),
       userDataSwitch: app.commandLine.hasSwitch('user-data-dir'),
       version: app.getVersion(),
-    }),
+    })),
+    LEGACY_SHIM_NAME,
+  ).then((installed) => installed ? cliDest : null, (error: unknown) => {
+    console.warn('[mcp] could not install the weftcut binary', error)
+    return null
   })
   // Refresh <userData>/dsh-plugin/ and <userData>/claude-desktop/weftcut.mcpb:
   // the DeepSeek Harness plugin and the Claude Desktop extension whose entries
   // run the binary above (ADRs 0183, 0187). Without a binary they would name
   // nothing.
-  if (cliPath !== null) {
-    const { installDshPlugin } = await import('./mcp/dshPluginInstall.js')
-    installDshPlugin({ cliPath, version: app.getVersion() })
-    const { installClaudeExtension } = await import('./mcp/claudeExtensionInstall.js')
-    installClaudeExtension({ cliPath })
-  }
+  const companionsInstalled = cliInstalled.then(async (cliPath) => {
+    if (cliPath === null) return
+    await Promise.all([
+      installDshPlugin({ cliPath, version: app.getVersion() }, writeCompanionFiles),
+      installClaudeExtension({ cliPath }, writeCompanionFiles),
+    ])
+  })
   // Refresh <userData>/skills/ from the bundle so the folder the Settings panel
   // points the user at always matches this app version. Unlike the binary
   // above it is not used in place: it exists to be copied into an agent
   // client's own skills directory.
   const { installSkills } = await import('./mcp/skillsInstall.js')
-  let skills = installSkills(skillsSource)
   /// Bring `startupNotices` in line with the latest install attempt: at most one
   /// agent-skill row, and none once the app's copy is current.
   ///
@@ -1502,7 +1513,7 @@ void app.whenReady().then(async () => {
   /// dev session. In a packaged build both gates that make this unreachable have
   /// failed, so it is an error the user needs surfaced whether or not they ever
   /// open that panel.
-  const syncSkillNotice = () => {
+  const syncSkillNotice = (skills: Awaited<ReturnType<typeof installSkills>>) => {
     const at = startupNotices.findIndex((n) => n.code.startsWith('agent_skill_'))
     if (at >= 0) startupNotices.splice(at, 1)
     if (skills.state === 'current') return
@@ -1514,12 +1525,11 @@ void app.whenReady().then(async () => {
         : { level: 'error', code: 'agent_skill_unavailable' },
     )
   }
-  syncSkillNotice()
   /// Forget dismissals whose notice no longer stands, so a notice that comes
-  /// back later shows again. Runs wherever the notice set settles: here at
-  /// startup, before the first window exists, and after each skill reinstall.
-  /// The startup call must stay below every `startupNotices.push`: a notice
-  /// pushed after it would lose its dismissal on every launch.
+  /// back later shows again. Runs wherever the notice set settles: after each
+  /// skill install, the startup one included. That one must start below every
+  /// startup `startupNotices.push`: a notice pushed after it would lose its
+  /// dismissal on every launch.
   const pruneDismissedNotices = () => {
     try {
       const pruned = appSettings.pruneDismissedNotices(startupNotices.map((n) => n.code))
@@ -1529,39 +1539,52 @@ void app.whenReady().then(async () => {
       console.warn('[app-settings] prune dismissed notices:', error)
     }
   }
-  pruneDismissedNotices()
-  const connectInfo = () => ({ cli_path: cliPath, skills })
-  const agentChat = createAgentChat({
+  const refreshSkills = async () => {
+    const installed = await installSkills(skillsSource, mirrorSkills)
+    syncSkillNotice(installed)
+    pruneDismissedNotices()
+    return installed
+  }
+  let skills = refreshSkills()
+  const agentChat = cliInstalled.then((cliPath) => createAgentChat({
     cliPath,
     workRoot: path.join(app.getPath('userData'), 'agent-chat'),
     emit: (event) => emitToRenderer(AGENT_CHAT_EVENT, event),
-  })
-  if (!app.isPackaged && cliPath) {
+  }))
+  void cliInstalled.then((cliPath) => {
+    if (app.isPackaged || !cliPath) return
     console.log(`[mcp] stdio connect: ${JSON.stringify({ mcpServers: { weftcut: stdioEntry(cliPath) } })}`)
-  }
+  })
 
-  ipcMain.handle('get_mcp_info', () => ({ ...mcpHost.getInfo(), ...connectInfo() }))
+  ipcMain.handle('get_mcp_info', async () => {
+    await companionsInstalled
+    const installed = { cli_path: await cliInstalled, skills: await skills }
+    return { ...mcpHost.getInfo(), ...installed }
+  })
   ipcMain.handle('reset_mcp_token', () => mcpHost.resetToken())
   // Re-run the startup refresh on demand, from the Agent panel. Every fault
   // that can reach a packaged user is one an outside actor can clear without
   // touching WeftCut — a full disk emptied, an antivirus quarantine undone, a
   // file handle released, a repaired install — and a recovery that cost an app
   // restart would be one the user has no reason to trust worked.
-  ipcMain.handle('reinstall_skills', () => {
-    skills = installSkills(skillsSource)
-    syncSkillNotice()
-    pruneDismissedNotices()
+  ipcMain.handle('reinstall_skills', async () => {
+    // One at a time: two would share the staging folder.
+    skills = skills.then(refreshSkills)
+    const installed = await skills
     // The renderer pulled its notice list once, on mount. Without this it would
     // keep listing a fault that no longer exists in its notification center.
     emitToRenderer('app:notices', startupNotices)
-    return skills
+    return installed
   })
-  ipcMain.handle('app:notices', () => startupNotices)
+  ipcMain.handle('app:notices', async () => {
+    await skills
+    return startupNotices
+  })
   // About-dialog identity: app version + runtime tags, pulled by the renderer
   // (Help → About) since the bundle has no package.json access.
-  ipcMain.handle('app:versions', () => ({
+  ipcMain.handle('app:versions', async () => ({
     app: app.getVersion(),
-    previousApp: previousAppVersion(),
+    previousApp: await previousAppVersion(),
     platform: process.platform,
     arch: process.arch,
   }))
@@ -1805,8 +1828,8 @@ void app.whenReady().then(async () => {
     }
     if (channel === AGENT_CHAT_SEND || channel === AGENT_CHAT_STOP) {
       if (_e.sender !== mainWindow?.webContents) throw new Error('The agent chat requires the editor window');
-      if (channel === AGENT_CHAT_STOP) { agentChat.stop(); return null }
-      return agentChat.send({ engine: args?.engine, prompt: args?.prompt, session_id: args?.session_id ?? null });
+      if (channel === AGENT_CHAT_STOP) { (await agentChat).stop(); return null }
+      return (await agentChat).send({ engine: args?.engine, prompt: args?.prompt, session_id: args?.session_id ?? null });
     }
     if (channel === PLAYHEAD_REPORT) {
       if (_e.sender !== mainWindow?.webContents) throw new Error('The playhead report requires the editor window');

@@ -61,6 +61,9 @@ export interface MigrationContext {
   /** v6 → v7: a file the upgrade moved a record to. The step only plans it;
    *  the open carries it out. */
   onFile?: (plan: FilePlan) => void
+  /** The caller gives `wire` up: it is converted in place, not cloned. For a
+   *  caller that reads nothing from it if the upgrade throws. */
+  ownsWire?: boolean
 }
 
 /** A file to move or copy inside the project folder; both paths are
@@ -89,8 +92,8 @@ export interface PositionBakeReport {
 export interface MigrationStep {
   /** The schema version this step READS. It produces `from + 1`. */
   from: number
-  /** Convert the wire object in place. Receives the runner's private clone, so
-   *  mutation is safe and expected; the caller's object is never touched. */
+  /** Convert the wire object in place. Receives an object private to the
+   *  runner, so mutation is safe and expected. */
   apply(wire: Record<string, unknown>, context?: MigrationContext): void
 }
 
@@ -194,10 +197,29 @@ export const STEPS: readonly MigrationStep[] = [{
     const add = (a: Fraction, b: Fraction) => rational(BigInt(a.num) * BigInt(b.den) + BigInt(b.num) * BigInt(a.den), BigInt(a.den) * BigInt(b.den))
     const mul = (a: Fraction, b: Fraction) => rational(BigInt(a.num) * BigInt(b.num), BigInt(a.den) * BigInt(b.den))
     const value = (t: Fraction) => t.num / t.den
+    // `t - us`, equal to `add` with the same refusals. `t` is reduced and `us`
+    // whole, so the result needs no reduction; the bigints are for what a double
+    // cannot hold. A bake asks this once per clip and composition frame.
+    const minusUs = (t: Fraction, us: number): Fraction => {
+      const shift = us * t.den, num = t.num - shift
+      return Number.isInteger(us) && Number.isSafeInteger(shift) && Number.isSafeInteger(num)
+        ? { num, den: t.den } : add(t, { num: -us, den: 1 })
+    }
     let sampleClocks: Map<string, Map<string, Fraction>> | undefined
     const clocks = () => {
       if (sampleClocks) return sampleClocks
       const result = new Map<string, Map<string, Fraction>>()
+      // What a visit reads of a composition, found once: it runs for every frame.
+      const groups = new Map<string, { margin: number; refs: Composition['tracks'][number]['layers'] }>()
+      const groupsOf = (id: string, c: Composition) => {
+        let found = groups.get(id)
+        if (!found) {
+          found = { margin: Math.max(0, ...(c.transitions ?? []).map(t => t.duration_us)),
+            refs: (c.tracks ?? []).flatMap(track => (track.layers ?? []).filter(layer => layer.params.kind === 'CompositionRef')) }
+          groups.set(id, found)
+        }
+        return found
+      }
       let visits = 0
       const visit = (id: string, at: Fraction, ancestors: Set<string>) => {
         if (ancestors.has(id)) throw new Error('Schema v3 → v4: cyclic Group reference')
@@ -210,12 +232,12 @@ export const STEPS: readonly MigrationStep[] = [{
         if (++visits > 2_000_000) throw new Error('Schema v3 → v4: migration sample budget exceeded; original project unchanged')
         times.set(key, at)
         const stack = new Set(ancestors).add(id)
-        const margin = Math.max(0, ...(c.transitions ?? []).map(t => t.duration_us))
-        for (const track of c.tracks ?? []) for (const layer of track.layers ?? []) {
+        const { margin, refs } = groupsOf(id, c)
+        for (const layer of refs) {
           const p = layer.params
-          if (p.kind !== 'CompositionRef' || value(at) < layer.t_start_us - margin || value(at) > layer.t_end_us + margin) continue
+          if (value(at) < layer.t_start_us - margin || value(at) > layer.t_end_us + margin) continue
           if (p.time_map && p.time_map.kind !== 'Affine') throw new Error('Schema v3 → v4: unsupported Group time map')
-          const local = add(at, { num: -layer.t_start_us, den: 1 })
+          const local = minusUs(at, layer.t_start_us)
           const start = add({ num: p.src_in_us ?? 0, den: 1 }, p.source_phase?.in ?? { num: 0, den: 1 })
           visit(p.composition!, add(start, mul(local, p.time_map?.rate ?? { num: 1, den: 1 })), stack)
         }
@@ -232,10 +254,14 @@ export const STEPS: readonly MigrationStep[] = [{
       return result
     }
     let keySequence = 0
-    const usedIds = new Set<string>()
-    // Key IDs remain unique even when an older project contains migration IDs.
-    JSON.stringify(wire, (key, v) => { if (key === 'id' && typeof v === 'string') usedIds.add(v); return v })
+    let usedIds: Set<string> | undefined
     const keyId = () => {
+      if (!usedIds) {
+        // Key IDs remain unique even when an older project contains migration IDs.
+        // Collected on the first bake: most projects need none.
+        const ids = usedIds = new Set<string>()
+        JSON.stringify(wire, (key, v) => { if (key === 'id' && typeof v === 'string') ids.add(v); return v })
+      }
       let id: string
       do { id = `00000000-0000-4000-8000-${(++keySequence).toString(16).padStart(12, '0')}` } while (usedIds.has(id))
       usedIds.add(id); return id
@@ -275,7 +301,7 @@ export const STEPS: readonly MigrationStep[] = [{
           const span = layer.t_end_us - layer.t_start_us
           const times = new Map<string, Fraction>()
           for (const at of clocks().get(compositionId)?.values() ?? []) {
-            const local = add(at, { num: -layer.t_start_us, den: 1 })
+            const local = minusUs(at, layer.t_start_us)
             if (value(local) >= -margin && value(local) <= span + margin) times.set(`${local.num}/${local.den}`, local)
           }
           for (const num of [0, span]) times.set(`${num}/1`, { num, den: 1 })
@@ -523,7 +549,7 @@ export const STEPS: readonly MigrationStep[] = [{
 
 export interface UpgradeOutcome {
   /** The wire object at the target version. Identical reference to the input
-   *  when nothing ran; a clone when it did. */
+   *  when nothing ran or the caller gave it up; a clone otherwise. */
   wire: Record<string, unknown>
   /** The version the input was at. */
   from: number
@@ -535,9 +561,9 @@ export interface UpgradeOutcome {
  *  stamping, clone isolation and missing-step errors independently of the
  *  currently registered conversions. Production always passes the default.
  *
- *  Clones once up front rather than mutating in place: a step that throws
- *  half-way leaves the caller's object untouched, so the error path can report
- *  the ORIGINAL file rather than a half-upgraded hybrid. */
+ *  Clones once up front unless `context.ownsWire`: a step that throws half-way
+ *  leaves the caller's object untouched, so the error path can report the
+ *  ORIGINAL file rather than a half-upgraded hybrid. */
 export function upgradeWire(
   wire: Record<string, unknown>,
   from: number,
@@ -557,7 +583,7 @@ export function upgradeWire(
     )
   }
 
-  const out = structuredClone(wire)
+  const out = context.ownsWire ? wire : structuredClone(wire)
   for (let v = from; v < to; v += 1) {
     const step = steps.find((s) => s.from === v)
     if (step === undefined) {

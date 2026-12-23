@@ -34,7 +34,7 @@ function makeInMemoryDeps() {
     send: (_event: string, _payload: unknown) => {},
     poolFs: {
       stat: (p: string) => (memFs.exists(p) ? { size: 0, mtimeSecs: 0 } : null),
-      statAsync: async (p: string) => (memFs.exists(p) ? { size: 0, mtimeSecs: 0 } : null),
+      statAll: async (paths: string[]) => paths.map((p) => (memFs.exists(p) ? { size: 0, mtimeSecs: 0 } : null)),
     },
     fs: memFs,
     join: (...parts: string[]) => parts.join('/').replace(/\/+/g, '/'),

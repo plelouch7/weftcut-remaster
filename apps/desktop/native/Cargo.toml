@@ -54,6 +54,9 @@ schemars = "1"
 imbl = { version = "7", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "v5", "v7", "serde"] }
 blake3 = "1"
+# SHA-256 for style packages (`package_hash`), whose hashes projects pin. Already
+# in the graph through rustls.
+ring = "0.17"
 chrono = { version = "0.4", default-features = false, features = ["serde", "clock"] }
 parking_lot = "0.12"
 sysinfo = { version = "0.37.2", default-features = false, features = ["system"] }

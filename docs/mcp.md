@@ -32,8 +32,11 @@ the agent-facing UX. Agent guidance ships as one skill (ADR 0046).
   protocol version.
 - **The app installs it into the profile.** The binary ships in
   `resources/cli/`; at every start the app copies it to
-  `<userData>/cli/weftcut[.exe]` and writes `launch.json` beside it: what
-  starts this app again on this profile (`main/mcp/cliInstall.ts`). Client
+  `<userData>/cli/weftcut[.exe]`, unless the copy there is already equal, and
+  writes `launch.json` beside it: what starts this app again on this profile
+  (`main/mcp/cliInstall.ts`). This and the three refreshes below touch the disk
+  off the host's main thread (`native/src/companions.rs`), and the editor window
+  does not wait for them; `get_mcp_info` does. Client
   configs name that copy, the only path stable across upgrades on all three
   OSes (an AppImage mounts at a random point). The copy is replaced by rename,
   never written in place: a session may be running it. `<userData>` is

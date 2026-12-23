@@ -289,7 +289,7 @@ export function validateTokens(raw: unknown, source: TasteSource, knownRoles: Re
         if (!families.length || families.length > 12 || !families.every((f) => typeof f === 'string' && FAMILY.test(f))) {
           bad(o, `${path}.${slot}`, 'expected 1 to 12 font family names, without quotes or commas'); continue
         }
-        fonts[slot] = families as string[]
+        fonts[slot] = [...families] as string[]
       }
       out.fonts = fonts
     } else bad(o, path, 'unknown token group (palette, text, caption, floors, motif, fonts)')

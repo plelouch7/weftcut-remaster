@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import path from 'node:path'
 
 /// Why the skill folder the Settings panel advertises is not the one this app
@@ -32,12 +31,10 @@ export type SkillsInstall =
 /// build staged it under the same name.
 const REQUIRED_SKILL = 'weftcut'
 
-/// A destination that holds the required skill is one a user can install from;
-/// an empty or half-written `skills/` is not, however successfully it was
-/// copied.
-function usable(dest: string): boolean {
-  return fs.existsSync(path.join(dest, REQUIRED_SKILL, 'SKILL.md'))
-}
+/// `installSkills` of `@weftcut/core`: makes `dest` mirror `source`, swapping a
+/// staged tree in, and leaves an earlier copy whole when it cannot. `usable`:
+/// `dest` holds `required`'s SKILL.md, whichever launch put it there.
+export type MirrorSkills = (source: string, dest: string, required: string) => Promise<{ fault?: string | null; usable: boolean }>
 
 /// Install the bundled agent skill folder into <userData>/skills/ at app
 /// startup. That directory is what the Settings panel tells the user (or their
@@ -49,8 +46,7 @@ function usable(dest: string): boolean {
 ///
 /// The refresh mirrors: <userData>/skills/ is the app's, and after it holds
 /// exactly the bundle, so a file a release removed does not linger for the
-/// next copy to pick up. The new tree is staged beside it and swapped in, so a
-/// copy that fails halfway leaves the previous launch's folder whole.
+/// next copy to pick up.
 ///
 /// Reports a fault instead of degrading silently. A packaged build has already
 /// passed two gates that make every fault but `copy_failed` impossible
@@ -60,56 +56,19 @@ function usable(dest: string): boolean {
 ///
 /// Shell-free on purpose (paths ride in as arguments) so Vitest can cover
 /// it — `#shell` cannot load under the unit runner.
-export function installSkills(opts: {
+export async function installSkills(opts: {
   /// Packaged source: <resources>/skills (extraResources).
   resourcesSkills: string
   /// Dev source: <appRoot>/out/skills (present after build:skills).
   devSkills: string
   isPackaged: boolean
   userDataDir: string
-}): SkillsInstall {
+}, mirror: MirrorSkills): Promise<SkillsInstall> {
   const source = opts.isPackaged ? opts.resourcesSkills : opts.devSkills
-  const dest = path.join(opts.userDataDir, 'skills')
-  const fallback = (fault: SkillsFault): SkillsInstall =>
-    usable(dest) ? { state: 'stale', dir: dest, fault } : { state: 'unavailable', dir: null, fault }
-
-  if (!fs.existsSync(source)) {
-    return fallback(opts.isPackaged ? 'bundle_missing' : 'not_built')
-  }
-  // Judge the source, not the result: copying an empty tree over a previous
-  // launch's good copy succeeds and leaves a usable destination, which would
-  // otherwise read as a healthy install of a bundle that shipped nothing.
-  if (!usable(source)) return fallback('incomplete')
-  const staging = `${dest}.new`
-  const retired = `${dest}.old`
-  try {
-    // Leftovers of a start that died mid-swap go first.
-    fs.rmSync(staging, { recursive: true, force: true })
-    fs.rmSync(retired, { recursive: true, force: true })
-    fs.cpSync(source, staging, { recursive: true })
-    if (fs.existsSync(dest)) fs.renameSync(dest, retired)
-    try {
-      fs.renameSync(staging, dest)
-    } catch (e) {
-      if (fs.existsSync(retired)) fs.renameSync(retired, dest)
-      throw e
-    }
-  } catch {
-    // A previous launch's copy still beats none, so this is not fatal — but it
-    // is no longer the version this app ships, which `stale` records.
-    removeQuietly(staging)
-    return fallback('copy_failed')
-  }
-  // The swap already happened; a retired tree a file handle still pins is
-  // cleared at the next start.
-  removeQuietly(retired)
-  return usable(dest) ? { state: 'current', dir: dest } : fallback('copy_failed')
-}
-
-function removeQuietly(dir: string): void {
-  try {
-    fs.rmSync(dir, { recursive: true, force: true })
-  } catch {
-    // Best effort: the next start retries.
-  }
+  const dir = path.join(opts.userDataDir, 'skills')
+  const { fault: found, usable } = await mirror(source, dir, REQUIRED_SKILL)
+    .catch(() => ({ fault: 'copy_failed', usable: false }))
+  if (!found) return { state: 'current', dir }
+  const fault = found === 'missing' ? (opts.isPackaged ? 'bundle_missing' : 'not_built') : found as SkillsFault
+  return usable ? { state: 'stale', dir, fault } : { state: 'unavailable', dir: null, fault }
 }

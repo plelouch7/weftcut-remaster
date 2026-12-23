@@ -3,21 +3,23 @@
 // Host-level Motif tool dispatcher. Both surfaces call this: the renderer IPC
 // path (ts-actor-host.handleInvoke `case 'motif'`) and the MCP path (server.ts
 // `route === 'motif'`). Returns a RAW value (array | object | null), or a
-// promise of one for the library delete, which waits on the system trash; the
-// MCP caller wraps it via shapeMotifMcpResult, the renderer returns it as-is.
+// promise of one where the call waits: a library delete on the system trash, a
+// ZIP import or export on the archive. The MCP caller wraps it via
+// shapeMotifMcpResult, the renderer returns it as-is.
 //
 // A tool names a project Motif by default and a library Motif with
 // `group: 'library'`. Every change to the project's Motif table is a recorded
 // commit attributed to `by`; the library is changed only by the user, or by
 // their approval of an agent's proposal (`publications.ts`).
-import { rmSync, writeFileSync } from 'node:fs'
+import { rmSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { builtinLineage, parseManifestIsland, type Manifest } from '../../shared/motifs/catalog'
 import type { ActorHandle } from '../state/actor'
 import type { Actor } from '../state/history'
-import { encodeMotifZip } from './archive'
+import { readMotifZip, type MotifZip } from './archive'
 import type { BuiltinMotif } from './authoring'
 import { libraryIdDiagnostic, libraryRows, projectDirOf, projectRows, type MotifGroup } from './catalogRows'
 import { fileChanges } from './fileChanges'
@@ -31,6 +33,7 @@ import { effectiveState, UNTRUSTED_DIAGNOSTIC, type ProjectTrustView } from './t
 
 export interface MotifToolDeps {
   store: UserMotifStore
+  zip: MotifZip
   builtins: BuiltinMotif[]
   /** The open project's Motifs; null with none open. */
   project: () => ProjectMotifStore | null
@@ -178,22 +181,31 @@ export function runMotifTool(name: string, rawArgs: Record<string, unknown>, dep
     }
     case 'create_motif': {
       const project = openProject()
-      const motifs = table()
       const source = createSource(a.source, src => {
         const group = groupOf(src)
         return group === 'library' ? [...libraryMotif(subject(src)).pkg.files] : projectPackage(subject(src)).snapshot.files
       })
-      const made = project.create(source, motifs)
-      if (Object.hasOwn(motifs, made.id)) return { motif_id: made.id, revision: made.entry.revision, path: made.path }
-      try { commit(deps, 'set_project_motif', { motif_id: made.id, uid: made.entry.uid, revision: made.entry.revision, from: null }, by) }
-      catch (error) {
-        // A folder this call wrote and could not record would be left
-        // untracked; one it adopted was the caller's before.
-        if (made.copied) rmSync(made.path, { recursive: true, force: true })
-        throw error
+      const create = (from: CreateSource) => {
+        const motifs = table()
+        const made = project.create(from, motifs)
+        if (Object.hasOwn(motifs, made.id)) return { motif_id: made.id, revision: made.entry.revision, path: made.path }
+        try { commit(deps, 'set_project_motif', { motif_id: made.id, uid: made.entry.uid, revision: made.entry.revision, from: null }, by) }
+        catch (error) {
+          // A folder this call wrote and could not record would be left
+          // untracked; one it adopted was the caller's before.
+          if (made.copied) rmSync(made.path, { recursive: true, force: true })
+          throw error
+        }
+        changed()
+        return { motif_id: made.id, revision: made.entry.revision, path: made.path }
       }
-      changed()
-      return { motif_id: made.id, revision: made.entry.revision, path: made.path }
+      if (source.kind !== 'zip') return create(source)
+      return readMotifZip(deps.zip, source.path).then(archive => {
+        // The user can close the project, or open another, while it is read.
+        if (deps.project() !== project)
+          throw new MotifRefusal('Another project was opened, or this one closed, while the ZIP was read; nothing was created', { error: 'ProjectChanged' }, 'invalid_request')
+        return create({ kind: 'zip', archive })
+      })
     }
     case 'update_motif_files': {
       const id = subject(a)
@@ -234,8 +246,10 @@ export function runMotifTool(name: string, rawArgs: Record<string, unknown>, dep
       // `wx`: never over an existing file (the same policy as
       // start_export's on_conflict: fail), and a missing parent folder
       // is ENOENT, not a folder made on the caller's behalf.
-      writeFileSync(a.path, Buffer.from(encodeMotifZip(id, ordered, lineage)), { flag: 'wx' })
-      return { motif_id: id, revision, path: a.path }
+      const target = a.path
+      return deps.zip.encode(id, ordered, lineage)
+        .then(bytes => writeFile(target, bytes, { flag: 'wx' }))
+        .then(() => ({ motif_id: id, revision, path: target }))
     }
     case 'install_motif': {
       // An agent proposes; the user approves in the Motif panel (ADR 0046).
@@ -300,8 +314,9 @@ const SOURCE_KEYS: Record<string, readonly string[]> = {
   empty: ['kind', 'name', 'files'], copy: ['kind', 'motif_id', 'group'], zip: ['kind', 'path'], directory: ['kind', 'path'],
 }
 
-/** `create_motif`'s source, checked; `copied` reads the files a copy names. */
-function createSource(raw: unknown, copied: (source: Record<string, unknown>) => readonly MotifFile[]): CreateSource {
+/** `create_motif`'s source, checked, a ZIP not read yet; `copied` reads the
+ *  files a copy names. */
+function createSource(raw: unknown, copied: (source: Record<string, unknown>) => readonly MotifFile[]): Exclude<CreateSource, { kind: 'zip' }> | { kind: 'zip'; path: string } {
   const source = raw as Record<string, unknown> | null
   const kind = source && typeof source === 'object' ? source.kind : undefined
   if (typeof kind !== 'string' || !Object.hasOwn(SOURCE_KEYS, kind))

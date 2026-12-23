@@ -13,7 +13,7 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { BUILTIN_GRAPHIC_ROLES } from '../../shared/graphicRole'
-import { listStyleDirs, readStylePackage, readTasteFile, STYLES_DIR, TASTE_FILE, type StylePackage } from './packages'
+import { listStyleDirs, packageHash, readStyleFile, readTasteFile, STYLES_DIR, TASTE_FILE, type Frontmatter, type HashFiles, type TasteFile } from './packages'
 import { validateMotifs, validateRoles, validateTokens, type MotifsByRole, type RoleDeclaration, type TasteDiagnostic, type TasteSource, type Tokens } from './schema'
 import type { Manifest } from '../../shared/motifs/catalog'
 
@@ -60,27 +60,27 @@ export interface TasteView {
 }
 
 /** Where style packages are looked up. `project` is the open project's
- *  `Styles/`; `tasteView` sets it from the project folder it is given. */
+ *  `Styles/`; `locate` sets it from the project folder it is given. */
 export interface StyleDirs { builtin: string; user: string | null; project?: string | null }
 
 const STYLE_KEYS = ['name', 'version', 'description', 'roles', 'tokens', 'motifs']
 const TASTE_KEYS = ['extends', 'roles', 'tokens', 'motifs']
 
-type Located = { pkg: StylePackage; origin: StyleOrigin }
+type Located = { name: string; dir: string; origin: StyleOrigin }
 
 /** Lookup order: built-in, then the project's `Styles/`, then the user's
  *  packages. A project or user package named like a built-in is never read:
  *  `weftcut-default` always means the shipped one. The project's copy comes
  *  before the user's so the folder renders the same style on any machine
  *  (ADR 0176). */
-function styleRoots(dirs: StyleDirs): Array<[StyleOrigin, Map<string, string>]> {
-  return [['builtin', listStyleDirs(dirs.builtin)], ['project', listStyleDirs(dirs.project ?? null)], ['user', listStyleDirs(dirs.user)]]
+function styleRoots(dirs: StyleDirs): Array<[StyleOrigin, string | null]> {
+  return [['builtin', dirs.builtin], ['project', dirs.project ?? null], ['user', dirs.user]]
 }
 
-export function findStyle(dirs: StyleDirs, name: string): Located | null {
-  for (const [origin, found] of styleRoots(dirs)) {
-    const dir = found.get(name)
-    if (dir) { const pkg = readStylePackage(dir); return pkg ? { pkg, origin } : null }
+function findStyle(dirs: StyleDirs, name: string): Located | null {
+  for (const [origin, root] of styleRoots(dirs)) {
+    const dir = listStyleDirs(root).get(name)
+    if (dir) return { name, dir, origin }
   }
   return null
 }
@@ -88,8 +88,8 @@ export function findStyle(dirs: StyleDirs, name: string): Located | null {
 export function listStyles(dirs: StyleDirs): Array<{ name: string; origin: StyleOrigin }> {
   const seen = new Set<string>()
   const out: Array<{ name: string; origin: StyleOrigin }> = []
-  for (const [origin, found] of styleRoots(dirs)) {
-    for (const name of found.keys()) if (!seen.has(name)) { seen.add(name); out.push({ name, origin }) }
+  for (const [origin, root] of styleRoots(dirs)) {
+    for (const name of listStyleDirs(root).keys()) if (!seen.has(name)) { seen.add(name); out.push({ name, origin }) }
   }
   return out
 }
@@ -100,15 +100,14 @@ function unknownKeys(data: Record<string, unknown>, known: string[], source: Tas
 
 /** Read one package's roles and tokens. A diagnostic here is the style
  *  author's; the view still serves whatever validated. */
-function styleLayer(pkg: StylePackage, diagnostics: TasteDiagnostic[]) {
-  const fm = pkg.frontmatter
+function styleLayer(name: string, fm: Frontmatter, diagnostics: TasteDiagnostic[]) {
   if (fm.error || !fm.data) {
-    diagnostics.push({ severity: 'error', source: 'style', message: `${pkg.name}/STYLE.md: ${fm.error ?? 'no frontmatter'}` })
+    diagnostics.push({ severity: 'error', source: 'style', message: `${name}/STYLE.md: ${fm.error ?? 'no frontmatter'}` })
     return { roles: [] as RoleDeclaration[], tokens: {} as Tokens, motifs: {} as MotifsByRole }
   }
   unknownKeys(fm.data, STYLE_KEYS, 'style', diagnostics)
-  if (fm.data.name !== undefined && fm.data.name !== pkg.name)
-    diagnostics.push({ severity: 'warning', source: 'style', path: 'name', message: `name ${String(fm.data.name)} differs from the package folder ${pkg.name}; the folder name is the style's name` })
+  if (fm.data.name !== undefined && fm.data.name !== name)
+    diagnostics.push({ severity: 'warning', source: 'style', path: 'name', message: `name ${String(fm.data.name)} differs from the package folder ${name}; the folder name is the style's name` })
   const roles = validateRoles(fm.data.roles, 'style', diagnostics)
   const known = new Set<string>([...BUILTIN_GRAPHIC_ROLES, ...roles.map((r) => r.name)])
   return { roles, tokens: validateTokens(fm.data.tokens, 'style', known, diagnostics), motifs: validateMotifs(fm.data.motifs, 'style', known, diagnostics) }
@@ -188,33 +187,31 @@ function mergeMotifs(style: MotifsByRole, taste: MotifsByRole, lookup: MotifLook
   return out
 }
 
-/** The merged view for a project folder (null: no project open, so the
- *  default style alone). Throws only when the default style itself is
- *  missing — a broken install, not an authoring mistake. `motif` looks ids
- *  up in the Motif catalog; without it, role Motifs are listed unchecked. */
-export function tasteView(styleDirs: StyleDirs, projectDir: string | null, opts: { motif?: MotifLookup; fonts?: ReadonlySet<string> | null } = {}): TasteView {
+interface Source { file: TasteFile | { path: string; error: string } | null; taste: Frontmatter | null; pin: string | null; asked: string; style: Located }
+
+/** The project's TASTE.md and the style it extends. */
+function locate(styleDirs: StyleDirs, projectDir: string | null, diagnostics: TasteDiagnostic[]): Source {
   const dirs: StyleDirs = { ...styleDirs, project: projectDir === null ? null : path.join(projectDir, STYLES_DIR) }
-  const diagnostics: TasteDiagnostic[] = []
   const file = readTasteFile(projectDir)
-  const tasteData = file && 'frontmatter' in file ? file.frontmatter : null
+  const taste = file && 'frontmatter' in file ? file.frontmatter : null
   if (file && 'error' in file) diagnostics.push({ severity: 'error', source: 'taste', message: `TASTE.md: ${file.error}` })
-  if (tasteData?.error) diagnostics.push({ severity: 'error', source: 'taste', message: `TASTE.md: ${tasteData.error}; using its style alone` })
-  const data = tasteData?.data ?? null
-  if (data) unknownKeys(data, TASTE_KEYS, 'taste', diagnostics)
+  if (taste?.error) diagnostics.push({ severity: 'error', source: 'taste', message: `TASTE.md: ${taste.error}; using its style alone` })
+  if (taste?.data) unknownKeys(taste.data, TASTE_KEYS, 'taste', diagnostics)
 
-  const ext = parseExtends(data?.extends, diagnostics)
-  let located = findStyle(dirs, ext.name)
-  if (!located) {
+  const ext = parseExtends(taste?.data?.extends, diagnostics)
+  let style = findStyle(dirs, ext.name)
+  if (!style) {
     diagnostics.push({ severity: 'error', source: 'taste', path: 'extends', message: `no style named ${ext.name}; using ${DEFAULT_STYLE}` })
-    located = findStyle(dirs, DEFAULT_STYLE)
+    style = findStyle(dirs, DEFAULT_STYLE)
   }
-  if (!located) throw new Error(`the built-in style ${DEFAULT_STYLE} is missing from ${dirs.builtin}`)
-  const { pkg, origin } = located
-  const pinMatches = ext.pin === null || pkg.name !== ext.name ? null : pkg.hash.startsWith(ext.pin)
-  if (pinMatches === false)
-    diagnostics.push({ severity: 'warning', source: 'taste', path: 'extends', message: `pinned ${ext.name}@${ext.pin}, but the installed package is @${pkg.hash.slice(0, 12)}; its tokens may have changed since this project pinned it` })
+  if (!style) throw new Error(`the built-in style ${DEFAULT_STYLE} is missing from ${dirs.builtin}`)
+  return { file, taste, pin: ext.pin, asked: ext.name, style }
+}
 
-  const style = styleLayer(pkg, diagnostics)
+/** What each layer declares, validated. */
+function readLayers(at: Source, styleFile: Frontmatter, diagnostics: TasteDiagnostic[]) {
+  const data = at.taste?.data ?? null
+  const style = styleLayer(at.style.name, styleFile, diagnostics)
   const tasteRoles = data ? validateRoles(data.roles, 'taste', diagnostics) : []
   const roles: TasteRole[] = [
     ...BUILTIN_GRAPHIC_ROLES.map((name) => ({ name, builtin: true, declared_by: 'builtin' as const })),
@@ -222,13 +219,48 @@ export function tasteView(styleDirs: StyleDirs, projectDir: string | null, opts:
     ...tasteRoles.filter((r) => !style.roles.some((s) => s.name === r.name)).map((r) => ({ ...r, builtin: false, declared_by: 'taste' as const })),
   ]
   const roleNames = new Set(roles.map((r) => r.name))
-  const tasteTokens = data ? validateTokens(data.tokens, 'taste', roleNames, diagnostics) : {}
-  const motifs = mergeMotifs(style.motifs, data ? validateMotifs(data.motifs, 'taste', roleNames, diagnostics) : {}, opts.motif, diagnostics)
+  return { style, roles, roleNames, tasteTokens: data ? validateTokens(data.tokens, 'taste', roleNames, diagnostics) : {} }
+}
 
+function mergeTokens(style: Tokens, taste: Tokens, diagnostics: TasteDiagnostic[]): Map<string, Leaf> {
   const flat = new Map<string, Leaf>()
-  leaves(style.tokens, 'style', flat)
-  leaves(tasteTokens, 'taste', flat)
+  leaves(style, 'style', flat)
+  leaves(taste, 'taste', flat)
   checkColorNames(flat, diagnostics)
+  return flat
+}
+
+/** `tasteView`'s tokens alone, for layer creation. Synchronous because it runs
+ *  inside the actor's commands, so it never hashes the package. */
+export function tasteTokens(styleDirs: StyleDirs, projectDir: string | null): Tokens {
+  const unreported: TasteDiagnostic[] = []
+  const at = locate(styleDirs, projectDir, unreported)
+  const { style, tasteTokens: taste } = readLayers(at, readStyleFile(at.style.dir), unreported)
+  return unflatten(mergeTokens(style.tokens, taste, unreported))
+}
+
+/** The merged view for a project folder (null: no project open, so the
+ *  default style alone). Fails only when the default style itself is
+ *  missing — a broken install, not an authoring mistake — or its package
+ *  cannot be read. `motif` looks ids up in the Motif catalog; without it, role
+ *  Motifs are listed unchecked. */
+export async function tasteView(styleDirs: StyleDirs, projectDir: string | null, opts: { hashFiles: HashFiles; motif?: MotifLookup; fonts?: ReadonlySet<string> | null }): Promise<TasteView> {
+  const diagnostics: TasteDiagnostic[] = []
+  const at = locate(styleDirs, projectDir, diagnostics)
+  const { file, taste, pin } = at
+  const { name, dir, origin } = at.style
+  // Hashed before STYLE.md is read: an edit landing in between leaves newer
+  // tokens under the older revision, which the next read replaces. The other
+  // order would keep an audit of the older tokens fresh.
+  const hash = await packageHash(dir, opts.hashFiles)
+  const styleFile = readStyleFile(dir)
+  const pinMatches = pin === null || name !== at.asked ? null : hash.startsWith(pin)
+  if (pinMatches === false)
+    diagnostics.push({ severity: 'warning', source: 'taste', path: 'extends', message: `pinned ${name}@${pin}, but the installed package is @${hash.slice(0, 12)}; its tokens may have changed since this project pinned it` })
+
+  const { style, roles, roleNames, tasteTokens } = readLayers(at, styleFile, diagnostics)
+  const motifs = mergeMotifs(style.motifs, taste?.data ? validateMotifs(taste.data.motifs, 'taste', roleNames, diagnostics) : {}, opts.motif, diagnostics)
+  const flat = mergeTokens(style.tokens, tasteTokens, diagnostics)
 
   const tokens = unflatten(flat)
   const installed = opts.fonts
@@ -236,16 +268,16 @@ export function tasteView(styleDirs: StyleDirs, projectDir: string | null, opts:
     const has = (f: string) => installed.has(f.toLowerCase())
     return [slot, { wanted, resolved: wanted.find(has) ?? null, missing: wanted.filter((f) => !has(f)) }]
   })) : undefined
-  const revision = createHash('sha256').update(pkg.hash).update('\0').update(file && 'text' in file ? file.text : '').digest('hex')
+  const revision = createHash('sha256').update(hash).update('\0').update(file && 'text' in file ? file.text : '').digest('hex')
   return {
-    style: { name: pkg.name, hash: pkg.hash, origin, pinned: ext.pin, pin_matches: pinMatches },
+    style: { name, hash, origin, pinned: pin, pin_matches: pinMatches },
     taste: { path: file?.path ?? (projectDir === null ? null : path.join(projectDir, TASTE_FILE)), present: file !== null },
     roles,
     tokens,
     motifs,
     ...(fonts ? { fonts } : {}),
     provenance: Object.fromEntries([...[...flat].map(([k, l]) => [k, l.source] as const), ...Object.entries(motifs).map(([role, m]) => [`motifs.${role}`, m.source] as const)]),
-    prose: { style: pkg.frontmatter.prose, taste: tasteData?.prose || null },
+    prose: { style: styleFile.prose, taste: taste?.prose || null },
     diagnostics,
     revision,
   }

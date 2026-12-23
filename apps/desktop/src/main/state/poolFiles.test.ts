@@ -17,24 +17,24 @@ const proxied = (over: Partial<MediaItem> = {}): MediaItem => item({
 })
 const pool = (...items: MediaItem[]): Record<string, MediaItem> => Object.fromEntries(items.map((m) => [m.id, m]))
 
-/** A disk of regular files, counting every stat. `hold` parks async stats
+/** A disk of regular files, counting every stat. `hold` parks the batches of stats
  *  until `release`. */
 function fixture(files: Record<string, FileStat> = { [SRC]: { size: 100, mtimeSecs: 50 } }, bytes = HASH) {
   const disk = new Map(Object.entries(files))
   let held: Array<() => void> | null = null
   const deps = {
     stat: vi.fn((p: string) => disk.get(p) ?? null),
-    statAsync: vi.fn((p: string) => {
-      const answer = () => disk.get(p) ?? null
+    statAll: vi.fn((paths: string[]) => {
+      const answer = () => paths.map((p) => disk.get(p) ?? null)
       if (held === null) return Promise.resolve(answer())
       const queue = held
-      return new Promise<FileStat | null>((resolve) => queue.push(() => resolve(answer())))
+      return new Promise<(FileStat | null)[]>((resolve) => queue.push(() => resolve(answer())))
     }),
     hash: vi.fn(async () => bytes),
     confirmed: vi.fn(),
     changed: vi.fn(),
   }
-  const statCalls = () => deps.stat.mock.calls.length + deps.statAsync.mock.calls.length
+  const statCalls = () => deps.stat.mock.calls.length + deps.statAll.mock.calls.length
   const hold = () => { held = [] }
   const release = () => { const queue = held ?? []; held = null; queue.forEach((go) => go()) }
   return { deps, disk, statCalls, hold, release, files: createPoolFiles(deps) }
@@ -92,7 +92,7 @@ describe('source file state', () => {
     f.deps.hash.mockImplementationOnce(() => new Promise<string>(resolve => { release = () => resolve(HASH) }))
     const first = f.files.settle(item())
     const second = f.files.settle(item({ id: '00000000-0000-0000-0000-0000000000bb', path_abs: '/p/Media/y.mp4' }))
-    await Promise.resolve()
+    await vi.waitFor(() => { expect(f.deps.hash).toHaveBeenCalled() })
     expect(f.deps.hash).toHaveBeenCalledOnce()
     release()
     expect(await first).toBe('present')
@@ -108,6 +108,16 @@ describe('source file state', () => {
     expect(await f.files.settle(m)).toBe('missing')
     expect(f.deps.changed).toHaveBeenCalledOnce()
     expect(sourceOf(f, m)).toBe('missing')
+  })
+})
+
+describe('settling many items', () => {
+  it('stats them in one read off the main thread, each its own file', async () => {
+    const f = fixture({ [SRC]: { size: 100, mtimeSecs: 50 }, '/p/Media/y.mp4': { size: 7, mtimeSecs: 50 } })
+    const items = [item(), item({ id: 'b', path_abs: '/p/Media/y.mp4' }), item({ id: 'c', path_abs: '/p/Media/gone.mp4' })]
+    expect(await Promise.all(items.map((m) => f.files.settle(m)))).toEqual(['present', 'changed', 'missing'])
+    expect(f.deps.statAll).toHaveBeenCalledOnce()
+    expect(f.deps.stat).not.toHaveBeenCalled()
   })
 })
 
@@ -149,17 +159,6 @@ describe('when the files are read', () => {
     expect(f.deps.changed).not.toHaveBeenCalled()
   })
 
-  it('all again when fresh, republishing what had changed', () => {
-    const f = fixture({ [SRC]: { size: 100, mtimeSecs: 50 }, [QUICK]: { size: 1, mtimeSecs: 1 } })
-    const m = proxied()
-    f.files.read(pool(m))
-    f.files.read(pool(m), true)
-    expect(f.deps.changed).not.toHaveBeenCalled()
-    f.disk.delete(QUICK)
-    expect(f.files.read(pool(m), true)(m).quick_proxy).toBe(false)
-    expect(f.deps.changed).toHaveBeenCalledOnce()
-  })
-
   it('anew after clear', () => {
     const f = fixture()
     const m = item()
@@ -168,6 +167,35 @@ describe('when the files are read', () => {
     f.disk.delete(SRC)
     expect(sourceOf(f, m)).toBe('missing')
     expect(f.deps.changed).not.toHaveBeenCalled()
+  })
+
+  it('ahead of the first read by a restart, each slot its own file, forgetting the items before it', async () => {
+    const f = fixture({ [SRC]: { size: 100, mtimeSecs: 50 }, [FULL]: { size: 1, mtimeSecs: 1 }, '/p/Media/y.mp4': { size: 7, mtimeSecs: 50 } })
+    const before = item({ id: '00000000-0000-0000-0000-0000000000cc' })
+    f.files.read(pool(before))
+    const gone = f.deps.stat.mock.calls.length
+    const [a, b, c] = [
+      proxied(),
+      item({ id: '00000000-0000-0000-0000-0000000000bb', path_abs: '/p/Media/y.mp4', conform_path: '' }),
+      item({ id: '00000000-0000-0000-0000-0000000000dd', path_abs: '/p/Media/gone.mp4' }),
+    ]
+    await f.files.restart(pool(a, b, c))
+    const files = f.files.read(pool(a, b, c))
+    expect(files(a)).toEqual({ source: 'present', quick_proxy: false, full_proxy: true, conform: false })
+    expect(files(b).source).toBe('changed')
+    expect(files(c).source).toBe('missing')
+    expect(f.deps.stat.mock.calls.length).toBe(gone)
+    f.disk.delete(SRC)
+    expect(sourceOf(f, before)).toBe('missing')
+  })
+
+  it('at first sight when a restart could not read them', async () => {
+    const f = fixture()
+    f.deps.statAll.mockRejectedValueOnce(new Error('no worker'))
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+    const m = item()
+    await f.files.restart(pool(m))
+    expect(sourceOf(f, m)).toBe('present')
   })
 
   it('for one item on recheck, republishing only a change', () => {
@@ -193,7 +221,7 @@ describe('refresh', () => {
     const syncBefore = f.deps.stat.mock.calls.length
     await f.files.refresh()
     expect(f.deps.stat.mock.calls.length).toBe(syncBefore)
-    expect(f.deps.statAsync.mock.calls.map(([p]) => p).sort()).toEqual([CONFORM, FULL, QUICK, SRC].sort())
+    expect(f.deps.statAll.mock.calls.flatMap(([paths]) => paths).sort()).toEqual([CONFORM, FULL, QUICK, SRC].sort())
     expect(f.deps.changed).toHaveBeenCalledOnce()
     expect(f.files.read(pool(m))(m)).toMatchObject({ quick_proxy: false, full_proxy: true })
   })
@@ -224,11 +252,11 @@ describe('refresh', () => {
     const third = f.files.refresh()
     expect(second).toBe(first)
     expect(third).toBe(first)
-    expect(f.deps.statAsync).toHaveBeenCalledTimes(1)
+    expect(f.deps.statAll).toHaveBeenCalledTimes(1)
     f.release()
     await first
     // The queued run read again: one per run, never one per call.
-    expect(f.deps.statAsync).toHaveBeenCalledTimes(2)
+    expect(f.deps.statAll).toHaveBeenCalledTimes(2)
   })
 
   it('drops a result for an item read again meanwhile, or forgotten by a clear', async () => {

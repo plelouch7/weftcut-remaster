@@ -23,9 +23,11 @@
 mod audio;
 mod cache;
 mod commands;
+mod companions;
 mod compute_jobs;
 #[cfg(windows)]
 mod d3d;
+mod diagnostic_sessions;
 mod events;
 #[cfg(windows)]
 mod gpu_hardware;
@@ -46,8 +48,11 @@ mod motif_gpu;
 mod motif_limits;
 mod motif_pixels;
 mod motif_runtime;
+mod motif_zip;
 mod napi_backend;
+mod package_hash;
 mod picture;
+mod project_files;
 mod resources;
 mod synced_write;
 // Always compiled: `io::probe` spawns ffprobe even in the base build, so the

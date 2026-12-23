@@ -15,6 +15,7 @@ import { uuidV7Gen } from '../state/ids'
 import { blankProject } from '../state/model'
 import { root } from '../state/__tests__/fixtures/project'
 import { tasteView } from '../taste/view'
+import { hashFiles } from '../testing/hashFiles'
 
 const RUST_CATALOG = readFileSync('fixtures/mcp/rust-catalog-snapshot.json', 'utf8')
 const BUILTIN = path.join(import.meta.dirname, '../../shared/styles/builtin')
@@ -25,7 +26,7 @@ function host() {
   const agent = new AgentActivityService(actor, vi.fn())
   agent.start()
   const ts = {
-    actor, agent, audits: new AuditStore(), taste: () => tasteView({ builtin: BUILTIN, user: null }, null),
+    actor, agent, audits: new AuditStore(), taste: () => tasteView({ builtin: BUILTIN, user: null }, null, { hashFiles }),
     mcpCall: (name: string, argsJson: string) => actor.mcpCall(name, argsJson),
     hybridDeps: { actor, compute: {}, enqueueDerivatives: vi.fn(), enqueueWorkspaceCopy: vi.fn(), workspaceDir: () => null, readFile: () => '', snapshotComposition: () => root(actor.snapshot()) },
     motifTool: () => [], handleInvoke: async () => null, start: () => {}, stop: () => {},

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { motifTokenProps } from './motifProps'
 import { tasteView } from './view'
+import { hashFiles } from '../testing/hashFiles'
 import type { Tokens } from './schema'
 import { createActor, type ActorHandle } from '../state/actor'
 import { seededGen } from '../state/ids'
@@ -22,7 +23,7 @@ const motif = (id: string) => BUILTIN_MANIFESTS.get(id) ?? null
 function view(taste: string, fonts: ReadonlySet<string> | null = null) {
   const dir = mkdtempSync(path.join(tmpdir(), 'motif-props-')); roots.push(dir)
   writeFileSync(path.join(dir, 'TASTE.md'), taste)
-  return tasteView({ builtin: BUILTIN, user: null }, dir, { motif, fonts })
+  return tasteView({ builtin: BUILTIN, user: null }, dir, { hashFiles, motif, fonts })
 }
 const STYLED = '---\nmotifs: { lower_third: lower-third }\ntokens:\n  palette: { red: "#D2261C" }\n  motif: { accent: red, align: right, nope: 3 }\n  fonts: { headline: [Anton, Impact] }\n---\n'
 
@@ -46,12 +47,12 @@ describe('motifTokenProps', () => {
 })
 
 describe('the taste view', () => {
-  it('merges motif and font tokens and reports which families this machine has', () => {
-    const v = view(STYLED, new Set(['impact']))
+  it('merges motif and font tokens and reports which families this machine has', async () => {
+    const v = await view(STYLED, new Set(['impact']))
     expect(v.tokens.motif).toEqual({ accent: 'red', align: 'right', nope: 3 })
     expect(v.fonts).toEqual({ headline: { wanted: ['Anton', 'Impact'], resolved: 'Impact', missing: ['Anton'] } })
     expect(v.provenance['fonts.headline']).toBe('taste')
-    expect(view('---\ntokens: { fonts: { headline: ["Anton, Impact"] }, motif: { font_x: a } }\n---\n').diagnostics.map((d) => d.path).sort()).toEqual(['tokens.fonts.headline', 'tokens.motif.font_x'])
+    expect((await view('---\ntokens: { fonts: { headline: ["Anton, Impact"] }, motif: { font_x: a } }\n---\n')).diagnostics.map((d) => d.path).sort()).toEqual(['tokens.fonts.headline', 'tokens.motif.font_x'])
   })
 })
 
@@ -65,8 +66,8 @@ describe('placing and restyling a style Motif', () => {
   const layer = (a: ActorHandle) => root(a.snapshot()).tracks.flatMap((t) => t.layers).find((l) => l.params.kind === 'Motif')!
   const props = (a: ActorHandle) => (layer(a).params as MotifParams).props
 
-  it('fills the props the call leaves out from the tokens; explicit props win', () => {
-    const tokens = view(STYLED).tokens
+  it('fills the props the call leaves out from the tokens; explicit props win', async () => {
+    const tokens = (await view(STYLED)).tokens
     const a = actor(tokens)
     expect(call(a, 'add_layers', { layers: [{ t_start_us: 0, t_end_us: 4_000_000, content: { kind: 'motif', motif_id: 'lower-third', graphic_role: 'lower_third', props: { title: 'Ann' } } }] }).ok).toBe(true)
     expect(props(a)).toMatchObject({ title: 'Ann', accent: '#D2261C', align: 'right' })
@@ -78,14 +79,14 @@ describe('placing and restyling a style Motif', () => {
     expect(props(plain)).toMatchObject({ accent: '#ff4d4d', align: 'left' })
   })
 
-  it('places a font slot prop with the whole family list: the actor never asks what is installed', () => {
-    const a = actor(view(STYLED).tokens)
+  it('places a font slot prop with the whole family list: the actor never asks what is installed', async () => {
+    const a = actor((await view(STYLED)).tokens)
     expect(call(a, 'add_layers', { layers: [{ t_start_us: 0, t_end_us: 4_000_000, content: { kind: 'motif', motif_id: 'clipping-headline' } }] }).ok).toBe(true)
     expect(props(a)).toMatchObject({ font_headline: "'Anton', 'Impact'" })
   })
 
-  it('restyle_to_taste puts token-backed props back by role, and the audit reports the drift before', () => {
-    const v = view(STYLED)
+  it('restyle_to_taste puts token-backed props back by role, and the audit reports the drift before', async () => {
+    const v = await view(STYLED)
     const a = actor(v.tokens)
     call(a, 'add_layers', { layers: [{ t_start_us: 0, t_end_us: 4_000_000, content: { kind: 'motif', motif_id: 'lower-third', graphic_role: 'lower_third' } }] })
     const id = layer(a).id

@@ -37,6 +37,7 @@ import type { ImportCopies } from './importCopies'
 import { createPoolFiles, type PoolFiles, type PoolFilesFs } from './poolFiles'
 import { BUILTIN_MANIFESTS, type Manifest } from '../../shared/motifs/catalog'
 import { libraryHost, type ProjectMotifs, type UnavailableMotif } from '../../shared/motifs/projectMotifs'
+import type { MotifZip } from '../motif/archive'
 import type { Trash, UserMotifStore } from '../motif/store'
 import { runMotifTool } from '../motif/motifTools'
 import { legacyMigration } from '../motif/legacyResolve'
@@ -56,7 +57,7 @@ import { viewStateDefaults, type ViewState } from '../../shared/view-state'
 import type { ExportSettingsStore } from '../export-settings'
 import type { KeybindingsStore } from '../keybindings'
 import type { RecentsStore } from '../recents'
-import { tasteView } from '../taste/view'
+import { tasteTokens, tasteView } from '../taste/view'
 import { collectExtendedStyle, styleOutsideProject } from '../taste/projectStyles'
 import { portabilityReport } from './portability'
 import { readLut } from './lut'
@@ -78,6 +79,8 @@ export interface TsActorHostDeps {
   exportJobs?: import("../exportJobs").ExportJobs
   /** Where style packages live. Absent (tests) → no taste view. */
   styleDirs?: import("../taste/view").StyleDirs
+  /** Identifies a style package. Required with `styleDirs`. */
+  hashFiles?: import("../taste/packages").HashFiles
   /** Ask the editor window where the user is (`mcp/playheadView.ts`). Absent
    *  (tests, no window) → `project://playhead` refuses as not ready. */
   readEditorPlayhead?: () => Promise<import("../../shared/editorPlayhead").EditorPlayheadReport>
@@ -180,6 +183,9 @@ export interface TsActorHostDeps {
    *  Optional → guard in runMotif throws if absent. Tests that don't exercise
    *  motif tools omit this so they don't need a real temp-dir store. */
   motifStore?: UserMotifStore
+  /** Motif packages to and from ZIP bytes; absent → a ZIP import or export
+   *  throws. */
+  motifZip?: MotifZip
   /** Moves a folder to the system trash (`shell.trashItem`). Absent → the
    *  portability check's folder cleanup refuses: nothing is removed for good. */
   trash?: Trash
@@ -254,7 +260,7 @@ export interface TsActorHost {
   projectStatus: () => ProjectStatus
   /** The open project's merged style tokens (`project://taste`); the default
    *  style alone on the start screen. Read fresh: TASTE.md is the user's file. */
-  taste?: () => import("../taste/view").TasteView
+  taste?: () => Promise<import("../taste/view").TasteView>
   /** `project://playhead`: the editor's view at this moment, with what lies
    *  under the playhead read from the project as it stands after the answer. */
   playhead?: () => Promise<Record<string, unknown>>
@@ -411,17 +417,18 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
   /** A Motif a layer names: the project's own. */
   const projectManifest = (id: string): Manifest | null =>
     Object.hasOwn(actor.snapshot().motifs, id) ? motifs.manifest(id) : null
+  const assertWritable = (): void => {
+    deps.exportJobs?.assertWritable()
+    if (replacing && !swapping) throw new ExportJobError('project_busy', 'Wait for the project operation to finish')
+  }
   const actor = createActor({
-    assertWritable: () => {
-      deps.exportJobs?.assertWritable()
-      if (replacing && !swapping) throw new ExportJobError('project_busy', 'Wait for the project operation to finish')
-    },
+    assertWritable,
     initial: blankProject(idGen, 'untitled'), idGen, clock: () => new Date().toISOString(), motifs,
     autoDeleteEmptyTracks: () => deps.appSettings?.get().auto_delete_empty_tracks ?? true,
     defaultTextFont: () => deps.appSettings?.get().default_text_font,
     // Read at each creation, so an edit to TASTE.md reaches the next layer
     // without a reload. `opened` is assigned below; this runs only later.
-    tasteTokens: () => { void collectStyle(); return deps.styleDirs ? tasteView(deps.styleDirs, opened?.dir ?? null, { motif: libraryManifest }).tokens : null },
+    tasteTokens: () => { void collectStyle(); return deps.styleDirs ? tasteTokens(deps.styleDirs, opened?.dir ?? null) : null },
     // Reconcile-dropped-transition rows ride the same log_emit seam as the
     // relink/checkpoint pin-rows.
     emitLog: (entry) => { try { deps.emitLog?.(entry) } catch (err) { console.warn('[ts-actor-host] emitLog failed (actor)', err) } },
@@ -603,7 +610,13 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
       try { actor.replaceState(next) } finally { swapping = false }
     },
   }
-  const orchestratorDeps = { actor: swapActor, napi: deps.napi, fs: deps.fs, join: deps.join, idGen, enqueueDerivatives, relink, onRelink, onGridRepair, onSchemaUpgrade, migration, placeMigratedMotifs, legacyDraft, copyMotifs: copyProjectMotifs, carryTrust: deps.motifTrust ? (from: string, to: string) => deps.motifTrust!.carryProject(from, to) : undefined, contentFs: deps.contentFs, platform: deps.platform }
+  /** The replacement under way has read the files of the pool it installed. */
+  let poolFilesRead = false
+  const readPoolFiles = async (pool: Record<string, MediaItem>): Promise<void> => {
+    await poolFiles.restart(pool)
+    poolFilesRead = true
+  }
+  const orchestratorDeps = { actor: swapActor, napi: deps.napi, fs: deps.fs, join: deps.join, idGen, enqueueDerivatives, readPoolFiles, relink, onRelink, onGridRepair, onSchemaUpgrade, migration, placeMigratedMotifs, legacyDraft, copyMotifs: copyProjectMotifs, carryTrust: deps.motifTrust ? (from: string, to: string) => deps.motifTrust!.carryProject(from, to) : undefined, contentFs: deps.contentFs, platform: deps.platform }
 
   // Hybrid orchestrator deps (native-compute → TS-write). enqueueDerivatives here
   // takes the inserted ITEMS (vs the orchestrator's whole-Project variant) and
@@ -630,7 +643,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
   // object and cached; see poolFiles.ts for what reads it again.
   const poolFiles: PoolFiles = createPoolFiles({
     stat: (p) => deps.poolFs.stat(p),
-    statAsync: (p) => deps.poolFs.statAsync(p),
+    statAll: (paths) => deps.poolFs.statAll(paths),
     hash: (p) => deps.compute.hashMediaSource(p),
     confirmed: (item, mtimeSecs) => {
       const now = actor.snapshot().media_pool[item.id]
@@ -643,10 +656,8 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
     // the replacement clears the cache, so the next summary reads it anew.
     changed: () => { if (!replacing && publishedProject !== null) publishChange() },
   })
-  /** `fresh` re-reads every pool file first: the view is about to be acted
-   *  on (export start), not only shown. */
-  function summaryOf(project: import('./model').Project, history: import('./history').HistoryStatus, fresh = false) {
-    return buildProjectSummary(project, history, poolFiles.read(project.media_pool, fresh))
+  function summaryOf(project: import('./model').Project, history: import('./history').HistoryStatus) {
+    return buildProjectSummary(project, history, poolFiles.read(project.media_pool))
   }
 
   // Serialize all cache-root/session changes, including Save As and Close.
@@ -695,6 +706,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
       importGeneration++
       deps.onWorkspaceChanging?.()
       replacementOccurred = false
+      poolFilesRead = false
       deferredChange = null
       let succeeded = false
       try {
@@ -715,7 +727,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
         replacing = false
         // Another folder's files, or the same files under another Cache/:
         // nothing read before the replacement is known to hold.
-        poolFiles.clear()
+        if (!poolFilesRead) poolFiles.clear()
         // Another project (or none) now: what was unsaved belonged to the old one.
         if (succeeded || replacementOccurred) autosave.beginProject()
         // Save As keeps the project it wrote; a replacement that failed before
@@ -979,10 +991,15 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
     return { dismissed: true }
   }
 
+  const noZip = async (): Promise<never> => { throw new Error('motifTool: motifZip not configured') }
+
   function runMotif(name: string, args: Record<string, unknown>, by?: Actor): unknown {
     // Trust changes this machine's record, never the project: it runs during
     // an export too.
     if (!["list_motifs", "read_motif", "list_motif_proposals", "list_motif_versions", ...PROJECT_TRUST_CHANNELS].includes(name)) deps.exportJobs?.assertWritable()
+    // These write a Motif folder before their commit: during a Save As it
+    // could be one the copy has already taken, or is taking.
+    if (['create_motif', 'update_motif_files', 'update_project_motif'].includes(name)) assertWritable()
     if (name === 'update_project_motif') {
       if (typeof args.motif_id !== 'string') throw new Error('motif_id is required')
       return motifRecords.updateFromLibrary(args.motif_id)
@@ -994,6 +1011,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
     if (!deps.motifStore) throw new Error('motifTool: motifStore not configured')
     return runMotifTool(name, args, {
       store: deps.motifStore,
+      zip: deps.motifZip ?? { encode: noZip, decode: noZip },
       builtins,
       // The project open to agents: none on the start screen, even while the
       // actor still holds a closed one.
@@ -1272,8 +1290,11 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
         return r.value
       }
       case 'summary':
+        // Every pool file read again first: the view is about to be acted on
+        // (export start), not only shown.
+        await poolFiles.refresh()
         return runEditTrace(editTraceId(args[EDIT_TRACE_ARG]), 'main.summary',
-          () => summaryOf(actor.snapshot(), actor.historyStatus(), true))
+          () => summaryOf(actor.snapshot(), actor.historyStatus()))
       case 'historyView':
         // The panel wants the WHOLE stack, so the limit is the cap itself — asked
         // of the actor rather than restated here. MCP's `project://history`
@@ -1491,7 +1512,15 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
       if (opened === null || replacing || !autosave.unsaved()) return
       autosave.forceFlush()
     },
-    ...(deps.styleDirs ? { taste: () => { void collectStyle(); return tasteView(deps.styleDirs!, opened?.dir ?? null, { motif: libraryManifest, fonts: deps.fontFamilies?.() ?? null }) } } : {}),
+    ...(deps.styleDirs ? { taste: async () => {
+      for (;;) {
+        const dir = opened?.dir ?? null
+        void collectStyle()
+        const view = await tasteView(deps.styleDirs!, dir, { hashFiles: deps.hashFiles!, motif: libraryManifest, fonts: deps.fontFamilies?.() ?? null })
+        // Another project opened while the package was hashed: read its taste.
+        if (dir === (opened?.dir ?? null)) return view
+      }
+    } } : {}),
     // The project is read once the editor has answered: an edit made while the
     // question was out is in both halves of the answer, not only the editor's.
     ...(deps.readEditorPlayhead ? { playhead: async () => { const report = await deps.readEditorPlayhead!(); return playheadView(actor.snapshot(), report) } } : {}),

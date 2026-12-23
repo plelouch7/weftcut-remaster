@@ -123,7 +123,7 @@ describe('createTsActorHost — persistence-route integration', () => {
       send: (event: string, payload: unknown) => { sent.push({ event, payload }) },
       poolFs: {
         stat: (p: string) => (memFs.exists(p) ? { size: 0, mtimeSecs: 0 } : null),
-        statAsync: async (p: string) => (memFs.exists(p) ? { size: 0, mtimeSecs: 0 } : null),
+        statAll: async (paths: string[]) => paths.map((p) => (memFs.exists(p) ? { size: 0, mtimeSecs: 0 } : null)),
       },
       fs: memFs,
       join: (...parts: string[]) => parts.join('/').replace(/\/+/g, '/'),
@@ -608,6 +608,25 @@ describe('createTsActorHost — persistence-route integration', () => {
     } finally { rmSync(root, { recursive: true, force: true }) }
   })
 
+  it('the taste read is of the project open when it answers, not the one it began in', async () => {
+    const { deps } = makeInMemoryDeps()
+    const root = mkdtempSync(nodePath.join(tmpdir(), 'host-taste-'))
+    try {
+      const builtin = nodePath.join(import.meta.dirname, '../../shared/styles/builtin')
+      let hashing = () => {}, release = () => {}
+      const began = new Promise<void>((resolve) => { hashing = resolve }), gate = new Promise<void>((resolve) => { release = resolve })
+      const host = createTsActorHost({ ...deps, styleDirs: { builtin, user: null }, hashFiles: async () => { hashing(); await gate; return 'ab' } })
+      const open = (name: string) => host.handleInvoke('project_new_workspace', { ...publicationProject, name, parentFolder: root }) as Promise<string>
+      await open('first')
+      const reading = host.taste!()
+      await began
+      const second = await open('second')
+      release()
+      expect((await reading).taste.path).toBe(nodePath.join(second, 'TASTE.md'))
+      host.stop()
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  })
+
   it('project_open flushes pending edits to the current workspace before switching', async () => {
     vi.useFakeTimers()
     const { deps, vfs } = makeInMemoryDeps()
@@ -954,6 +973,8 @@ describe('createTsActorHost — persistence-route integration', () => {
         await vi.waitFor(() => expect(release).toBeDefined())
         // Flushed, with the swap still to come: refused, not answered and then dropped.
         await expect(t.host.handleInvoke('add_marker', { tUs: 2_000_000 })).rejects.toMatchObject({ code: 'project_busy' })
+        // Refused before it writes a folder, not at its commit.
+        await expect(t.host.handleInvoke('create_motif', { source: { kind: 'empty' } })).rejects.toMatchObject({ code: 'project_busy' })
         release!()
         await opening
         expect(savedMarkers(t.vfs, first)).toEqual([before])

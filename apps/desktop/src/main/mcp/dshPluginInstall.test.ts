@@ -1,6 +1,5 @@
 // The DeepSeek Harness plugin the app writes (ADR 0183): where it goes, what
-// its patch runs, that a start rewrites only what changed, and the names and
-// link format its plain-JS halves share with the app, since nothing compiles
+// its patch runs, and the names and link format its plain-JS halves share with the app, since nothing compiles
 // them against it.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
@@ -46,25 +45,17 @@ describe('dshPluginDir', () => {
 })
 
 describe('installDshPlugin', () => {
-  it('writes every file of the plugin into the profile\'s dsh-plugin folder', () => {
-    const dir = installDshPlugin({ cliPath, version: '1.2.3' })
+  it('writes every file of the plugin into the profile\'s dsh-plugin folder', async () => {
+    const written = new Map<string, string>()
+    const dir = await installDshPlugin({ cliPath, version: '1.2.3' }, async (into, all) => {
+      for (const { path: rel, content } of all) written.set(path.join(into, rel), content.toString('utf8'))
+    })
     expect(dir).toBe(path.join(profile, 'dsh-plugin'))
-    for (const [rel, content] of files()) {
-      expect(fs.readFileSync(path.join(dir!, rel), 'utf8'), rel).toBe(content)
-    }
+    expect(written).toEqual(new Map([...files()].map(([rel, content]) => [path.join(dir!, rel), content])))
   })
 
-  it('leaves a file whose content is already right untouched, and replaces one that changed', () => {
-    const dir = installDshPlugin({ cliPath, version: '1.2.3' })!
-    const inode = (rel: string) => fs.statSync(path.join(dir, rel)).ino
-    const before = new Map([...files().keys()].map((rel) => [rel, inode(rel)]))
-    installDshPlugin({ cliPath, version: '1.2.4' })
-    for (const [rel, ino] of before) {
-      // A rewrite renames a new file into place; only the manifest carries the version.
-      if (rel === 'package.json') expect(inode(rel), rel).not.toBe(ino)
-      else expect(inode(rel), rel).toBe(ino)
-    }
-    expect(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version).toBe('1.2.4')
+  it('answers null when the files cannot be written', async () => {
+    expect(await installDshPlugin({ cliPath, version: '1.2.3' }, () => Promise.reject(new Error('disk full')))).toBeNull()
   })
 })
 

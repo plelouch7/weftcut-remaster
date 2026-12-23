@@ -91,15 +91,15 @@ export interface OrchestratorDeps {
    *  beside each Motif an upgrade leaves missing; null when there is none. */
   legacyDraft?: (id: string) => LegacyDraft | null
   /** Copies the open project's Motif folders that `ids` names from `from` to
-   *  `to` for Save As (`main/motif/projectCopy.ts`); throws when one fails.
+   *  `to` for Save As (`main/motif/projectCopy.ts`); rejects when one fails.
    *  Without it the saved copy holds no Motif folder. */
-  copyMotifs?: (from: string, to: string, ids: readonly string[]) => void
+  copyMotifs?: (from: string, to: string, ids: readonly string[]) => Promise<void>
   /** Makes Save As's folder `to` trusted on this machine exactly when `from`
    *  is (`MotifTrust.carryProject`, ADR 0182). Without it the copy asks as a
    *  new folder does. */
   carryTrust?: (from: string, to: string) => void
   /** Moves and copies files inside a project folder and between two
-   *  (projectContent.ts); node:fs/promises in production. Without it Save As
+   *  (projectContent.ts). Without it Save As
    *  copies no project content and every file an upgrade planned to copy
    *  stays missing. */
   contentFs?: ProjectContentFs
@@ -114,6 +114,11 @@ export interface OrchestratorDeps {
   /** Open-time derivative re-fan-out (paired with the event-based jobs
    *  write-back). Optional — omitted in tests; a no-op then. */
   enqueueDerivatives?: (project: Project) => void
+  /** Reads the files of the pool now installed (poolFiles.ts), so publishing
+   *  it waits on no disk. LANDMINE: awaited before `enqueueDerivatives`, and
+   *  nothing is awaited after that one. The actor refuses writes until the
+   *  replacement ends, so a job's write-back landing in such a wait is lost. */
+  readPoolFiles?: (pool: Record<string, MediaItem>) => Promise<void>
   /** Open-time relink-by-content self-heal (relink.ts) for workspace-managed
    *  media whose on-disk filename changed in transit. Optional — omitted in
    *  tests / hosts without a native hash, and the open skips healing. */
@@ -352,6 +357,7 @@ export async function openProject(deps: OrchestratorDeps, dir: string): Promise<
   if (relinkReport) { try { deps.onRelink?.(relinkReport) } catch { /* best-effort, never blocks the open */ } }
   await napi.pushRecent(dir, project.metadata.name)
 
+  await deps.readPoolFiles?.(actor.snapshot().media_pool)
   // Re-fan-out derivative jobs (proxies/thumbnails/waveforms). No-op when the
   // host doesn't inject it (tests).
   deps.enqueueDerivatives?.(project)
@@ -375,7 +381,7 @@ export async function saveProjectAs(deps: OrchestratorDeps, dir: string, from?: 
   const moves = !!from && !(deps.contentFs && await sameFolder(deps.contentFs, from, dir, deps.platform ?? process.platform))
   if (from) {
     if (deps.contentFs) await copyProjectContent(from, dir, deps.contentFs, deps.platform ?? process.platform)
-    deps.copyMotifs?.(from, dir, Object.keys(snap.motifs))
+    await deps.copyMotifs?.(from, dir, Object.keys(snap.motifs))
     // Before the commit: it makes `dir` the open project folder, and its
     // Motifs would be judged untrusted until the trust arrived.
     deps.carryTrust?.(from, dir)
@@ -394,6 +400,7 @@ export async function saveProjectAs(deps: OrchestratorDeps, dir: string, from?: 
     if (!result.ok) throw new Error(`rebase_media: ${JSON.stringify(result.error)}`)
   }
   await napi.pushRecent(dir, snap.metadata.name)
+  await deps.readPoolFiles?.(actor.snapshot().media_pool)
   deps.enqueueDerivatives?.(actor.snapshot())
 }
 

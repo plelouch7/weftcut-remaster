@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import path from 'node:path'
 import { roleTokens, resolveColor, styleText } from './apply'
-import { tasteView } from './view'
+import { tasteTokens } from './view'
 import { textParamsDefault } from '../state/mutations/add'
 
-const tokens = tasteView({ builtin: path.join(import.meta.dirname, '../../shared/styles/builtin'), user: null }, null).tokens
+const tokens = tasteTokens({ builtin: path.join(import.meta.dirname, '../../shared/styles/builtin'), user: null }, null)
 
 describe('styleText', () => {
   it('leaves untagged text exactly as the long-standing default', () => {

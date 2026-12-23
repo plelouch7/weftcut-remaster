@@ -7,8 +7,7 @@
 // is a SHA-256 over every file's relative path and bytes, like a Motif
 // package's revision, so a project can pin the exact package it was made with.
 
-import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, promises, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
 
@@ -27,9 +26,24 @@ export interface Frontmatter {
   error?: string
 }
 
+/** Parsed frontmatter by file text: every layer creation reads the same two
+ *  files, and parsing their YAML costs more than reading them. */
+const parsed = new Map<string, Frontmatter>()
+const MAX_PARSED = 8
+
 /** Split `---\n<yaml>\n---\n<prose>`. A file without a leading fence is all
- *  prose with no data. */
+ *  prose with no data. The result is shared between calls: never change it. */
 export function readFrontmatter(text: string): Frontmatter {
+  let fm = parsed.get(text)
+  if (!fm) {
+    fm = parseFrontmatter(text)
+    if (parsed.size >= MAX_PARSED) parsed.delete(parsed.keys().next().value!)
+    parsed.set(text, fm)
+  }
+  return fm
+}
+
+function parseFrontmatter(text: string): Frontmatter {
   const src = text.replace(/^﻿/, '')
   const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(src)
   if (!m) return { data: null, prose: src.trim() }
@@ -44,31 +58,26 @@ export function readFrontmatter(text: string): Frontmatter {
   }
 }
 
-export interface StylePackage {
-  name: string
-  dir: string
-  hash: string
-  frontmatter: Frontmatter
-}
+/** Lowercase hex SHA-256 over `files` in the order given, each one's JSON
+ *  `[path, byte length]` then its bytes (native `hashPackageFiles`). Paths are
+ *  relative to `root`, with `/`. */
+export type HashFiles = (root: string, files: string[]) => Promise<string>
 
-function walk(root: string, rel = '', out: string[] = []): string[] {
-  for (const e of readdirSync(path.join(root, rel), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+/** The package's files in hash order. The order is `localeCompare`'s, so it
+ *  is settled here and not in Rust, which has no ICU collation. */
+async function walk(root: string, rel = '', out: string[] = []): Promise<string[]> {
+  for (const e of (await promises.readdir(path.join(root, rel), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     if (e.name.startsWith('.')) continue
     const r = rel ? `${rel}/${e.name}` : e.name
-    if (e.isDirectory()) walk(root, r, out)
+    if (e.isDirectory()) await walk(root, r, out)
     else if (e.isFile()) out.push(r)
     if (out.length > MAX_PACKAGE_FILES) throw new Error(`style package has more than ${MAX_PACKAGE_FILES} files`)
   }
   return out
 }
 
-export function packageHash(dir: string): string {
-  const hash = createHash('sha256')
-  for (const rel of walk(dir)) {
-    const bytes = readFileSync(path.join(dir, ...rel.split('/')))
-    hash.update(JSON.stringify([rel, bytes.length])).update(bytes)
-  }
-  return hash.digest('hex')
+export async function packageHash(dir: string, hashFiles: HashFiles): Promise<string> {
+  return hashFiles(dir, await walk(dir))
 }
 
 function readText(file: string): string {
@@ -76,11 +85,9 @@ function readText(file: string): string {
   return readFileSync(file, 'utf8')
 }
 
-/** One package directory, or null when it has no STYLE.md. */
-export function readStylePackage(dir: string): StylePackage | null {
-  const file = path.join(dir, STYLE_FILE)
-  if (!existsSync(file)) return null
-  return { name: path.basename(dir), dir, hash: packageHash(dir), frontmatter: readFrontmatter(readText(file)) }
+/** A package's STYLE.md. */
+export function readStyleFile(dir: string): Frontmatter {
+  return readFrontmatter(readText(path.join(dir, STYLE_FILE)))
 }
 
 /** Package directories under `root` by folder name; a missing root is empty. */

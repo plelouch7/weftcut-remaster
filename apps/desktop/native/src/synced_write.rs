@@ -32,7 +32,7 @@ fn write(path: &str, text: &str) -> io::Result<()> {
     file.sync_all()
 }
 
-fn errno(error: &io::Error) -> Option<&'static str> {
+pub(crate) fn errno(error: &io::Error) -> Option<&'static str> {
     // A sharing or lock violation has no `ErrorKind` of its own. A refused
     // access is EPERM to Node on Windows, which the save status tells apart.
     if cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)) {

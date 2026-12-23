@@ -52,6 +52,12 @@ describe('upgradeWire', () => {
     expect(wire).toEqual({ schema_version: 1, nested: { keep: [1, 2] }, a: 1 })
   })
 
+  it('converts an object the caller gives up in place', () => {
+    const wire = { schema_version: 1, a: 7 }
+    expect(upgradeWire(wire, 1, 2, [renameStep(1, 'a', 'b')], { ownsWire: true }).wire).toBe(wire)
+    expect(wire).toEqual({ schema_version: 2, b: 7 })
+  })
+
   it('leaves the input untouched when a step throws mid-walk', () => {
     const wire = { schema_version: 1, a: 1 }
     const boom: MigrationStep = { from: 2, apply: () => { throw new Error('step 2 exploded') } }

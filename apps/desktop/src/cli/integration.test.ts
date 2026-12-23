@@ -26,7 +26,7 @@ import {
   SUPPORTED_PROTOCOL_VERSIONS,
 } from '@modelcontextprotocol/sdk/types.js'
 import { AGENT_HOSTS, stdioEntry, stdioSnippet } from '../shared/agentHosts.js'
-import { installCli } from '../main/mcp/cliInstall.js'
+import { launchRecordText, type LaunchRecord } from '../main/mcp/cliInstall.js'
 import { mcpInstructions } from '../main/mcp/instructions.js'
 import { buildMcpServer } from '../main/mcp/server.js'
 import { createActor } from '../main/state/actor.js'
@@ -110,6 +110,12 @@ function profile(port: number | null): string {
   const dir = fs.mkdtempSync(path.join(tmp, 'profile-'))
   if (port !== null) writeAuth(dir, port)
   return dir
+}
+
+/// The launch record in the profile, as the app writes it.
+function recordLaunch(userData: string, record: LaunchRecord): void {
+  fs.mkdirSync(path.join(userData, 'cli'), { recursive: true })
+  fs.writeFileSync(path.join(userData, 'cli', 'launch.json'), launchRecordText(record))
 }
 
 async function scriptedApp(version?: string): Promise<ScriptedApp> {
@@ -409,13 +415,7 @@ describe('weftcut mcp over real stdio + HTTP', () => {
         const script = path.join(userData, 'fake-app.sh')
         fs.writeFileSync(script, `#!/bin/sh\nfor arg in "$@"; do printf '%s\\n' "$arg"; done > '${marker}'\n`, { mode: 0o755 })
         const args = ['--profile', 'two words', '$HOME', '']
-        // Written as the app writes it; no binary is installed beside it.
-        installCli({
-          source: path.join(userData, 'no-binary'),
-          userDataDir: userData,
-          platform: process.platform,
-          launch: { exec: script, args, version: target.stamp },
-        })
+        recordLaunch(userData, { exec: script, args, version: target.stamp })
         const client = open(target, userData)
         await client.initialize()
         const launching = client.start('tools/call', { name: 'launch_weftcut', arguments: {} })
@@ -444,12 +444,7 @@ describe('weftcut mcp over real stdio + HTTP', () => {
     it('with the recorded app gone, says it is not installed there, at once', async () => {
       const userData = profile(await unusedPort())
       const gone = path.join(userData, process.platform === 'win32' ? 'WeftCut.exe' : 'WeftCut')
-      installCli({
-        source: path.join(userData, 'no-binary'),
-        userDataDir: userData,
-        platform: process.platform,
-        launch: { exec: gone, args: [], version: target.stamp },
-      })
+      recordLaunch(userData, { exec: gone, args: [], version: target.stamp })
       const client = open(target, userData)
       await client.initialize()
       const answer = await callTool(client, 'launch_weftcut')

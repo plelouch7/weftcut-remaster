@@ -512,7 +512,8 @@ async function dispatchTool(
     // unless its last audit is still fresh, and report — never block, in
     // attended mode (spec H1-D6, Q10).
     if (name === 'start_export' && tsHost?.audits) {
-      const snap = tsHost.actor.snapshot(), taste = tsHost.taste?.() ?? null
+      // The project as it was sent to the export, not as edited while the taste is read.
+      const snap = tsHost.actor.snapshot(), taste = await tsHost.taste?.() ?? null
       if (tsHost.audits.summary(snap, snap.root_id, taste).state !== 'fresh') tsHost.audits.run(snap, snap.root_id, taste)
       ;(record as Record<string, unknown>).audit = tsHost.audits.summary(snap, snap.root_id, taste)
     }
@@ -524,6 +525,9 @@ async function dispatchTool(
       // reads the same whichever path reaches the service, and answer with
       // the record they committed like every other mutator.
       let result: Record<string, unknown>
+      // Read before the session and the project are: from there to the end of
+      // the call nothing waits, so the audited state is the one handed off.
+      const taste = name === 'end_agent_session' && tsHost.audits ? await tsHost.taste?.() ?? null : null
       const active = tsHost.agent.snapshot().session
       if (name === 'begin_agent_session') {
         const p = mcpDef('begin_agent_session').parseDedicated!(args)
@@ -540,7 +544,7 @@ async function dispatchTool(
         // (`ended: false`); the next call, at a fresh audit, ends the session
         // whatever it found.
         if (active !== null && tsHost.audits && tsHost.agent.currentCall()?.connection_id === active.connection_id) {
-          const snap = tsHost.actor.snapshot(), taste = tsHost.taste?.() ?? null
+          const snap = tsHost.actor.snapshot()
           if (tsHost.audits.summary(snap, snap.root_id, taste).state !== 'fresh') {
             const check = tsHost.audits.run(snap, snap.root_id, taste)
             if (check.counts.hard + check.counts.warning > 0) return toolRecord(heldForAudit(check)) as ServerResult
@@ -557,7 +561,7 @@ async function dispatchTool(
         // account, not the agent's (spec H1-D6). Omitted with no session.
         if (active !== null && tsHost.audits) {
           const snap = tsHost.actor.snapshot()
-          result.audit = tsHost.audits.summary(snap, snap.root_id, tsHost.taste?.() ?? null)
+          result.audit = tsHost.audits.summary(snap, snap.root_id, taste)
         }
       }
       return toolRecord(result) as ServerResult
@@ -572,10 +576,11 @@ async function dispatchTool(
   if (tsHost?.audits && name === 'check_composition') {
     try {
       const p = mcpDef('check_composition').parseDedicated!(args)
+      const taste = await tsHost.taste?.() ?? null
       const snap = tsHost.actor.snapshot()
       const compositionId = (p.composition_id as string | null) ?? snap.root_id
       if (!snap.compositions[compositionId]) return toolErrorResult({ code: 'invalid_params', message: `no composition ${compositionId} — project://compositions lists them` })
-      return toolRecord(tsHost.audits.run(snap, compositionId, tsHost.taste?.() ?? null, (p.range as [number, number] | null) ?? undefined) as unknown as Record<string, unknown>) as ServerResult
+      return toolRecord(tsHost.audits.run(snap, compositionId, taste, (p.range as [number, number] | null) ?? undefined) as unknown as Record<string, unknown>) as ServerResult
     } catch (e) {
       if (e instanceof McpArgError) return toolErrorResult(e.toJson())
       throw e
@@ -598,7 +603,7 @@ async function dispatchTool(
     // The session view lives in the host's activity service, not the actor, so
     // it is answered here — the same record `project://session` serves.
     if (name === 'read_project' && args.view === 'taste' && tsHost.taste) {
-      return toolRecord(tsHost.taste() as unknown as Record<string, unknown>) as unknown as ServerResult
+      return toolRecord(await tsHost.taste() as unknown as Record<string, unknown>) as unknown as ServerResult
     }
     if (name === 'read_project' && args.view === 'session' && tsHost.agent) {
       return toolRecord(sessionView(tsHost)) as unknown as ServerResult
@@ -873,7 +878,7 @@ export async function handleReadResource(
       return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(sessionView(tsHost), null, 2) }] } as unknown as ServerResult
     }
     if (uri === 'project://taste' && tsHost.taste) {
-      return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(tsHost.taste(), null, 2) }] } as unknown as ServerResult
+      return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(await tsHost.taste(), null, 2) }] } as unknown as ServerResult
     }
     if (uri === 'effects://catalog') {
       return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(effectsCatalogView(), null, 2) }] } as unknown as ServerResult

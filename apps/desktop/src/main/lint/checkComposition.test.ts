@@ -8,6 +8,7 @@ import { blankProject, newComposition, type Layer, type LayerParams, type Projec
 import { uuidV7Gen } from '../state/ids'
 import { textParamsDefault } from '../state/mutations/add'
 import { tasteView } from '../taste/view'
+import { hashFiles } from '../testing/hashFiles'
 
 const BUILTIN = path.join(import.meta.dirname, '../../shared/styles/builtin')
 const roots: string[] = []
@@ -35,14 +36,14 @@ function setup() {
 const taste = (md?: string) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'lint-')); roots.push(dir)
   if (md) writeFileSync(path.join(dir, 'TASTE.md'), md)
-  return tasteView({ builtin: BUILTIN, user: null }, dir)
+  return tasteView({ builtin: BUILTIN, user: null }, dir, { hashFiles })
 }
 const rules = (r: ReturnType<typeof checkComposition>) => r.findings.map((f) => f.rule).sort()
 
 describe('check_composition v1', () => {
-  it('a styled title and lower third held long enough raise nothing', () => {
+  it('a styled title and lower third held long enough raise nothing', async () => {
     const { p, bRoll, put, text } = setup()
-    const t = taste()
+    const t = await taste()
     const title = t.tokens.text!.title!, lower = t.tokens.text!.lower_third!
     put(bRoll, text('A title', { graphic_role: 'title', font: { family: 'Liberation Sans, Noto Sans SC', size_px: title.size_px!, weight: title.weight!, italic: false }, intro: 'FadeIn', outro: 'FadeOut',
       transform: { ...text('x').transform, position: { mode: 'XY', x: { mode: 'Static', value: 960 }, y: { mode: 'Static', value: 170 } } } }), 0, 4)
@@ -53,11 +54,11 @@ describe('check_composition v1', () => {
     expect(r.counts).toEqual({ hard: 0, warning: 0, review: 0 })
   })
 
-  it('reports the baseline defaults: a 2 s lower third that pops, a centred untagged-size title that pops', () => {
+  it('reports the baseline defaults: a 2 s lower third that pops, a centred untagged-size title that pops', async () => {
     const { p, bRoll, put, text } = setup()
     put(bRoll, text('Title', { graphic_role: 'title' }), 0, 2)
     put(bRoll, text('Name\nRole', { graphic_role: 'lower_third' }), 3, 5)
-    const r = checkComposition(p, p.root_id, taste())
+    const r = checkComposition(p, p.root_id, await taste())
     expect(rules(r)).toEqual(['lower-third-hold', 'text-pops', 'text-pops', 'title-hold', 'token-drift', 'token-drift'])
     const hold = r.findings.find((f) => f.rule === 'lower-third-hold')!
     expect(hold).toMatchObject({ severity: 'warning', range: [3 * S, 5 * S] })
@@ -65,55 +66,55 @@ describe('check_composition v1', () => {
     expect(r.findings.find((f) => f.rule === 'token-drift')!.severity).toBe('review')
   })
 
-  it('checks captions against the craft numbers, tightened by the style', () => {
+  it('checks captions against the craft numbers, tightened by the style', async () => {
     const { p, caption, put, text } = setup()
     put(caption, text('This transcription cue runs on far past what one caption line should hold'), 0, 3)
     put(caption, text('Too quick'), 3, 3.4)
     put(caption, text('one\ntwo\nthree'), 4, 12)
-    const r = checkComposition(p, p.root_id, taste())
+    const r = checkComposition(p, p.root_id, await taste())
     expect(rules(r)).toEqual(['caption-cue-max', 'caption-cue-min', 'caption-line-length', 'caption-lines'])
-    const tighter = checkComposition(p, p.root_id, taste('---\ntokens:\n  caption: { max_chars_per_line: 8 }\n---\n'))
+    const tighter = checkComposition(p, p.root_id, await taste('---\ntokens:\n  caption: { max_chars_per_line: 8 }\n---\n'))
     expect(tighter.findings.filter((f) => f.rule === 'caption-line-length')).toHaveLength(2)
-    const looser = checkComposition(p, p.root_id, taste('---\ntokens:\n  floors: { caption-line-length: 100 }\n---\n'))
+    const looser = checkComposition(p, p.root_id, await taste('---\ntokens:\n  floors: { caption-line-length: 100 }\n---\n'))
     expect(looser.findings.filter((f) => f.rule === 'caption-line-length')).toHaveLength(1)
   })
 
-  it('flags A-roll fragments under 1 s but not B-roll inserts', () => {
+  it('flags A-roll fragments under 1 s but not B-roll inserts', async () => {
     const { p, aRoll, bRoll, put } = setup()
     put(aRoll, { kind: 'VideoClip' } as LayerParams, 0, 0.4)
     put(aRoll, { kind: 'VideoClip' } as LayerParams, 0.4, 3)
     put(bRoll, { kind: 'VideoClip' } as LayerParams, 1, 1.5)
-    const r = checkComposition(p, p.root_id, taste())
+    const r = checkComposition(p, p.root_id, await taste())
     expect(r.findings).toEqual([expect.objectContaining({ rule: 'short-clip', range: [0, 0.4 * S] })])
   })
 
-  it('hard-fails an undeclared role and text wholly off frame', () => {
+  it('hard-fails an undeclared role and text wholly off frame', async () => {
     const { p, bRoll, put, text } = setup()
     put(bRoll, text('x', { graphic_role: 'chapter_card' }), 0, 4)
     put(bRoll, text('gone', { transform: { ...text('x').transform, position: { mode: 'XY', x: { mode: 'Static', value: 4000 }, y: { mode: 'Static', value: 540 } } } }), 0, 4)
-    const r = checkComposition(p, p.root_id, taste())
+    const r = checkComposition(p, p.root_id, await taste())
     expect(r.findings.filter((f) => f.severity === 'hard').map((f) => f.rule).sort()).toEqual(['text-offscreen', 'undeclared-role'])
-    const declared = checkComposition(p, p.root_id, taste('---\nroles: [chapter_card]\n---\n'))
+    const declared = checkComposition(p, p.root_id, await taste('---\nroles: [chapter_card]\n---\n'))
     expect(declared.findings.map((f) => f.rule)).not.toContain('undeclared-role')
   })
 
-  it('reports one role in two looks once, naming both', () => {
+  it('reports one role in two looks once, naming both', async () => {
     const { p, bRoll, put, text } = setup()
     const base = { graphic_role: 'callout', intro: 'FadeIn' as const, outro: 'FadeOut' as const }
     put(bRoll, text('A', { ...base, font: { family: 'Liberation Sans, Noto Sans SC', size_px: 44, weight: 600, italic: false } }), 0, 3)
     put(bRoll, text('B', { ...base, font: { family: 'Liberation Sans, Noto Sans SC', size_px: 60, weight: 600, italic: false } }), 4, 7)
-    const r = checkComposition(p, p.root_id, taste())
+    const r = checkComposition(p, p.root_id, await taste())
     const f = r.findings.filter((x) => x.rule === 'role-inconsistency')
     expect(f).toHaveLength(1)
     expect(f[0]!.layers).toHaveLength(2)
     expect(f[0]!.message).toContain('2 looks')
   })
 
-  it('keeps the revision while nothing changes, and narrows to a range', () => {
+  it('keeps the revision while nothing changes, and narrows to a range', async () => {
     const { p, bRoll, put, text } = setup()
     const early = put(bRoll, text('Title', { graphic_role: 'title' }), 0, 2)
     const later = put(bRoll, text('Later', { graphic_role: 'title' }), 20, 21)
-    const t = taste()
+    const t = await taste()
     const a = checkComposition(p, p.root_id, t)
     expect(checkComposition(p, p.root_id, t).revision).toBe(a.revision)
     const ranged = checkComposition(p, p.root_id, t, [15 * S, 30 * S]).findings
@@ -129,16 +130,16 @@ describe('check_composition over Motif layers (H2)', () => {
     ({ kind: 'Motif', motif_id, props: {}, src_in_us: 0, transform: text('x').transform, opacity: { mode: 'Static', value: 1 }, graphic_role }) as LayerParams
   const styled = () => taste('---\nmotifs: { title: paper-title, lower_third: paper-label }\n---\n')
 
-  it('holds Motif titles and lower thirds to the craft numbers, without asking a Motif for intro or outro', () => {
+  it('holds Motif titles and lower thirds to the craft numbers, without asking a Motif for intro or outro', async () => {
     const { p, bRoll, put, text } = setup()
     put(bRoll, motif(text, 'paper-title', 'title'), 0, 2)
     put(bRoll, motif(text, 'paper-label', 'lower_third'), 3, 10)
-    expect(rules(checkComposition(p, p.root_id, styled()))).toEqual(['title-hold'])
+    expect(rules(checkComposition(p, p.root_id, await styled()))).toEqual(['title-hold'])
   })
 
-  it('leaves the choice of Motif to the agent: a styled text title and two different title Motifs raise nothing', () => {
+  it('leaves the choice of Motif to the agent: a styled text title and two different title Motifs raise nothing', async () => {
     const { p, bRoll, put, text } = setup()
-    const t = styled()
+    const t = await styled()
     const title = t.tokens.text!.title!
     put(bRoll, text('A title', { graphic_role: 'title', font: { family: 'Liberation Sans, Noto Sans SC', size_px: title.size_px!, weight: title.weight!, italic: false }, intro: 'FadeIn', outro: 'FadeOut',
       transform: { ...text('x').transform, position: { mode: 'XY', x: { mode: 'Static', value: 960 }, y: { mode: 'Static', value: 170 } } } }), 0, 4)
@@ -156,50 +157,50 @@ describe('check_composition over Motif layers (H2)', () => {
       return { ...m, transform: { ...m.transform, ...over } } as LayerParams
     }
     const at = (x: number, y: number) => ({ position: { mode: 'XY', x: stat(x), y: stat(y) } })
-    const check = (p: Project) => checkComposition(p, p.root_id, styled(), undefined, { motif: lookup }).findings.filter((f) => f.rule === 'motif-off-frame')
+    const check = async (p: Project) => checkComposition(p, p.root_id, await styled(), undefined, { motif: lookup }).findings.filter((f) => f.rule === 'motif-off-frame')
 
-    it('reports a canvas placed with its centre near the edge, from the real anchor', () => {
+    it('reports a canvas placed with its centre near the edge, from the real anchor', async () => {
       const { p, bRoll, put, text } = setup()
       put(bRoll, placed(text, 'stamp', at(330, 700)), 1, 6)
-      const [f] = check(p)
+      const [f] = await check(p)
       expect(f).toMatchObject({ severity: 'warning', range: [1 * S, 6 * S] })
       expect(f!.message).toContain('220 px past the left edge')
       // The same x with the anchor on the left edge keeps it in.
       const { p: q, bRoll: b2, put: put2, text: text2 } = setup()
       put2(b2, placed(text2, 'stamp', { ...at(330, 700), anchor_x: stat(0) }), 1, 6)
-      expect(check(q)).toEqual([])
+      expect(await check(q)).toEqual([])
     })
 
-    it('turns the canvas about its anchor and scales it', () => {
+    it('turns the canvas about its anchor and scales it', async () => {
       const { p, bRoll, put, text } = setup()
       put(bRoll, placed(text, 'stamp', { ...at(960, 1000), scale_x: stat(0.5), scale_y: stat(0.5) }), 0, 4)
-      expect(check(p)).toEqual([])
+      expect(await check(p)).toEqual([])
       const { p: q, bRoll: b2, put: put2, text: text2 } = setup()
       put2(b2, placed(text2, 'stamp', { ...at(960, 1000), scale_x: stat(0.5), scale_y: stat(0.5), rotation_deg: stat(30) }), 0, 4)
-      expect(check(q)[0]!.message).toContain('past the bottom edge')
+      expect((await check(q))[0]!.message).toContain('past the bottom edge')
     })
 
-    it('checks every keyframe inside the layer, not just the first value', () => {
+    it('checks every keyframe inside the layer, not just the first value', async () => {
       const { p, bRoll, put, text } = setup()
       const key = (t_us: number, value: number, i: number) => ({ id: `10000000-0000-4000-8000-00000000000${i}`, t_us, value, segment: { kind: 'Linear' }, continuity: 'Broken',
         in: { x: 0.7, y: 0.85, mode: 'Free' }, out: { x: 0.3, y: 0.1, mode: 'Free' } })
       const x = { mode: 'Keyframed', extrapolate: { before: 'Hold', after: 'Hold' }, value: [key(0, 960, 1), key(3 * S, 1800, 2)] }
       put(bRoll, placed(text, 'stamp', { position: { mode: 'XY', x, y: stat(700) } }), 0, 4)
-      expect(check(p)[0]!.message).toContain('past the right edge at 3 s')
+      expect((await check(p))[0]!.message).toContain('past the right edge at 3 s')
     })
 
-    it('leaves a full-frame plate alone, and a Motif it cannot size', () => {
+    it('leaves a full-frame plate alone, and a Motif it cannot size', async () => {
       const { p, bRoll, put, text } = setup()
       put(bRoll, placed(text, 'plate', { ...at(960, 540), scale_x: stat(1.1), scale_y: stat(1.1) }), 0, 4)
       put(bRoll, placed(text, 'unknown', at(0, 0)), 0, 4)
-      expect(check(p)).toEqual([])
+      expect(await check(p)).toEqual([])
     })
   })
 
-  it('still hard-fails an undeclared role on a Motif', () => {
+  it('still hard-fails an undeclared role on a Motif', async () => {
     const { p, bRoll, put, text } = setup()
     put(bRoll, motif(text, 'paper-title', 'mascot'), 0, 4)
-    expect(rules(checkComposition(p, p.root_id, styled()))).toEqual(['undeclared-role'])
+    expect(rules(checkComposition(p, p.root_id, await styled()))).toEqual(['undeclared-role'])
   })
 })
 
