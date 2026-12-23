@@ -87,9 +87,9 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "mul
 # Social posting (src/social.rs) streams file ranges into a request body.
 # Already in the graph through reqwest.
 tokio-util = { version = "0.7", features = ["io"] }
-# SHA-256 of downloaded content and of font files (a face's key in projects),
-# and the social sign-in's challenge and random bytes. Already in the graph
-# through rustls.
+# SHA-256 of downloaded content, of font files (a face's key in projects) and of
+# style packages (`package_hash`), and the social sign-in's challenge and random
+# bytes. Already in the graph through rustls.
 ring = "0.17"
 # The cloud-provider traits (`Transcriber`, `Synthesizer`) need `dyn`-compatible
 # async methods. Native async-fn-in-trait isn't dyn-safe yet on stable;

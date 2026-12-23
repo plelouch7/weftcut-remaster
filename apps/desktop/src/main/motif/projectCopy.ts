@@ -4,7 +4,8 @@
 // what the original did, so every folder its Motif table names goes along,
 // and so do the backups its undo puts them back from.
 
-import { cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
+import { cp, mkdir, rename, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { MOTIF_BACKUPS_DIR } from './backups'
@@ -20,21 +21,21 @@ function realDir(dir: string): string {
  *  `target`, which then takes its place. What `target` held is removed only
  *  once the copy is complete. Dot-named, as no Motif id is, so a folder
  *  left by a crash is never listed as a Motif. */
-function copyOver(source: string, target: string): void {
+async function copyOver(source: string, target: string): Promise<void> {
   const parent = path.dirname(target)
-  mkdirSync(parent, { recursive: true })
+  await mkdir(parent, { recursive: true })
   const staging = path.join(parent, `.stage-${randomUUID()}`), old = path.join(parent, `.old-${randomUUID()}`)
   try {
-    cpSync(source, staging, { recursive: true })
-    if (existsSync(target)) renameSync(target, old)
-    try { renameSync(staging, target) }
+    await cp(source, staging, { recursive: true })
+    if (existsSync(target)) await rename(target, old)
+    try { await rename(staging, target) }
     catch (error) {
-      if (existsSync(old)) renameSync(old, target)
+      if (existsSync(old)) await rename(old, target)
       throw error
     }
-    rmSync(old, { recursive: true, force: true })
+    await rm(old, { recursive: true, force: true })
   } finally {
-    rmSync(staging, { recursive: true, force: true })
+    await rm(staging, { recursive: true, force: true })
   }
 }
 
@@ -44,13 +45,13 @@ function copyOver(source: string, target: string): void {
  *  it missing, as the original does. Nothing is copied when both name one
  *  folder, however spelled. Throws on the first copy that fails, before the
  *  caller writes the project that names it. */
-export function copyProjectMotifs(from: string, to: string, ids: Iterable<string>): void {
+export async function copyProjectMotifs(from: string, to: string, ids: Iterable<string>): Promise<void> {
   if (realDir(from) === realDir(to)) return
   for (const id of ids) {
     const source = path.join(from, PROJECT_MOTIFS_DIR, id)
     if (!existsSync(source)) continue
-    copyOver(source, path.join(to, PROJECT_MOTIFS_DIR, id))
+    await copyOver(source, path.join(to, PROJECT_MOTIFS_DIR, id))
   }
   const backups = path.join(from, MOTIF_BACKUPS_DIR)
-  if (existsSync(backups)) copyOver(backups, path.join(to, MOTIF_BACKUPS_DIR))
+  if (existsSync(backups)) await copyOver(backups, path.join(to, MOTIF_BACKUPS_DIR))
 }

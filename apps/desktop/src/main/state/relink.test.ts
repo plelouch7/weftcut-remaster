@@ -15,9 +15,10 @@ function memFs(seed: Record<string, string>, opts: { caseInsensitive?: boolean }
     files,
     renames: [],
     exists: (p) => [...files.keys()].some((f) => fold(f) === fold(p)),
-    walk: (dir) => [...files.keys()]
+    existAll: async (paths) => paths.map((p) => fs.exists(p)),
+    walk: async (dir) => [...files.keys()]
       .filter((p) => p.startsWith(dir + '/') || p.startsWith(dir + '\\'))
-      .map((p) => ({ segments: p.slice(dir.length + 1).split(/[\\/]/), abs: p, size: files.get(p)!.length })),
+      .map((p) => ({ path: p.slice(dir.length + 1).replaceAll('\\', '/'), size: files.get(p)!.length })),
     statFile: (p) => (files.has(p) ? { size: files.get(p)!.length, mtimeSecs: 777 } : null),
     rename: (from, to) => {
       if (!files.has(from)) throw new Error(`ENOENT ${from}`)

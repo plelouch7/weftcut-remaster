@@ -6,8 +6,6 @@ import type { DiagnosticIncident } from '../shared/diagnostics'
 import { KEEP_SESSIONS, MAX_LOG_BYTES, MAX_PENDING_BYTES } from '../shared/tuning'
 import { nodeAtomicWriteIo, writeFileAtomic } from './atomicWrite'
 
-const SESSION_NAME = /^\d{13}-[a-f0-9-]{36}$/
-
 /** Best-effort redaction, applied BEFORE disk as well as on export. Free-form
  * error text still needs human review before being attached to a public issue. */
 export function redactDiagnosticText(value: string): string {
@@ -51,10 +49,15 @@ interface SessionState {
   acknowledged: boolean
 }
 
-function processAlive(pid: number): boolean {
-  try { process.kill(pid, 0); return true }
-  catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH' }
-}
+/** `readEarlierSessions` of `@weftcut/core`: what the other sessions under
+ *  `root` hold, after pruning them to `keep` ended ones. */
+export type ReadEarlierSessions = (root: string, current: string, version: string, keep: number) => Promise<{
+  previousAppVersion?: string | null
+  /** The newest failed or unfinished session's id, dismissed or not. */
+  evidence?: string | null
+  /** `session.json` texts of those not dismissed, newest first. */
+  unacknowledged: string[]
+}>
 
 export class DiagnosticsStore {
   private readonly state: SessionState
@@ -64,59 +67,35 @@ export class DiagnosticsStore {
   private previousStates: SessionState[] = []
   private timer: ReturnType<typeof setInterval>
   private writable = true
-  private previousEvidence: SessionState | null = null
-  readonly previous: DiagnosticIncident | null
+  private previousEvidence: string | null = null
+  /** Settled once `previous` and `previousAppVersion` tell of earlier
+   *  sessions; never rejects. */
+  readonly earlier: Promise<void>
+  previous: DiagnosticIncident | null = null
   /** The last different build, including clean exits. An interrupted first
    *  launch of the current build must not hide the upgrade it came from. */
-  readonly previousAppVersion?: string
+  previousAppVersion?: string
 
-  constructor(private readonly root: string, version: string, alive = processAlive) {
-    fs.mkdirSync(root, { recursive: true })
-    const old = fs.readdirSync(root).filter(name => SESSION_NAME.test(name)).sort().reverse()
-    const inactive: string[] = []
-    for (const id of old) {
-      try {
-        if (!fs.lstatSync(path.join(root, id)).isDirectory()) continue
-        inactive.push(id)
-        const statePath = path.join(root, id, 'session.json')
-        if (fs.statSync(statePath).size > 4096) continue
-        const s = JSON.parse(fs.readFileSync(statePath, 'utf8')) as SessionState
-        if (s.id !== id || !Number.isInteger(s.pid) || s.pid < 1 || typeof s.version !== 'string'
-          || typeof s.startedAt !== 'string' || typeof s.closed !== 'boolean'
-          || typeof s.failed !== 'boolean' || typeof s.acknowledged !== 'boolean') continue
-        if (!s.closed && alive(s.pid)) {
-          inactive.pop() // Another running instance owns this session.
-          continue
-        }
-        if (s.version !== version && /^\d+\.\d+\.\d+$/.test(s.version)) this.previousAppVersion ??= s.version
-        if ((!s.closed || s.failed) && !this.previousEvidence) this.previousEvidence = s
-        if ((!s.closed || s.failed) && !s.acknowledged) this.previousStates.push(s)
-      } catch { /* A corrupt/incomplete marker must not stop app startup. */ }
-    }
-    const latest = this.previousStates[0]
-    this.previous = latest ? { id: latest.id, startedAt: latest.startedAt, version: latest.version,
-      reason: latest.failed ? 'process-failure' : 'unclean-exit' } : null
-    // Keep the most recent failure even if it was dismissed, so reporting later
-    // from Help still exports it. Fixed names only, never paths from a marker.
-    const keep = new Set<string>()
-    if (this.previousEvidence) keep.add(this.previousEvidence.id)
-    if (latest) keep.add(latest.id)
-    for (const id of inactive) {
-      if (keep.size >= KEEP_SESSIONS - 1) break
-      keep.add(id)
-    }
-    for (const id of inactive.filter(id => !keep.has(id))) {
-      try { fs.rmSync(path.join(root, id), { recursive: true, force: true }) } catch { /* best effort */ }
-    }
-    this.previousStates = this.previousStates.filter(s => keep.has(s.id))
+  constructor(private readonly root: string, version: string, readEarlier: ReadEarlierSessions) {
     this.state = { id: `${Date.now()}-${randomUUID()}`, pid: process.pid, startedAt: new Date().toISOString(),
       version, closed: false, failed: false, acknowledged: false }
     this.sessionDir = path.join(root, this.state.id)
-    fs.mkdirSync(this.sessionDir)
+    fs.mkdirSync(this.sessionDir, { recursive: true })
     this.saveState()
     // Small bounded batches, no per-frame writes; sync flush also works during fatal exit.
     this.timer = setInterval(() => this.flush(), 2000)
     this.timer.unref()
+    this.earlier = this.readEarlierSessions(readEarlier).catch(() => { /* Best effort: reports none. */ })
+  }
+
+  private async readEarlierSessions(readEarlier: ReadEarlierSessions): Promise<void> {
+    const found = await readEarlier(this.root, this.state.id, this.state.version, KEEP_SESSIONS - 1)
+    this.previousStates = found.unacknowledged.map(text => JSON.parse(text) as SessionState)
+    this.previousEvidence = found.evidence ?? null
+    if (found.previousAppVersion) this.previousAppVersion = found.previousAppVersion
+    const latest = this.previousStates[0]
+    this.previous = latest ? { id: latest.id, startedAt: latest.startedAt, version: latest.version,
+      reason: latest.failed ? 'process-failure' : 'unclean-exit' } : null
   }
 
   get available(): boolean { return this.writable }
@@ -192,8 +171,8 @@ export class DiagnosticsStore {
     }
     // A still-pending notice can precede a newer, already acknowledged failure
     // when two instances ran concurrently. Export the notice's actual evidence.
-    const evidence = this.previous ?? this.previousEvidence
-    const ids = [this.state.id, ...(evidence ? [evidence.id] : [])]
+    const evidence = this.previous?.id ?? this.previousEvidence
+    const ids = [this.state.id, ...(evidence ? [evidence] : [])]
     for (const [index, id] of ids.entries()) {
       const prefix = index === 0 ? 'current' : 'previous'
       for (const name of ['session.json', 'environment.json', 'events.previous.jsonl', 'events.jsonl']) {

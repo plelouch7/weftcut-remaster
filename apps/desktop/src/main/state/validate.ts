@@ -1,8 +1,8 @@
 import { enterClock, ROOT_CLOCK, type CompositionClock } from '../../renderer/render/compositionClock'
-import { isVariableSpeed, padsWithSilence, sourceIn, sourceOut, validateTimeFraction, keyTimeExact } from '../../renderer/layerTiming'
+import { isVariableSpeed, padsWithSilence, sourceIn, sourceOut, validateTimeFraction, keyTimeExact, type TimedParams } from '../../renderer/layerTiming'
 import { approximateTime, exactTime, compareTime, ZERO_TIME } from '../../renderer/timeMapping'
 import { forEachAnimatedF64, forEachAnimatedRgba } from './mutations/animated'
-import { TimeMappingError } from '../../shared/timeMapping'
+import { TimeMappingError, type ExactTime } from '../../shared/timeMapping'
 import { cropProblem } from '../../shared/crop'
 import { graphicRoleProblem } from '../../shared/graphicRole'
 import { isProjectMotifKey } from '../../shared/motifs/projectMotifs'
@@ -401,6 +401,18 @@ export function reconcileMarkers(p: Project): DroppedMarker[] {
   return dropped
 }
 
+/** `us` as an exact time when it is a whole number the exact arithmetic takes,
+ *  null when that arithmetic has to judge it. Validate reads every layer on
+ *  every edit and nearly every time is whole, so it does not call the wasm leaf
+ *  for those. */
+function wholeTime(us: number | undefined): ExactTime | null {
+  return Number.isSafeInteger(us) ? { num: us!, den: 1 } : null
+}
+/** `compareTime`, whose order for two whole times is that of their numbers. */
+function compareExact(a: ExactTime, b: ExactTime): number {
+  return a.den === 1 && b.den === 1 ? a.num - b.num : compareTime(a, b)
+}
+
 function validateLayerParams(p: Project, layer: Layer): void {
   // Out-of-range keyframes are intentionally NOT checked.
   // Neither are OFF-GRID keyframe times, and for a sharper reason: content-glued
@@ -420,21 +432,25 @@ function validateLayerParams(p: Project, layer: Layer): void {
       if (pa.preserve_pitch !== undefined && typeof pa.preserve_pitch !== 'boolean') throw new TimeMappingError('InvalidNumber');
       if (pa.frame_interpolation && pa.frame_interpolation.kind !== 'FrameSampling')
         throw new CommandFailure({ error: 'InvalidArgument', field: 'frame_interpolation', detail: 'This build supports FrameSampling only' });
-      const start = sourceIn(pa), end = sourceOut(layer);
+      const timed: TimedParams = pa;
+      const inUs = timed.content_window?.in_us ?? timed.src_in_us ?? 0;
+      const outUs = timed.content_window?.out_us ?? timed.src_out_us;
+      const start = (pa.source_phase ? null : wholeTime(inUs)) ?? sourceIn(pa);
+      const end = (pa.source_phase ? null : wholeTime(outUs)) ?? sourceOut(layer);
       // An un-retimed Audio window may reach past either end of its media; that
       // part plays as silence (ADR 0038), so it has no media bound at all.
       const padded = padsWithSilence(pa);
-      if ((!padded && compareTime(start, ZERO_TIME) < 0) || compareTime(start, end) >= 0) fail({ rule: 'InvalidSrcRange', layer: layer.id, src_in: approximateTime(start), src_out: approximateTime(end) });
+      if ((!padded && compareExact(start, ZERO_TIME) < 0) || compareExact(start, end) >= 0) fail({ rule: 'InvalidSrcRange', layer: layer.id, src_in: approximateTime(start), src_out: approximateTime(end) });
       if (!padded && (pa.kind === 'VideoClip' || pa.kind === 'Audio')) {
         const duration = p.media_pool[pa.media]?.metadata.duration_us;
-        if (duration != null && compareTime(end, exactTime(duration)) > 0)
+        if (duration != null && compareExact(end, wholeTime(duration) ?? exactTime(duration)) > 0)
           fail({ rule: 'SrcRangeExceedsMedia', layer: layer.id, src_in: approximateTime(start), src_out: approximateTime(end), media_duration: duration });
       }
     }
     const check = (track: import('./model').Animated<unknown>) => {
       if (track.mode === 'Keyframed') for (const key of track.value) {
         if (key.time_fraction) validateTimeFraction(key.time_fraction);
-        keyTimeExact(key);
+        if (key.time_fraction || !wholeTime(key.t_us)) keyTimeExact(key);
       }
     };
     forEachAnimatedF64(pa, check); forEachAnimatedRgba(pa, check);

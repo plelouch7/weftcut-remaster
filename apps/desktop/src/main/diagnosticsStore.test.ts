@@ -3,57 +3,84 @@ import os from 'node:os'
 import path from 'node:path'
 import { unzipSync, strFromU8 } from 'fflate'
 import { afterEach, expect, it, vi } from 'vitest'
-import { childGoneMessage, DiagnosticsStore, redactDiagnosticText, rendererGoneMessage } from './diagnosticsStore'
+import { childGoneMessage, DiagnosticsStore, redactDiagnosticText, rendererGoneMessage, type ReadEarlierSessions } from './diagnosticsStore'
 import { KEEP_SESSIONS, MAX_LOG_BYTES, MAX_PENDING_BYTES } from '../shared/tuning'
 import { errno } from './state/__tests__/fixtures/memAtomicIo'
 
 const roots: string[] = []
 const stores: DiagnosticsStore[] = []
 const root = () => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-diagnostics-')); roots.push(p); return p }
-const start = (dir: string, alive = () => false) => {
-  const s = new DiagnosticsStore(dir, '1.2.3', alive); stores.push(s); return s
+/** Stands in for the native reader (native/src/diagnostic_sessions.rs, which
+ *  judges and prunes): every other session is ended and unfinished. */
+const allUnfinished: ReadEarlierSessions = async (dir, current) => {
+  const ids = fs.readdirSync(dir).filter(id => id !== current).sort().reverse()
+  return { evidence: ids[0], unacknowledged: ids.map(id => fs.readFileSync(path.join(dir, id, 'session.json'), 'utf8')) }
+}
+const none: ReadEarlierSessions = async () => ({ unacknowledged: [] })
+const start = (dir: string, readEarlier = none) => {
+  const s = new DiagnosticsStore(dir, '1.2.3', readEarlier); stores.push(s); return s
 }
 afterEach(() => {
   stores.splice(0).forEach(s => s.close(true))
   roots.splice(0).forEach(p => fs.rmSync(p, { recursive: true, force: true }))
 })
 
-it('recovers the previous build after a clean upgrade and an interrupted first launch', () => {
+it('asks for the other sessions only, once its own marker is written, and tells what they hold', async () => {
   const dir = root()
-  const older = new DiagnosticsStore(dir, '1.2.2')
-  stores.push(older)
-  expect(older.previousAppVersion).toBeUndefined()
-  older.close(true)
-  const next = start(dir)
-  expect(next.previous).toBeNull()
-  expect(next.previousAppVersion).toBe('1.2.2')
-  next.close(false)
-  expect(start(dir).previousAppVersion).toBe('1.2.2')
+  const asked: unknown[] = []
+  const s = start(dir, async (at, current, version, keep) => {
+    asked.push([at, version, keep], JSON.parse(fs.readFileSync(path.join(at, current, 'session.json'), 'utf8')).closed)
+    return { previousAppVersion: '1.2.2', evidence: null, unacknowledged: [] }
+  })
+  await s.earlier
+  expect(asked).toEqual([[dir, '1.2.3', KEEP_SESSIONS - 1], false])
+  expect(s.previousAppVersion).toBe('1.2.2')
+  expect(s.previous).toBeNull()
 })
 
-it('detects an unfinished session, keeps its evidence, and acknowledges it across restarts', () => {
+it('a reader that fails reports no earlier session and keeps recording', async () => {
+  const s = start(root(), () => Promise.reject(new Error('no addon')))
+  await s.earlier
+  expect(s.previous).toBeNull()
+  expect(s.available).toBe(true)
+})
+
+it('reports an unfinished session with its evidence, and acknowledges it on disk', async () => {
   const dir = root(), a = start(dir)
   a.setEnvironment({ app: '1.2.3', gpu: 'synthetic GPU' })
   a.record('resources', 'waiting=3 available=256'); a.close(false)
-  const b = start(dir)
+  const marker = path.join(dir, fs.readdirSync(dir)[0]!, 'session.json')
+  const b = start(dir, allUnfinished)
+  await b.earlier
   expect(b.previous).toMatchObject({ version: '1.2.3', reason: 'unclean-exit' })
   const files = unzipSync(b.bundle({ app: '1.2.4' }))
   expect(strFromU8(files['previous/events.jsonl']!)).toContain('waiting=3')
   expect(JSON.parse(strFromU8(files['previous/environment.json']!)).gpu).toBe('synthetic GPU')
-  b.dismissPrevious(); b.close(true)
-  const c = start(dir)
-  expect(c.previous).toBeNull()
-  expect(strFromU8(unzipSync(c.bundle({}))['previous/events.jsonl']!)).toContain('waiting=3')
+  const before = JSON.parse(fs.readFileSync(marker, 'utf8'))
+  b.dismissPrevious()
+  expect(JSON.parse(fs.readFileSync(marker, 'utf8'))).toEqual({ ...before, acknowledged: true })
 })
 
-it('does not flag a clean quit or another live instance, but preserves a process failure on clean quit', () => {
+it('a process failure outlives a clean quit', async () => {
   const dir = root(), a = start(dir)
-  expect(start(dir, () => true).previous).toBeNull()
-  stores[1]!.close(true); a.close(true)
-  const b = start(dir)
-  expect(b.previous).toBeNull()
-  b.failure('render-process-gone', 'reason=oom'); b.close(true)
-  expect(start(dir).previous?.reason).toBe('process-failure')
+  a.failure('render-process-gone', 'reason=oom'); a.close(true)
+  const b = start(dir, allUnfinished)
+  await b.earlier
+  expect(b.previous?.reason).toBe('process-failure')
+})
+
+it('exports the newest failure when none is pending, and the pending one before it', async () => {
+  const dir = root()
+  start(dir).close(false); start(dir).close(false)
+  const [newer, older] = fs.readdirSync(dir).sort().reverse()
+  const exported = async (pending: string[]) => {
+    const s = start(dir, async () => ({ evidence: newer!,
+      unacknowledged: pending.map(id => fs.readFileSync(path.join(dir, id, 'session.json'), 'utf8')) }))
+    await s.earlier
+    return JSON.parse(strFromU8(unzipSync(s.bundle({}))['previous/session.json']!)).id
+  }
+  expect(await exported([])).toBe(newer)
+  expect(await exported([older!])).toBe(older)
 })
 
 it('a failure line names the process that went, and is told apart from ordinary log lines', () => {
@@ -81,13 +108,15 @@ it('a marker save another process blocks keeps the previous marker whole and lea
   try { s.close(true) } finally { blocked.mockRestore() }
   expect(fs.readdirSync(session)).toEqual(['session.json'])
   // The clean quit never reached the marker, so the next start reports the session.
-  expect(start(dir).previous?.reason).toBe('unclean-exit')
+  expect(JSON.parse(fs.readFileSync(path.join(session, 'session.json'), 'utf8')).closed).toBe(false)
 })
 
-it('a dismissal that fails part-way through writing keeps the previous marker whole', () => {
+it('a dismissal that fails part-way through writing keeps the previous marker whole', async () => {
   const dir = root(), a = start(dir); a.close(false)
-  const first = fs.readdirSync(dir)[0]
-  const b = start(dir)
+  const marker = path.join(dir, fs.readdirSync(dir)[0]!, 'session.json')
+  const before = fs.readFileSync(marker, 'utf8')
+  const b = start(dir, allUnfinished)
+  await b.earlier
   const write = fs.writeFileSync
   // A full device: half the text reaches the file, then the write fails.
   const full = vi.spyOn(fs, 'writeFileSync').mockImplementation((file, data) => {
@@ -95,29 +124,8 @@ it('a dismissal that fails part-way through writing keeps the previous marker wh
     throw errno('ENOSPC')
   })
   try { expect(() => b.dismissPrevious()).toThrow('ENOSPC') } finally { full.mockRestore() }
-  b.close(true)
-  // The dismissal never landed, so the next start still reports the first session.
-  expect(start(dir).previous).toMatchObject({ id: first, reason: 'unclean-exit' })
-})
-
-it('tolerates corrupt markers without preventing the next session', () => {
-  const dir = root(), a = start(dir); a.close(false)
-  const id = fs.readdirSync(dir)[0]!
-  fs.writeFileSync(path.join(dir, id, 'session.json'), '{')
-  expect(start(dir).previous).toBeNull()
-})
-
-it('exports the pending incident even when a newer failure has already been acknowledged', () => {
-  const dir = root()
-  start(dir).close(false); start(dir).close(false)
-  const [newer, older] = fs.readdirSync(dir).sort().reverse()
-  const marker = path.join(dir, newer!, 'session.json')
-  const state = JSON.parse(fs.readFileSync(marker, 'utf8'))
-  fs.writeFileSync(marker, JSON.stringify({ ...state, acknowledged: true }))
-  const s = start(dir)
-  expect(s.previous?.id).toBe(older)
-  const files = unzipSync(s.bundle({}))
-  expect(JSON.parse(strFromU8(files['previous/session.json']!)).id).toBe(older)
+  // So the next start still reports the first session.
+  expect(fs.readFileSync(marker, 'utf8')).toBe(before)
 })
 
 it('redacts common credentials, private paths, URLs and email addresses before persistence', () => {
@@ -136,11 +144,8 @@ it('redacts common credentials, private paths, URLs and email addresses before p
   expect(redactDiagnosticText('Basic c2VjcmV0')).not.toContain('c2VjcmV0')
 })
 
-it('bounds log storms, rotates disk logs and prunes inactive sessions', () => {
-  const dir = root()
-  for (let i = 0; i < KEEP_SESSIONS + 4; i++) start(dir).close(true)
-  expect(fs.readdirSync(dir)).toHaveLength(KEEP_SESSIONS)
-  const s = stores.at(-1)!
+it('bounds log storms and rotates disk logs', () => {
+  const s = start(root())
   // A storm: each flush is offered four times what one may append.
   const message = 'x'.repeat(4000)
   const storm = () => {

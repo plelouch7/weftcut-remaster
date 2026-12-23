@@ -60,7 +60,7 @@ function host(recents: { parent?: string | null } = {}) {
     send: (event: string, payload: unknown) => { sent.push([event, payload]) },
     poolFs: {
       stat: (p: string) => (fs.exists(p) ? { size: 0, mtimeSecs: 0 } : null),
-      statAsync: async (p: string) => (fs.exists(p) ? { size: 0, mtimeSecs: 0 } : null),
+      statAll: async (paths: string[]) => paths.map((p) => (fs.exists(p) ? { size: 0, mtimeSecs: 0 } : null)),
     },
     fs,
     join: (...parts: string[]) => parts.join('/').replace(/\/+/g, '/'),

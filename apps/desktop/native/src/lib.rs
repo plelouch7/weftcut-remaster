@@ -23,6 +23,7 @@
 mod audio;
 mod cache;
 mod commands;
+mod companions;
 mod compute_jobs;
 // Shares the HTTP client the `speech` feature brings in.
 #[cfg(feature = "speech")]
@@ -30,6 +31,7 @@ mod content_download;
 #[cfg(windows)]
 mod d3d;
 mod data_root;
+mod diagnostic_sessions;
 mod events;
 mod fonts;
 #[cfg(windows)]
@@ -51,8 +53,11 @@ mod motif_gpu;
 mod motif_limits;
 mod motif_pixels;
 mod motif_runtime;
+mod motif_zip;
 mod napi_backend;
+mod package_hash;
 mod picture;
+mod project_files;
 mod resources;
 mod social;
 mod synced_write;

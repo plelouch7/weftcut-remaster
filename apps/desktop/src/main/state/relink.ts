@@ -10,24 +10,22 @@
 // read) and confirmed by blake3 before rebinding, so a heal can never bind the
 // wrong file. Runs between loadProjectFromJson and replaceState — a pure value
 // repair, never a history entry.
+import path from 'node:path'
 import type { MediaItem, Project } from './model'
 import { foldCase, isPortableSegment, MEDIA, projectPathOf, type ProjectPath } from '../../shared/projectPath'
 import { toNative, type PathPlatform } from './projectPathNative'
 
-/** One regular file found under a folder. */
-export interface WalkedFile {
-  /** Its names below the walked folder, outermost first. */
-  segments: string[]
-  abs: string
-  size: number
-}
+/** One regular file found under a folder: its `/`-separated path below it. */
+export interface WalkedFile { path: string; size: number }
 
 export interface RelinkFs {
   exists(path: string): boolean
+  /** `exists` for each path, in their order. */
+  existAll(paths: string[]): Promise<boolean[]>
   /** Every regular file under `dir` at any depth, leaving out symlinks,
    *  dot-files and `*.tmp` (a copy still being written); [] when `dir` is
    *  missing or unreadable. */
-  walk(dir: string): WalkedFile[]
+  walk(dir: string): Promise<WalkedFile[]>
   /** null when missing or not a regular file. */
   statFile(path: string): { size: number; mtimeSecs: number } | null
   /** Moves `from` to `to`, creating `to`'s folder first. Throws on failure
@@ -52,7 +50,11 @@ export interface RelinkReport {
 }
 
 /** A file under Media/ that may hold a missing item's bytes. */
-interface Candidate extends WalkedFile {
+interface Candidate {
+  abs: string
+  size: number
+  /** `/`-separated below the project folder, as found. */
+  from: string
   /** Its project path, or null when a name in it is not valid on every OS:
    *  such a file can be renamed to a recorded path, never adopted as found. */
   path: ProjectPath | null
@@ -76,9 +78,9 @@ export async function relinkMissingMedia(
   const report: RelinkReport = { healed: [], missing: [] }
 
   const entries = Object.entries(project.media_pool)
-  const missingIds = entries
-    .filter(([, item]) => item.path_rel !== null && !fs.exists(native(item.path_rel)))
-    .map(([id]) => id)
+  const managed = entries.flatMap(([id, item]) => item.path_rel === null ? [] : [{ id, abs: native(item.path_rel) }])
+  const there = await fs.existAll(managed.map((m) => m.abs))
+  const missingIds = managed.filter((_, i) => !there[i]).map((m) => m.id)
   if (missingIds.length === 0) return { project, report }
 
   // Windows and macOS volumes are case-insensitive by default: there two
@@ -91,9 +93,17 @@ export async function relinkMissingMedia(
     entries.filter(([id]) => !missingIds.includes(id)).map(([, item]) => key(item.path_rel ?? item.path_abs)),
   )
   const isClaimed = (c: Candidate) => claimed.has(key(c.abs)) || (c.path !== null && claimed.has(key(c.path)))
-  const candidates = fs
-    .walk(native(MEDIA))
-    .map((f): Candidate => ({ ...f, path: f.segments.every(isPortableSegment) ? projectPathOf(MEDIA, ...f.segments) : null }))
+  const media = native(MEDIA)
+  const wanted = new Set(missingIds.map((id) => project.media_pool[id].file_size))
+  const candidates = (await fs.walk(media))
+    .filter((f) => wanted.has(f.size))
+    .map((f): Candidate => {
+      const names = f.path.split('/')
+      return {
+        abs: (platform === 'win32' ? path.win32 : path.posix).join(media, ...names), size: f.size, from: `${MEDIA}/${f.path}`,
+        path: names.every(isPortableSegment) ? projectPathOf(MEDIA, ...names) : null,
+      }
+    })
     .filter((c) => !isClaimed(c))
 
   const hashMemo = new Map<string, string | null>() // abs → hex, null = unreadable
@@ -149,9 +159,8 @@ export async function relinkMissingMedia(
       ...bound,
       file_mtime: stat?.mtimeSecs ?? item.file_mtime,
     }
-    const from = [MEDIA, ...hit.segments].join('/')
-    healedByHash.set(hash, { ...bound, from })
-    report.healed.push({ media: id, from, to: bound.path_rel })
+    healedByHash.set(hash, { ...bound, from: hit.from })
+    report.healed.push({ media: id, from: hit.from, to: bound.path_rel })
   }
 
   return { project: { ...project, media_pool }, report }

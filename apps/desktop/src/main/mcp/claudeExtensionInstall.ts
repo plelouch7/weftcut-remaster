@@ -7,11 +7,11 @@
 // Shell-free (paths ride in as arguments): `#shell` cannot load under the
 // unit runner.
 import { createHash } from 'node:crypto'
-import fs from 'node:fs'
 import path from 'node:path'
 import { zipSync } from 'fflate'
 import iconDataUrl from '../../../claude-extension/icon.png?inline'
 import { SERVER_NAME, claudeExtensionPath, stdioEntry } from '../../shared/agentHosts'
+import type { WriteCompanionFiles } from './dshPluginInstall'
 
 /// Claude Desktop keeps an installed extension under
 /// `local.mcpb.<author.name>.<name>`, both slugged. Changing either installs a
@@ -86,28 +86,10 @@ export function claudeExtensionBundle(opts: { cliPath: string }): Uint8Array {
 /// could not be written. A file whose bytes are already right is left alone.
 /// Claude Desktop runs its own unzipped copy, so a rewrite reaches it only
 /// when the user opens the bundle again.
-export function installClaudeExtension(opts: { cliPath: string }): string | null {
-  const dest = claudeExtensionPath(opts.cliPath)
+export async function installClaudeExtension(opts: { cliPath: string }, write: WriteCompanionFiles): Promise<string | null> {
   try {
-    const bundle = claudeExtensionBundle(opts)
-    let current: Buffer | null = null
-    try {
-      current = fs.readFileSync(dest)
-    } catch {
-      /* not written yet */
-    }
-    if (current?.equals(bundle)) return dest
-    fs.mkdirSync(path.dirname(dest), { recursive: true })
-    // Renamed into place: Claude reads the old bundle or the new one, never a
-    // part of either.
-    const temp = `${dest}.new-${process.pid}-${Date.now().toString(36)}`
-    try {
-      fs.writeFileSync(temp, bundle)
-      fs.renameSync(temp, dest)
-    } catch (e) {
-      fs.rmSync(temp, { force: true })
-      throw e
-    }
+    const dest = claudeExtensionPath(opts.cliPath)
+    await write(path.dirname(dest), [{ path: path.basename(dest), content: Buffer.from(claudeExtensionBundle(opts)) }])
     return dest
   } catch (error) {
     console.warn('[claude-extension] could not write the Claude Desktop extension', error)

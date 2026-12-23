@@ -56,11 +56,12 @@ describe('openProject — a folder written on another OS', () => {
       enqueueJobsForMedia: vi.fn(() => {}),
       hydrateDerivatives: vi.fn(async (json: string) => { calls.push('hydrate'); hydrated.push(JSON.parse(json)); return JSON.stringify(patches) }),
     }
-    const contentFs = { ...disk.contentFs, copyFile: async (src: string, dst: string, mode?: number) => { calls.push('plan'); return disk.contentFs.copyFile(src, dst, mode) } }
+    const contentFs = { ...disk.contentFs, copyEntry: async (...args: Parameters<typeof disk.contentFs.copyEntry>) => { calls.push('plan'); return disk.contentFs.copyEntry(...args) } }
     const deps: OrchestratorDeps = {
-      actor: { replaceState: vi.fn((p: Project) => { calls.push('replaceState'); swapped.push(p) }), snapshot: vi.fn(), dispatch: vi.fn() },
+      actor: { replaceState: vi.fn((p: Project) => { calls.push('replaceState'); swapped.push(p) }), snapshot: vi.fn(() => swapped.at(-1)!), dispatch: vi.fn() },
       napi, fs: disk.fs, join: (...p: string[]) => p.join('/'), idGen: seededGen(), platform: 'linux', contentFs,
       enqueueDerivatives: () => { calls.push('enqueue') },
+      readPoolFiles: async () => { await Promise.resolve(); calls.push('read') },
       onSchemaUpgrade: (r) => { reports.push(r) },
     }
     return { deps, calls, swapped, reports, hydrated }
@@ -76,13 +77,13 @@ describe('openProject — a folder written on another OS', () => {
     expect(pool.map(m => m.path_rel)).toEqual(['Media/sub/clip.mp4'])
   })
 
-  it('carries out the upgrade\'s file plans, then reads the cache, then shows the project, then starts jobs', async () => {
+  it('carries out the upgrade\'s file plans, then reads the cache, then shows the project, then reads its files, then starts jobs', async () => {
     const disk = memDisk()
     folder(disk, '/projects/Demo', windowsV6({ voiceover: true }))
     disk.put(`/projects/Demo/Cache/voiceover/${VOICE_HASH}.mp3`, 'voice')
     const h = harness(disk)
     await openProject(h.deps, '/projects/Demo')
-    expect(h.calls.filter(c => c !== 'commit')).toEqual(['plan', 'hydrate', 'replaceState', 'enqueue'])
+    expect(h.calls.filter(c => c !== 'commit')).toEqual(['plan', 'hydrate', 'replaceState', 'read', 'enqueue'])
     const voice = h.swapped[0]!.media_pool[VOICE_ID]!
     expect(disk.read(voice.path_abs)).toBe('voice')
     expect(h.reports[0]!.missingMedia).toBeUndefined()
@@ -126,8 +127,6 @@ describe('saveProjectAs — the content goes first', () => {
   it('leaves no project.wcpr and commits nothing when a file cannot be copied', async () => {
     const disk = memDisk()
     disk.put('/projects/Demo/Media/clip.mp4', 'clip')
-    disk.refuse.clone = 'ENOTSUP'
-    disk.refuse.link = 'EXDEV'
     disk.refuse.copy = () => 'ENOSPC'
     const commitWorkspace = vi.fn(async () => {})
     const deps: OrchestratorDeps = {

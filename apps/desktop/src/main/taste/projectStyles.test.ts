@@ -5,6 +5,7 @@ import path from 'node:path'
 import { packageHash } from './packages'
 import { collectExtendedStyle, styleOutsideProject } from './projectStyles'
 import { tasteView, type StyleDirs } from './view'
+import { hashFiles } from '../testing/hashFiles'
 
 const BUILTIN = path.join(import.meta.dirname, '../../shared/styles/builtin')
 const roots: string[] = []
@@ -30,7 +31,7 @@ describe('collectExtendedStyle', () => {
     const user = temp()
     style(user, 'paper', 40)
     const dirs: StyleDirs = { builtin: BUILTIN, user }
-    const pin = packageHash(path.join(user, 'paper')).slice(0, 12)
+    const pin = (await packageHash(path.join(user, 'paper'), hashFiles)).slice(0, 12)
     const dir = project(`---\nextends: paper@${pin}\n---\n`)
     const renames: Array<[string, string]> = []
     const rename = fs.promises.rename
@@ -50,7 +51,7 @@ describe('collectExtendedStyle', () => {
     expect(renames[0]![1]).toBe(path.join(styles, 'paper'))
     expect(readdirSync(styles)).toEqual(['paper'])
     expect(readFileSync(path.join(styles, 'paper', 'parts', 'notes.txt'), 'utf8')).toBe('kept')
-    const v = tasteView(dirs, dir)
+    const v = await tasteView(dirs, dir, { hashFiles })
     expect(v.style).toMatchObject({ name: 'paper', origin: 'project', pin_matches: true })
   })
 
@@ -61,7 +62,7 @@ describe('collectExtendedStyle', () => {
     const dir = project('---\nextends: paper\n---\n')
     style(path.join(dir, 'Styles'), 'paper', 50)
     expect(await collectExtendedStyle(dirs, dir)).toBeNull()
-    expect(tasteView(dirs, dir).tokens.text?.title?.size_px).toBe(50)
+    expect((await tasteView(dirs, dir, { hashFiles })).tokens.text?.title?.size_px).toBe(50)
 
     const builtin = project('---\nextends: clipping\n---\n')
     expect(await collectExtendedStyle(dirs, builtin)).toBeNull()

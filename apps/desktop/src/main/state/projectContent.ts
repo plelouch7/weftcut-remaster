@@ -11,9 +11,8 @@
 // not make the edit then reports its file as changed (ADR 0153). Media files
 // are never edited in place by the app, so only files under `Media/` are
 // linked; `TASTE.md`, style packages, fonts and the other files people may
-// replace or edit are always copied.
-import { constants } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+// replace or edit are always copied. The disk work is native
+// (native/src/project_files.rs).
 import path from 'node:path'
 import { MEDIA, isPortableSegment, parseProjectPath, projectPathOf, type ProjectPath } from '../../shared/projectPath'
 import { STYLES_DIR, TASTE_FILE } from '../taste/packages'
@@ -60,18 +59,23 @@ export function ensureGitignore(dir: string, fs: { exists(path: string): boolean
   if (!fs.exists(file)) fs.writeFile(file, DEFAULT_GITIGNORE)
 }
 
-/** The node:fs/promises calls a copy makes; node:fs/promises itself in
- *  production. `lstat` and `realpath` reject with ENOENT for a missing path. */
+/** The disk a copy works on: node:fs/promises and the native file calls.
+ *  `lstat` and `realpath` reject with ENOENT for a missing path. */
 export interface ProjectContentFs {
-  lstat(p: string): Promise<{ isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean; atimeMs: number; mtimeMs: number; size: number }>
+  lstat(p: string): Promise<{ isFile(): boolean }>
   readdir(dir: string): Promise<string[]>
   mkdir(dir: string, opts: { recursive: true }): Promise<unknown>
-  copyFile(src: string, dst: string, mode?: number): Promise<void>
-  link(src: string, dst: string): Promise<void>
-  utimes(p: string, atime: number, mtime: number): Promise<void>
   rename(from: string, to: string): Promise<void>
-  rm(p: string, opts: { force: true }): Promise<void>
   realpath(p: string): Promise<string>
+  /** The files `copyEntry` copies from `p`, in name order: `path` is
+   *  `/`-separated below `p`, empty for `p` itself. `scratch` adds the hidden
+   *  and `*.tmp` names inside a folder, which a copy leaves behind. */
+  listEntry(p: string, scratch: boolean): Promise<{ path: string; size: number }[]>
+  /** Copies a folder whole or one file, making the folders above it, and
+   *  answers how many files it placed: 0 for a symbolic link or a missing
+   *  path. Rejects on the first file that fails. `link` allows hard links
+   *  (media only); `keep` leaves a `to` that is already there as it is. */
+  copyEntry(from: string, to: string, opts: { link?: boolean; keep?: boolean }): Promise<number>
 }
 
 /** The path rules of `platform`: the host's in production, another OS's in
@@ -108,61 +112,6 @@ async function lstatOrNull(fs: Pick<ProjectContentFs, 'lstat'>, p: string) {
   }
 }
 
-/** Places the bytes of the file `src` at `dst`, with the source's times so
- *  the next open finds it unchanged without reading it: a clone where the
- *  volume makes one; else, when `link` allows and nothing is at `dst` yet, a
- *  hard link; else a byte copy. A clone or copy is written under a temporary
- *  name and renamed over `dst`, never into it: a file already at `dst` may be
- *  a link into another folder, and writing into it would change that
- *  folder's file. Any failure to clone or link means the volume makes none
- *  here (FAT and exFAT report a link refusal under several codes), so the
- *  next way is tried. */
-async function placeFile(fs: ProjectContentFs, src: string, dst: string, times: { atimeMs: number; mtimeMs: number }, link: boolean, l: PathLib): Promise<void> {
-  const temp = l.join(l.dirname(dst), `.${l.basename(dst)}.${randomUUID()}.tmp`)
-  try {
-    let cloned = false
-    try { await fs.copyFile(src, temp, constants.COPYFILE_FICLONE_FORCE); cloned = true } catch {
-      await fs.rm(temp, { force: true })
-    }
-    if (!cloned && link && !(await lstatOrNull(fs, dst))) {
-      // LANDMINE: the link is made at `dst` itself, never at a temporary name
-      // renamed into place. On NTFS renaming any name of a file needs delete
-      // access against every open handle of that file, and a decoder holds the
-      // source open without FILE_SHARE_DELETE (cache/mod.rs), so the rename of
-      // a fresh link fails while the clip plays. A link is the source file
-      // itself: its times are already the source's.
-      try { await fs.link(src, dst); return } catch { /* no link on this volume: copy */ }
-    }
-    if (!cloned) await fs.copyFile(src, temp)
-    await fs.utimes(temp, times.atimeMs / 1000, times.mtimeMs / 1000)
-    await fs.rename(temp, dst)
-  } catch (error) {
-    await fs.rm(temp, { force: true }).catch(() => {})
-    throw error
-  }
-}
-
-/** Not project content: hidden files and the temporary files of an import or
- *  a copy still running. The relink walk skips the same names. */
-function isScratchName(name: string): boolean {
-  return name.startsWith('.') || name.endsWith('.tmp')
-}
-
-/** Copies `src` to `dst`: a folder whole, a file, nothing for a symbolic link
- *  or a missing path. `link` allows hard links (media only). */
-async function copyEntry(fs: ProjectContentFs, src: string, dst: string, link: boolean, l: PathLib): Promise<void> {
-  const st = await lstatOrNull(fs, src)
-  if (!st || st.isSymbolicLink()) return
-  if (st.isDirectory()) {
-    await fs.mkdir(dst, { recursive: true })
-    for (const name of await fs.readdir(src)) {
-      if (!isScratchName(name)) await copyEntry(fs, l.join(src, name), l.join(dst, name), link, l)
-    }
-  } else if (st.isFile()) {
-    await placeFile(fs, src, dst, st, link, l)
-  }
-}
-
 /** Save As: copies the project content (`PROJECT_CONTENT`) of the folder
  *  `from` into the existing folder `to`, replacing files of the same name.
  *  Nothing is copied when both name one folder. Throws on the first file that
@@ -176,30 +125,11 @@ export async function copyProjectContent(from: string, to: string, fs: ProjectCo
     if (isInside(target, await realDir(fs, toNative(from, folder, platform), l), l))
       throw new Error(`A project cannot be saved inside the ${folder} folder of the project it is saved from`)
   }
-  for (const entry of PROJECT_CONTENT) await copyEntry(fs, toNative(from, entry, platform), toNative(to, entry, platform), entry === MEDIA, l)
+  for (const entry of PROJECT_CONTENT) await fs.copyEntry(toNative(from, entry, platform), toNative(to, entry, platform), { link: entry === MEDIA })
 }
 
 /** One file of a pack and its size in bytes. */
 export interface PackEntry { path: ProjectPath; size: number }
-
-/** Lists `src` (project path `rel`) into `out` as Save As copies it: a folder
- *  whole, a file, nothing for a symbolic link or a missing path. `scratch`
- *  leaves hidden and temporary names inside a folder out, as `copyEntry`
- *  does; a Motif folder is copied whole, so it is listed whole. A name no project path can
- *  take is left out: no project record can name it, and an archive entry
- *  must be a project path. */
-async function listEntry(fs: Pick<ProjectContentFs, 'lstat' | 'readdir'>, src: string, rel: string[], scratch: boolean, l: PathLib, out: PackEntry[]): Promise<void> {
-  const st = await lstatOrNull(fs, src)
-  if (!st || st.isSymbolicLink()) return
-  if (st.isDirectory()) {
-    for (const name of (await fs.readdir(src)).sort()) {
-      if ((scratch && isScratchName(name)) || !isPortableSegment(name)) continue
-      await listEntry(fs, l.join(src, name), [...rel, name], scratch, l, out)
-    }
-  } else if (st.isFile()) {
-    out.push({ path: projectPathOf(...rel), size: st.size })
-  }
-}
 
 /** What a pack of the project folder `dir` holds: project.wcpr first, then
  *  every file Save As copies into a new folder — the project content
@@ -211,20 +141,28 @@ async function listEntry(fs: Pick<ProjectContentFs, 'lstat' | 'readdir'>, src: s
  *  `pooled` is the media pool's project paths: a file under `Media/` the pool
  *  draws is listed even when its name is one the folder walk skips as scratch
  *  (an imported `.voice.wav`), as Save As's `copyLateFiles` copies it. */
-export async function packFiles(dir: string, motifIds: Iterable<string>, fs: Pick<ProjectContentFs, 'lstat' | 'readdir'>, platform: PathPlatform = process.platform, pooled: Iterable<ProjectPath> = []): Promise<PackEntry[]> {
-  const l = pathLib(platform)
+export async function packFiles(dir: string, motifIds: Iterable<string>, fs: Pick<ProjectContentFs, 'listEntry'>, platform: PathPlatform = process.platform, pooled: Iterable<ProjectPath> = []): Promise<PackEntry[]> {
   const out: PackEntry[] = []
-  await listEntry(fs, l.join(dir, PROJECT_FILE), [PROJECT_FILE], true, l, out)
-  for (const entry of PROJECT_CONTENT) await listEntry(fs, toNative(dir, entry, platform), [entry], true, l, out)
+  /** `scratch` as `listEntry` takes it: a Motif folder is copied whole, so it
+   *  is listed whole. A name no project path can take is left out: no project
+   *  record can name it, and an archive entry must be a project path. */
+  const add = async (entry: ProjectPath, scratch = false): Promise<void> => {
+    for (const { path: below, size } of await fs.listEntry(toNative(dir, entry, platform), scratch)) {
+      const names = below === '' ? [] : below.split('/')
+      if (names.every(isPortableSegment)) out.push({ path: projectPathOf(...entry.split('/'), ...names), size })
+    }
+  }
+  await add(parseProjectPath(PROJECT_FILE))
+  for (const entry of PROJECT_CONTENT) await add(entry)
   const listed = new Set<string>(out.map(e => e.path))
   for (const p of pooled) {
     if (listed.has(p) || !p.startsWith(`${MEDIA}/`)) continue
-    const st = await lstatOrNull(fs, toNative(dir, p, platform))
-    if (st?.isFile()) { out.push({ path: p, size: st.size }); listed.add(p) }
+    listed.add(p)
+    await add(p)
   }
   for (const id of [...motifIds].sort()) {
     if (!isPortableSegment(id) || id.startsWith('.')) continue
-    await listEntry(fs, l.join(dir, PROJECT_MOTIFS_DIR, id), [PROJECT_MOTIFS_DIR, id], false, l, out)
+    await add(projectPathOf(PROJECT_MOTIFS_DIR, id), true)
   }
   return out
 }
@@ -233,17 +171,10 @@ export async function packFiles(dir: string, motifIds: Iterable<string>, fs: Pic
  *  but not in `to`. An import that finished while the content was being
  *  copied put its file in `from` after the copy passed it. Never throws: the
  *  folders have already switched, and a file that fails shows as missing. */
-export async function copyLateFiles(from: string, to: string, paths: readonly ProjectPath[], fs: ProjectContentFs, platform: PathPlatform = process.platform): Promise<void> {
-  const l = pathLib(platform)
+export async function copyLateFiles(from: string, to: string, paths: readonly ProjectPath[], fs: Pick<ProjectContentFs, 'copyEntry'>, platform: PathPlatform = process.platform): Promise<void> {
   for (const p of paths) {
     try {
-      const dst = toNative(to, p, platform)
-      if (await lstatOrNull(fs, dst)) continue
-      const src = toNative(from, p, platform)
-      const st = await lstatOrNull(fs, src)
-      if (!st?.isFile()) continue
-      await fs.mkdir(l.dirname(dst), { recursive: true })
-      await placeFile(fs, src, dst, st, true, l)
+      await fs.copyEntry(toNative(from, p, platform), toNative(to, p, platform), { link: true, keep: true })
     } catch (error) {
       console.warn('[project] a media file was not copied to the saved folder', p, error)
     }
@@ -274,11 +205,14 @@ export async function placeFilePlans(dir: string, plans: readonly FilePlan[], fs
         if (plan.mode === 'copy') missing.push({ path: plan.to, diagnostic: `${plan.from} is not in the project folder` })
         continue
       }
-      await fs.mkdir(l.dirname(to), { recursive: true })
       // Never a link: later syntheses reuse the cached voiceover, and an edit
       // made in place to the project's file would change what they reuse.
-      if (plan.mode === 'move') await fs.rename(from, to)
-      else await placeFile(fs, from, to, source, false, l)
+      if (plan.mode === 'copy') {
+        if (!(await fs.copyEntry(from, to, {}))) throw new Error(`${from} is gone`)
+      } else {
+        await fs.mkdir(l.dirname(to), { recursive: true })
+        await fs.rename(from, to)
+      }
     } catch (error) {
       if (plan.mode === 'copy') missing.push({ path: plan.to, diagnostic: String(error) })
       else console.warn('[project] planned file move failed', plan, error)

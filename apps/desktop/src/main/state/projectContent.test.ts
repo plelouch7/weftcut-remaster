@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_GITIGNORE, PACK_TOP_LEVEL, PROJECT_MACHINE_LOCAL, copyLateFiles, copyProjectContent, ensureGitignore, packFiles, placeFilePlans, type ProjectContentFs } from './projectContent'
+import { DEFAULT_GITIGNORE, PACK_TOP_LEVEL, PROJECT_MACHINE_LOCAL, copyLateFiles, copyProjectContent, ensureGitignore, packFiles, placeFilePlans } from './projectContent'
 import { parseProjectPath } from '../../shared/projectPath'
-import { errno } from './__tests__/fixtures/memAtomicIo'
 import { memDisk } from './__tests__/fixtures/memDisk'
 
 /** A project folder holding content and machine-local files alike. */
@@ -35,53 +34,10 @@ describe('copyProjectContent', () => {
     for (const p of content) expect(disk.read(moved(p))).toBe(disk.read(p))
   })
 
-  it('keeps each copied file\'s modification time', async () => {
-    const { disk, content } = projectAt('/from')
-    disk.refuse.clone = 'ENOTSUP'
-    disk.refuse.link = 'EXDEV'
-    await copyProjectContent('/from', '/to', disk.contentFs, 'linux')
-    for (const p of content) expect(disk.mtimeMs(moved(p))).toBe(disk.mtimeMs(p))
-  })
-
-  it('links a file when the volume makes no clone', async () => {
-    const { disk } = projectAt('/from')
-    disk.refuse.clone = 'ENOTSUP'
-    await copyProjectContent('/from', '/to', disk.contentFs, 'linux')
-    expect(disk.linked('/from/Media/sub/x.wav', '/to/Media/sub/x.wav')).toBe(true)
-    expect(disk.log.slice(0, 2)).toEqual(['clone', 'link'])
-  })
-
-  it('copies the bytes when the link is refused across volumes', async () => {
-    const { disk } = projectAt('/from')
-    disk.refuse.clone = 'EXDEV'
-    disk.refuse.link = 'EXDEV'
-    await copyProjectContent('/from', '/to', disk.contentFs, 'linux')
-    expect(disk.linked('/from/Media/sub/x.wav', '/to/Media/sub/x.wav')).toBe(false)
-    expect(disk.read('/to/Media/sub/x.wav')).toBe('x')
-    expect(disk.log.slice(0, 3)).toEqual(['clone', 'link', 'copy'])
-  })
-
-  it('never writes into a file already at the target, which may be linked to another folder', async () => {
-    const { disk } = projectAt('/from')
-    disk.put('/elsewhere/clip.mp4', 'theirs')
-    await disk.contentFs.mkdir('/to/Media', { recursive: true })
-    await disk.contentFs.link('/elsewhere/clip.mp4', '/to/Media/clip.mp4')
-    await copyProjectContent('/from', '/to', disk.contentFs, 'linux')
-    expect(disk.read('/to/Media/clip.mp4')).toBe('clip')
-    expect(disk.read('/elsewhere/clip.mp4')).toBe('theirs')
-  })
-
-  it('skips symbolic links', async () => {
-    const { disk } = projectAt('/from')
-    disk.entries.set('/from/Media/link.mp4', { kind: 'symlink', target: '/from/Media/clip.mp4' })
-    await copyProjectContent('/from', '/to', disk.contentFs, 'linux')
-    expect(disk.entries.has('/to/Media/link.mp4')).toBe(false)
-  })
-
   it('copies nothing when both name one folder', async () => {
     const { disk } = projectAt('/from')
     await copyProjectContent('/from', '/from/', disk.contentFs, 'linux')
-    expect(disk.log).toEqual([])
+    expect(disk.copied).toEqual([])
   })
 
   it.each(['Media/sub', 'Fonts', 'Styles/mine', 'Motifs/intro'])('refuses a target inside the source\'s %s folder, which it would copy into itself', async (inside) => {
@@ -89,70 +45,27 @@ describe('copyProjectContent', () => {
     const target = `/from/${inside}/Copy`
     await disk.contentFs.mkdir(target, { recursive: true })
     await expect(copyProjectContent('/from', target, disk.contentFs, 'linux')).rejects.toThrow(`${inside.split('/')[0]} folder`)
-    expect(disk.log).toEqual([])
+    expect(disk.copied).toEqual([])
   })
 
   it('fails on a file that cannot be copied', async () => {
     const { disk } = projectAt('/from')
-    disk.refuse.clone = 'ENOTSUP'
-    disk.refuse.link = 'EXDEV'
     disk.refuse.copy = (src) => (src === '/from/Media/sub/x.wav' ? 'EIO' : null)
     await expect(copyProjectContent('/from', '/to', disk.contentFs, 'linux')).rejects.toMatchObject({ code: 'EIO' })
-    expect(disk.files().filter(p => p.startsWith('/to/Media/sub/'))).toEqual([])
+    expect(disk.copied).not.toContain('/from/TASTE.md')
   })
 })
 
-describe('copyProjectContent on volumes that refuse', () => {
-  /** NTFS: renaming a name of a file needs delete access against every open
-   *  handle of that file, across its links, and a decoder holds media open
-   *  without sharing delete. A name with another name linked to it is such a
-   *  file here. */
-  function windowsWhileDecoding(disk: ReturnType<typeof memDisk>): ProjectContentFs {
-    return {
-      ...disk.contentFs,
-      rename: async (a, b) => {
-        if (disk.files().some(f => f !== a && disk.linked(a, f))) throw errno('EPERM')
-        return disk.contentFs.rename(a, b)
-      },
+describe('what may be linked', () => {
+  it('is media alone: the files people edit are copied, so editing the copy leaves the source alone', async () => {
+    const { disk } = projectAt('/from')
+    const linked: string[] = []
+    const copyEntry: typeof disk.contentFs.copyEntry = (from, to, opts) => {
+      if (opts.link) linked.push(from)
+      return disk.contentFs.copyEntry(from, to, opts)
     }
-  }
-
-  it('links media where the volume makes no clone, even while the source is held open', async () => {
-    const { disk } = projectAt('/from')
-    disk.refuse.clone = 'ENOSYS'
-    await copyProjectContent('/from', '/to', windowsWhileDecoding(disk), 'linux')
-    expect(disk.linked('/from/Media/clip.mp4', '/to/Media/clip.mp4')).toBe(true)
-    expect(disk.files().filter(f => f.endsWith('.tmp'))).toEqual([])
-  })
-
-  it('never links the files people edit, so editing the copy leaves the source alone', async () => {
-    const { disk } = projectAt('/from')
-    disk.refuse.clone = 'ENOSYS'
-    await copyProjectContent('/from', '/to', disk.contentFs, 'linux')
-    for (const name of ['TASTE.md', 'export.json', 'view.json', 'Fonts/Example-Bold.ttf', 'Styles/mine/STYLE.md']) {
-      expect(disk.linked(`/from/${name}`, `/to/${name}`), name).toBe(false)
-      expect(disk.read(`/to/${name}`), name).toBe(disk.read(`/from/${name}`))
-    }
-  })
-
-  it('copies the bytes whatever error the link fails with', async () => {
-    const { disk } = projectAt('/from')
-    disk.refuse.clone = 'ENOSYS'
-    disk.refuse.link = 'EISDIR' // exFAT through libuv on Windows
-    await copyProjectContent('/from', '/to', disk.contentFs, 'linux')
-    expect(disk.read('/to/Media/sub/x.wav')).toBe('x')
-    expect(disk.linked('/from/Media/sub/x.wav', '/to/Media/sub/x.wav')).toBe(false)
-  })
-
-  it('leaves hidden and temporary files behind', async () => {
-    const { disk } = projectAt('/from')
-    disk.put('/from/Media/.DS_Store', 'finder')
-    disk.put('/from/Media/new.mp4.tmp', 'half an import')
-    disk.put('/from/Fonts/.Example-Bold.ttf.0f1e.part', 'half a font copy')
-    await copyProjectContent('/from', '/to', disk.contentFs, 'linux')
-    expect(disk.read('/to/Media/.DS_Store')).toBeUndefined()
-    expect(disk.read('/to/Media/new.mp4.tmp')).toBeUndefined()
-    expect(disk.read('/to/Fonts/.Example-Bold.ttf.0f1e.part')).toBeUndefined()
+    await copyProjectContent('/from', '/to', { ...disk.contentFs, copyEntry }, 'linux')
+    expect(linked).toEqual(['/from/Media'])
   })
 })
 
@@ -269,8 +182,6 @@ describe('copyLateFiles', () => {
   it('does not throw when a file cannot be copied: the folders have already switched', async () => {
     const { disk } = projectAt('/from')
     disk.put('/from/Media/late.mp4', 'late')
-    disk.refuse.clone = 'ENOSYS'
-    disk.refuse.link = 'EXDEV'
     disk.refuse.copy = () => 'ENOSPC'
     await expect(copyLateFiles('/from', '/to', [parseProjectPath('Media/late.mp4')], disk.contentFs, 'linux')).resolves.toBeUndefined()
     expect(disk.read('/to/Media/late.mp4')).toBeUndefined()
@@ -292,7 +203,6 @@ describe('placeFilePlans', () => {
     expect(disk.read(`/ws/Cache/proxies/${HASH}.full-p7.mp4`)).toBe('proxy')
     expect(disk.read(`/ws/Cache/proxies/${HASH}.mp4`)).toBeUndefined()
     expect(disk.read('/ws/Media/Voiceover/voiceover-aaaaaaaa.mp3')).toBe('voice')
-    expect(disk.linked(`/ws/Cache/voiceover/${HASH}.mp3`, '/ws/Media/Voiceover/voiceover-aaaaaaaa.mp3')).toBe(false)
     expect(disk.mtimeMs('/ws/Media/Voiceover/voiceover-aaaaaaaa.mp3')).toBe(disk.mtimeMs(`/ws/Cache/voiceover/${HASH}.mp3`))
   })
 
@@ -309,7 +219,6 @@ describe('placeFilePlans', () => {
   it('reports a copy that fails', async () => {
     const disk = memDisk()
     disk.put(`/ws/Cache/voiceover/${HASH}.mp3`, 'voice')
-    disk.refuse.clone = 'ENOTSUP'
     disk.refuse.copy = () => 'ENOSPC'
     const missing = await placeFilePlans('/ws', [
       { from: `Cache/voiceover/${HASH}.mp3`, to: 'Media/Voiceover/voiceover-aaaaaaaa.mp3', mode: 'copy' },

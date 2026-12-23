@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { assignUniqueId, builtinLineage, idFromName, parseManifestIsland, type Manifest } from '../../shared/motifs/catalog'
 import { collisionId, isNewMotifId, isProjectMotifKey, projectMotifKey, type MotifStatus, type ProjectMotifEntry, type ProjectMotifs } from '../../shared/motifs/projectMotifs'
 import { motifRevision, type BuiltinMotif } from './authoring'
-import { readMotifZip } from './archive'
+import type { MotifArchive } from './archive'
 import { newLineage } from './lineage'
 import { declaredManifest, declaredPackage, emptyPackageFiles, normalize, replacePackage, validateFiles } from './motifPackage'
 import { motifFileSegments, readMotifDirectory, readMotifFile, sameStamps, stampMotifDirectory, type MotifFile } from './packageFiles'
@@ -45,7 +45,7 @@ export interface LibraryPackage { id: string; uid: string; version: number; revi
 export type CreateSource =
   | { kind: 'empty'; name?: string; changes?: ReadonlyMap<string, Buffer | null> }
   | { kind: 'copy'; files: readonly MotifFile[] }
-  | { kind: 'zip'; path: string }
+  | { kind: 'zip'; archive: MotifArchive }
   | { kind: 'directory'; path: string }
 
 /** What placing or making a project Motif came to: the id and table entry to
@@ -346,8 +346,7 @@ export class ProjectMotifStore {
         break
       }
       case 'zip': {
-        if (!path.isAbsolute(source.path)) throw new Error('Source path must be absolute')
-        const archive = readMotifZip(source.path)
+        const { archive } = source
         files = archive.files
         // A lineage the project holds already forks, as a publication does.
         if (archive.lineage && !Object.values(table).some(e => e.uid === archive.lineage)) uid = archive.lineage

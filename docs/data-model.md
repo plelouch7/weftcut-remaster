@@ -209,7 +209,9 @@ write-back, an import, a relink), so an edit that leaves the pool alone reads
 none. Changes made outside the app are read on window focus, off the main
 thread, and after a failed derivative job; the summary an export starts from
 reads every file again. Opening, creating or saving as a project forgets what
-was read.
+was read; an open and a Save As read the new pool's files before they show it.
+Every read of more than one item is one native call off the main thread
+(`native/src/project_files.rs`).
 
 `file_hash_blake3` is the content identity (relink, cache keys). Import shows the
 clip at once from a stat-only probe with a provisional hash; a standalone BLAKE3
@@ -796,7 +798,7 @@ Save As works out of a failing folder: it writes the whole project to the new
 one, so the old folder's failed flush does not stop it. Like New project, it
 refuses a target that already exists (`ProjectFolderExists`), the open folder
 included, before it writes anything. It copies the project's
-content first (`state/projectContent.ts`: `Media/`, `Fonts/`, `LUTs/`,
+content first (`state/projectContent.ts`, over `native/src/project_files.rs`: `Media/`, `Fonts/`, `LUTs/`,
 `Mattes/`, `Styles/`,
 `TASTE.md`, `export.json`, `view.json`, `.gitignore`; Motifs through their own copy), after
 pending font copies have finished, cloning each file where the
@@ -901,9 +903,10 @@ The load path is a **version-keyed upgrade chain** ([ADR 0047](adr/0047-project-
 
 1. `state/persistence.ts` refuses a missing / non-numeric version or one
    **ahead** of the build (writing it back would drop unknown fields).
-2. `state/migrate.ts` walks `STEPS`, one `v_n → v_n+1` step each, on a clone;
-   the host injects external facts through `MigrationContext` (media and Motif
-   sizes, the frozen v3 evaluator from `migrationEvaluation.ts`).
+2. `state/migrate.ts` walks `STEPS`, one `v_n → v_n+1` step each, on the object
+   just parsed (the text is the original); the host injects external facts
+   through `MigrationContext` (media and Motif sizes, the frozen v3 evaluator
+   from `migrationEvaluation.ts`).
 3. `parseProject` (`state/serialize.ts`) casts and normalizes.
 
 Upgrading happens in memory. Before the workspace is replaced, the exact input

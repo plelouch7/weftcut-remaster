@@ -7,8 +7,6 @@
 //
 // Shell-free (paths ride in as arguments): `#shell` cannot load under the
 // unit runner.
-import fs from 'node:fs'
-import path from 'node:path'
 import clientJs from '../../../dsh-plugin/client.js?raw'
 import indexJs from '../../../dsh-plugin/index.js?raw'
 import enJson from '../../../dsh-plugin/locale/en.json?raw'
@@ -16,6 +14,10 @@ import zhJson from '../../../dsh-plugin/locale/zh.json?raw'
 import iconSvg from '../../../dsh-plugin/icon.svg?raw'
 import readmeMd from '../../../dsh-plugin/README.md?raw'
 import { SERVER_NAME, dshPluginDir, stdioEntry } from '../../shared/agentHosts'
+
+/// `writeCompanionFiles` of `@weftcut/core`: writes only the files whose bytes
+/// change, each renamed into place.
+export type WriteCompanionFiles = (dir: string, files: Array<{ path: string; content: Buffer }>) => Promise<void>
 
 /// The package name the Harness knows the plugin by. client.js registers its
 /// browser module, tab type and sidebar ids under the same string.
@@ -108,31 +110,10 @@ export function dshPluginFiles(opts: { cliPath: string; version: string }): Map<
 /// is left alone. A running Harness serves a rewritten browser half at its
 /// page's next load and runs a rewritten Host half from its next start; it
 /// does not restart the server for either.
-export function installDshPlugin(opts: { cliPath: string; version: string }): string | null {
-  const dir = dshPluginDir(opts.cliPath)
-  const tag = `${process.pid}-${Date.now().toString(36)}`
+export async function installDshPlugin(opts: { cliPath: string; version: string }, write: WriteCompanionFiles): Promise<string | null> {
   try {
-    for (const [rel, content] of dshPluginFiles(opts)) {
-      const dest = path.join(dir, ...rel.split('/'))
-      let current: string | null = null
-      try {
-        current = fs.readFileSync(dest, 'utf8')
-      } catch {
-        /* not written yet */
-      }
-      if (current === content) continue
-      fs.mkdirSync(path.dirname(dest), { recursive: true })
-      // Renamed into place: the Harness reads the old file or the new one,
-      // never a part of either.
-      const temp = `${dest}.new-${tag}`
-      try {
-        fs.writeFileSync(temp, content)
-        fs.renameSync(temp, dest)
-      } catch (e) {
-        fs.rmSync(temp, { force: true })
-        throw e
-      }
-    }
+    const dir = dshPluginDir(opts.cliPath)
+    await write(dir, [...dshPluginFiles(opts)].map(([path, content]) => ({ path, content: Buffer.from(content) })))
     return dir
   } catch (error) {
     console.warn('[dsh-plugin] could not write the DeepSeek Harness plugin', error)

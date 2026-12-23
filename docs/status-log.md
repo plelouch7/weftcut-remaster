@@ -150,7 +150,9 @@ UI and MCP imports share an `import_id`. Rows: category `Import`, message
 
 Independent of the bus. `main/entry.ts` starts it before the editor loads.
 `<userData>/diagnostics` (`diagnostics-dev` unpackaged) keeps 8 sessions
-(`main/diagnosticsStore.ts`); each has a marker, hardware/version snapshot and up
+(`main/diagnosticsStore.ts`). The new session is marked first; the earlier ones
+are then read and pruned off the host's main thread
+(`native/src/diagnostic_sessions.rs`). Each has a marker, hardware/version snapshot and up
 to two 512 KiB JSONL segments. Pending writes cap at 32 KiB, flush every 2 s;
 fatal errors flush immediately. It records console messages, renderer errors,
 child-process failures (with the process's `serviceName`/`name`, or for a

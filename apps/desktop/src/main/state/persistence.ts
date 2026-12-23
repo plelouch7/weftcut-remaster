@@ -90,7 +90,7 @@ export function loadProjectFromJson(text: string, opts: {
   const motifCopies: MotifCopy[] = []
   const filePlans: FilePlan[] = []
   const { wire } = upgradeWire(json as Record<string, unknown>, version, SCHEMA_VERSION, undefined, {
-    ...migrationEvaluation, ...opts.migration,
+    ...migrationEvaluation, ...opts.migration, ownsWire: true, // `text` is the original
     onBake: report => bakedPositions.push(report), onMotifCopy: copy => motifCopies.push(copy), onFile: plan => filePlans.push(plan),
   })
   // Omitting the hook (tests) leaves `onGridRepair: undefined`, which parseProject

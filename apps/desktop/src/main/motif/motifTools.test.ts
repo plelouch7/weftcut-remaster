@@ -10,6 +10,7 @@ import { createActor } from '../state/actor'
 import type { Actor } from '../state/history'
 import { seededGen } from '../state/ids'
 import { blankProject } from '../state/model'
+import type { MotifZip } from './archive'
 import { isLineageUid } from './lineage'
 import { normalize } from './motifPackage'
 import { runMotifTool, type MotifToolDeps } from './motifTools'
@@ -54,6 +55,15 @@ function tree(dir: string): Record<string, string> {
   return out
 }
 
+/** Carries a package as JSON: what the native archive holds, without its format. */
+const jsonZip: MotifZip = {
+  encode: async (_id, files, lineage) => Buffer.from(JSON.stringify({ lineage, files: files.map(f => [f.path, f.bytes.toString('base64')]) })),
+  decode: async bytes => {
+    const { lineage, files } = JSON.parse(bytes.toString('utf8')) as { lineage: string; files: [string, string][] }
+    return { lineage, files: files.map(([rel, text]) => ({ path: rel, bytes: Buffer.from(text, 'base64') })) }
+  },
+}
+
 function world() {
   const root = temp(), bin = temp()
   const trashed: string[] = []
@@ -72,7 +82,7 @@ function world() {
   /** Revisions this machine does not trust; every other one is trusted. */
   const untrusted = new Set<string>()
   const trust: MotifTrustView = { trusted: revision => !untrusted.has(revision) }
-  const deps: MotifToolDeps = { store, builtins: [], project: () => project, trust, actor, emitChanged: () => { changed++ } }
+  const deps: MotifToolDeps = { store, zip: jsonZip, builtins: [], project: () => project, trust, actor, emitChanged: () => { changed++ } }
   const call = (name: string, args: Record<string, unknown> = {}, by: Actor | undefined = AGENT) => runMotifTool(name, args, deps, by) as any
   return {
     root, store, projectDir, actor, call, seen, trashed, untrusted,
@@ -134,14 +144,38 @@ describe('create_motif', () => {
     expect(() => w.call('create_motif', { source: { kind: 'copy', motif_id: 'nothing' } })).toThrow(/No Motif 'nothing' in this project/)
   })
 
-  it('keeps the lineage a ZIP carries', () => {
+  it('keeps the lineage a ZIP carries', async () => {
     const w = world()
     w.install('lower')
     const zip = path.join(w.root, 'lower.zip')
-    w.call('export_motif', { motif_id: 'lower', group: 'library', path: zip })
-    const made = w.call('create_motif', { source: { kind: 'zip', path: zip } })
+    await w.call('export_motif', { motif_id: 'lower', group: 'library', path: zip })
+    const made = await w.call('create_motif', { source: { kind: 'zip', path: zip } })
     expect(made.motif_id).toBe('lower')
     expect(w.entries().lower!.uid).toBe(w.store.lineage.of('lower'))
+    // Never over an existing file.
+    await expect(w.call('export_motif', { motif_id: 'lower', path: zip })).rejects.toThrow(/EEXIST/)
+  })
+
+  it('gives two imports of one ZIP under way at once an id each', async () => {
+    const w = world()
+    w.install('lower')
+    const zip = path.join(w.root, 'lower.zip')
+    await w.call('export_motif', { motif_id: 'lower', group: 'library', path: zip })
+    const made = await Promise.all([1, 2].map(() => w.call('create_motif', { source: { kind: 'zip', path: zip } })))
+    expect(new Set(made.map(m => m.motif_id)).size).toBe(2)
+    expect(Object.keys(w.entries()).sort()).toEqual(made.map(m => m.motif_id).sort())
+  })
+
+  it('makes nothing from a ZIP when the project closes while it is read', async () => {
+    const w = world()
+    w.install('lower')
+    const zip = path.join(w.root, 'lower.zip')
+    await w.call('export_motif', { motif_id: 'lower', group: 'library', path: zip })
+    const importing = w.call('create_motif', { source: { kind: 'zip', path: zip } })
+    w.close()
+    await expect(importing).rejects.toMatchObject({ data: { error: 'ProjectChanged' } })
+    expect(existsSync(path.join(w.projectDir, 'Motifs'))).toBe(false)
+    expect(w.entries()).toEqual({})
   })
 
   it("copies an outside directory, and adopts a folder written under the project's Motifs/ in place", () => {
@@ -399,14 +433,14 @@ describe('a project Motif not trusted on this machine', () => {
     expect(w.call('read_motif', { motif_id: 'lower', path: 'index.html' }).text).toContain('library body')
   })
 
-  it('is neither copied, proposed nor published; it exports as its files stand', () => {
+  it('is neither copied, proposed nor published; it exports as its files stand', async () => {
     const { w, revision } = untrustedWorld()
     const untrusted = expect.objectContaining({ data: { error: 'MotifUntrusted', id: 'lower', revision } })
     expect(() => w.call('create_motif', { source: { kind: 'copy', motif_id: 'lower' } })).toThrow(untrusted)
     expect(() => w.call('install_motif', { motif_id: 'lower' })).toThrow(untrusted)
     expect(() => w.call('publish_motif', { motif_id: 'lower' }, { kind: 'User' })).toThrow(untrusted)
     expect(Object.keys(w.entries())).toEqual(['lower'])
-    expect(w.call('export_motif', { motif_id: 'lower', path: path.join(w.root, 'lower.zip') })).toMatchObject({ revision })
+    expect(await w.call('export_motif', { motif_id: 'lower', path: path.join(w.root, 'lower.zip') })).toMatchObject({ revision })
     w.untrusted.delete(revision)
     expect(w.call('create_motif', { source: { kind: 'copy', motif_id: 'lower' } }).motif_id).toBe('lower-2')
   })
@@ -477,7 +511,7 @@ describe('install_motif and the approval card', () => {
     const proposed = w.call('install_motif', { motif_id: 'badge' })
     const restarted = new UserMotifStore(w.store.root())
     const actor = createActor({ initial: blankProject(seededGen(), 'Other'), idGen: seededGen() })
-    const approved = runMotifTool('approve_motif_proposal', { proposal_id: proposed.proposal_id }, { store: restarted, builtins: [], project: () => null, trust: ALL_TRUSTED, actor, emitChanged: () => {} }) as { motif_id: string }
+    const approved = runMotifTool('approve_motif_proposal', { proposal_id: proposed.proposal_id }, { store: restarted, zip: jsonZip, builtins: [], project: () => null, trust: ALL_TRUSTED, actor, emitChanged: () => {} }) as { motif_id: string }
     expect(approved.motif_id).toBe('badge')
     expect(restarted.lineage.of('badge')).toBe(w.entries().badge!.uid)
   })

@@ -201,8 +201,9 @@ describe('openProject', () => {
     const relink = {
       fs: {
         exists: (p: string) => disk.has(p),
-        walk: (d: string) => [...disk.keys()].filter((p) => p.startsWith(d + '/'))
-          .map((p) => ({ segments: p.slice(d.length + 1).split('/'), abs: p, size: disk.get(p)!.length })),
+        existAll: async (paths: string[]) => paths.map((p) => disk.has(p)),
+        walk: async (d: string) => [...disk.keys()].filter((p) => p.startsWith(d + '/'))
+          .map((p) => ({ path: p.slice(d.length + 1), size: disk.get(p)!.length })),
         statFile: (p: string) => (disk.has(p) ? { size: disk.get(p)!.length, mtimeSecs: 9 } : null),
         rename: (from: string, to: string) => { disk.set(to, disk.get(from)!); disk.delete(from) },
       },
@@ -229,8 +230,9 @@ describe('openProject', () => {
     const relink = {
       fs: {
         exists: (p: string) => disk.has(p),
-        walk: (d: string) => [...disk.keys()].filter((p) => p.startsWith(d + '/'))
-          .map((p) => ({ segments: p.slice(d.length + 1).split('/'), abs: p, size: disk.get(p)!.length })),
+        existAll: async (paths: string[]) => paths.map((p) => disk.has(p)),
+        walk: async (d: string) => [...disk.keys()].filter((p) => p.startsWith(d + '/'))
+          .map((p) => ({ path: p.slice(d.length + 1), size: disk.get(p)!.length })),
         statFile: (p: string) => (disk.has(p) ? { size: disk.get(p)!.length, mtimeSecs: 9 } : null),
         rename: (from: string, to: string) => { disk.set(to, disk.get(from)!); disk.delete(from) },
       },
@@ -246,7 +248,7 @@ describe('openProject', () => {
   it('opens the un-healed project when the relink pass itself throws', async () => {
     const fs = memFs({ [`/ws/${PROJECT_FILE}`]: managedJson }); fs.dirs.add('/ws')
     const relink = {
-      fs: { exists: (): boolean => { throw new Error('boom') }, walk: () => [], statFile: () => null, rename: () => {} },
+      fs: { exists: () => false, existAll: async (): Promise<boolean[]> => { throw new Error('boom') }, walk: async () => [], statFile: () => null, rename: () => {} },
       hashFile: async () => '',
     }
     const reports: unknown[] = []
@@ -324,7 +326,7 @@ describe('saveProjectAs', () => {
     const fs = memFs()
     const writeFile = fs.writeFile
     fs.writeFile = (p, t) => { order.push(`write:${p}`); writeFile(p, t) }
-    const copyMotifs = vi.fn((from: string, to: string, ids: readonly string[]) => { order.push(`copy:${from}->${to}:${ids.join(',')}`) })
+    const copyMotifs = vi.fn(async (from: string, to: string, ids: readonly string[]) => { order.push(`copy:${from}->${to}:${ids.join(',')}`) })
     const d = deps({ fs, copyMotifs, actor: { replaceState: vi.fn(), snapshot: vi.fn(withMotifs), dispatch: vi.fn(() => ({ ok: true as const, value: null })) } })
     await saveProjectAs(d, '/out', '/ws')
     expect(order).toEqual(['copy:/ws->/out:lower-third,title-card', 'write:/out/.gitignore', `write:/out/${PROJECT_FILE}`])
@@ -332,7 +334,7 @@ describe('saveProjectAs', () => {
 
   it('fails without writing project.wcpr when a Motif folder cannot be copied', async () => {
     const fs = memFs()
-    const copyMotifs = vi.fn(() => { throw new Error('EACCES') })
+    const copyMotifs = vi.fn(async () => { throw new Error('EACCES') })
     const carryTrust = vi.fn()
     const d = deps({ fs, copyMotifs, carryTrust, actor: { replaceState: vi.fn(), snapshot: vi.fn(withMotifs), dispatch: vi.fn(() => ({ ok: true as const, value: null })) } })
     await expect(saveProjectAs(d, '/out', '/ws')).rejects.toThrow('EACCES')
@@ -342,7 +344,7 @@ describe('saveProjectAs', () => {
   })
 
   it('carries the open folder\'s trust to the new folder after the copy, before the commit makes it the open project', async () => {
-    const d = deps({ copyMotifs: vi.fn(), actor: { replaceState: vi.fn(), snapshot: vi.fn(withMotifs), dispatch: vi.fn(() => ({ ok: true as const, value: null })) } })
+    const d = deps({ copyMotifs: vi.fn(async () => {}), actor: { replaceState: vi.fn(), snapshot: vi.fn(withMotifs), dispatch: vi.fn(() => ({ ok: true as const, value: null })) } })
     const carryTrust = vi.fn((from: string, to: string) => { d.calls.push(`trust:${from}->${to}`) })
     d.carryTrust = carryTrust
     await saveProjectAs(d, '/out', '/ws')
@@ -361,7 +363,7 @@ describe('saveProjectAs', () => {
       const writeFile = fs.writeFile, mkdirp = fs.mkdirp
       fs.writeFile = (p, t) => { touched.push(`write:${p}`); writeFile(p, t) }
       fs.mkdirp = (dir) => { touched.push(`mkdirp:${dir}`); mkdirp(dir) }
-      const copyMotifs = vi.fn(() => { touched.push('copyMotifs') })
+      const copyMotifs = vi.fn(async () => { touched.push('copyMotifs') })
       const carryTrust = vi.fn(() => { touched.push('carryTrust') })
       const contentFs = new Proxy({}, { get: (_target, method) => { touched.push(`content:${String(method)}`); return vi.fn() } }) as NonNullable<OrchestratorDeps['contentFs']>
       const d = deps({ fs, copyMotifs, carryTrust, contentFs, actor: { replaceState: vi.fn(), snapshot: vi.fn(withMotifs), dispatch: vi.fn(() => ({ ok: true as const, value: null })) } })

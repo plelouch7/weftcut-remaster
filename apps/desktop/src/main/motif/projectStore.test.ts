@@ -5,7 +5,6 @@ import path from 'node:path'
 import { BUILTIN_MANIFESTS, builtinLineage, composeMotifHtml, type Manifest } from '../../shared/motifs/catalog'
 import { collisionId, type ProjectMotifs } from '../../shared/motifs/projectMotifs'
 import { builtinMotifs } from './authoring'
-import { encodeMotifZip } from './archive'
 import { motifContentHash } from './contentHash'
 import { isLineageUid } from './lineage'
 import { normalize } from './motifPackage'
@@ -123,9 +122,7 @@ describe('making a Motif in the project', () => {
   it('keeps a ZIP lineage and sends a taken id to <id>-<uid prefix>', () => {
     const lineage = '7e2d1c0b-3a4f-4b6e-9d8c-5f4e3d2c1b0a'
     const files = normalize([{ path: 'index.html', bytes: page('Lower') }], 'lower', 1).files
-    const zip = path.join(root, 'lower.zip')
-    writeFileSync(zip, encodeMotifZip('lower', files, lineage))
-    const made = project.create({ kind: 'zip', path: zip }, { lower: { uid: '0b8f6c1e-2d4a-4e5f-8a9b-1c2d3e4f5a6b', revision: null, from: null } })
+    const made = project.create({ kind: 'zip', archive: { files, lineage } }, { lower: { uid: '0b8f6c1e-2d4a-4e5f-8a9b-1c2d3e4f5a6b', revision: null, from: null } })
     expect(made.entry.uid).toBe(lineage)
     expect(made.id).toBe(collisionId('lower', lineage))
   })

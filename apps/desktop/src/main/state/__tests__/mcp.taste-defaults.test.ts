@@ -12,7 +12,7 @@ import { createActor, type ActorHandle } from '../actor'
 import { seededGen } from '../ids'
 import { blankProject, type TextParams } from '../model'
 import { root } from './fixtures/project'
-import { tasteView } from '../../taste/view'
+import { tasteTokens } from '../../taste/view'
 import type { Tokens } from '../../taste/schema'
 
 const BUILTIN = path.join(import.meta.dirname, '../../../shared/styles/builtin')
@@ -21,7 +21,7 @@ afterEach(() => { for (const r of roots.splice(0)) rmSync(r, { recursive: true, 
 function tokens(taste?: string): Tokens {
   const dir = mkdtempSync(path.join(tmpdir(), 'taste-defaults-')); roots.push(dir)
   if (taste) writeFileSync(path.join(dir, 'TASTE.md'), taste)
-  return tasteView({ builtin: BUILTIN, user: null }, dir).tokens
+  return tasteTokens({ builtin: BUILTIN, user: null }, dir)
 }
 const call = (a: ActorHandle, tool: string, args: Record<string, unknown>) => a.mcpCall(tool, JSON.stringify(args))
 const body = <T,>(r: ReturnType<ActorHandle['mcpCall']>): T => { if (!r.ok) throw new Error(r.error.message); return JSON.parse(r.result.content[0].text) as T }

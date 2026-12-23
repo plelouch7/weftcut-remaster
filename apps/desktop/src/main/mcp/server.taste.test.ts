@@ -18,7 +18,7 @@ function host(open: boolean) {
   return {
     actor, mcpCall: (n: string, a: string) => actor.mcpCall(n, a),
     openedProject: () => (open ? { dir: '/p' } : null),
-    taste: () => VIEW,
+    taste: async () => VIEW,
     motifTool: () => [], handleInvoke: async () => null, start: () => {}, stop: () => {},
   } as any
 }

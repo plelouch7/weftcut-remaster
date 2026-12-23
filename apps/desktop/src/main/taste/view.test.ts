@@ -2,12 +2,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { readFrontmatter } from './packages'
-import { DEFAULT_STYLE, listStyles, tasteView, type StyleDirs } from './view'
+import { packageHash, readFrontmatter } from './packages'
+import { DEFAULT_STYLE, listStyles, tasteTokens, tasteView as readTasteView, type StyleDirs } from './view'
+import { hashFiles } from '../testing/hashFiles'
 import { BUILTIN_MANIFESTS } from '../../shared/motifs/catalog'
 
 const BUILTIN = path.join(import.meta.dirname, '../../shared/styles/builtin')
 const roots: string[] = []
+type Opts = Omit<Parameters<typeof readTasteView>[2], 'hashFiles'>
+const tasteView = (dirs: StyleDirs, dir: string | null, opts: Opts = {}) => readTasteView(dirs, dir, { hashFiles, ...opts })
 afterEach(() => { for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true }) })
 function temp() { const r = mkdtempSync(path.join(tmpdir(), 'taste-')); roots.push(r); return r }
 function dirs(user: string | null = null): StyleDirs { return { builtin: BUILTIN, user } }
@@ -23,8 +26,8 @@ function style(root: string, name: string, frontmatter: string, extra: Record<st
 }
 
 describe('the built-in default style', () => {
-  it('validates with no diagnostics and keeps untagged text at the long-standing default', () => {
-    const v = tasteView(dirs(), null)
+  it('validates with no diagnostics and keeps untagged text at the long-standing default', async () => {
+    const v = await tasteView(dirs(), null)
     expect(v.diagnostics).toEqual([])
     expect(v.style).toMatchObject({ name: DEFAULT_STYLE, origin: 'builtin', pinned: null, pin_matches: null })
     expect(v.taste).toEqual({ path: null, present: false })
@@ -36,20 +39,20 @@ describe('the built-in default style', () => {
 })
 
 describe('TASTE.md over its style', () => {
-  it('names where TASTE.md goes in a project that has none yet', () => {
+  it('names where TASTE.md goes in a project that has none yet', async () => {
     const dir = temp()
-    expect(tasteView(dirs(), dir).taste).toEqual({ path: path.join(dir, 'TASTE.md'), present: false })
+    expect((await tasteView(dirs(), dir)).taste).toEqual({ path: path.join(dir, 'TASTE.md'), present: false })
   })
 
-  it('refuses a pace: how dense a cut is, is not a token', () => {
-    const v = tasteView(dirs(), project('---\ntokens:\n  pace: { beat_every_s: 6 }\n---\n'))
+  it('refuses a pace: how dense a cut is, is not a token', async () => {
+    const v = await tasteView(dirs(), project('---\ntokens:\n  pace: { beat_every_s: 6 }\n---\n'))
     expect(v.diagnostics.map((d) => [d.path, d.message])).toEqual([
       ['tokens.pace', 'unknown token group (palette, text, caption, floors, motif, fonts)'],
     ])
   })
 
-  it('overrides one field at a time and records which layer set each', () => {
-    const v = tasteView(dirs(), project('---\nextends: weftcut-default\ntokens:\n  palette: { accent: "#E04329" }\n  text:\n    title: { size_px: 110 }\n---\nOur titles run large.\n'))
+  it('overrides one field at a time and records which layer set each', async () => {
+    const v = await tasteView(dirs(), project('---\nextends: weftcut-default\ntokens:\n  palette: { accent: "#E04329" }\n  text:\n    title: { size_px: 110 }\n---\nOur titles run large.\n'))
     expect(v.diagnostics).toEqual([])
     expect(v.taste.present).toBe(true)
     expect(v.tokens.text?.title).toMatchObject({ size_px: 110, weight: 700, intro: 'FadeIn' })
@@ -59,14 +62,14 @@ describe('TASTE.md over its style', () => {
     expect(v.prose.taste).toBe('Our titles run large.')
   })
 
-  it('replaces outline and shadow whole, never merging half of one', () => {
-    const v = tasteView(dirs(), project('---\ntokens:\n  text:\n    title: { outline: null, shadow: { color: shade, offset_x: 2, offset_y: 2, blur: 0 } }\n---\n'))
+  it('replaces outline and shadow whole, never merging half of one', async () => {
+    const v = await tasteView(dirs(), project('---\ntokens:\n  text:\n    title: { outline: null, shadow: { color: shade, offset_x: 2, offset_y: 2, blur: 0 } }\n---\n'))
     expect(v.tokens.text?.title?.outline).toBeNull()
     expect(v.tokens.text?.title?.shadow).toEqual({ color: 'shade', offset_x: 2, offset_y: 2, blur: 0 })
   })
 
-  it('drops a bad field with a diagnostic and keeps the style value for it', () => {
-    const v = tasteView(dirs(), project('---\ntokens:\n  text:\n    title: { size_px: "huge", weight: 650, colour: ink }\n  caption: { max_lines: 9 }\n  shapes: {}\n---\n'))
+  it('drops a bad field with a diagnostic and keeps the style value for it', async () => {
+    const v = await tasteView(dirs(), project('---\ntokens:\n  text:\n    title: { size_px: "huge", weight: 650, colour: ink }\n  caption: { max_lines: 9 }\n  shapes: {}\n---\n'))
     const paths = v.diagnostics.map((d) => d.path)
     expect(paths).toEqual(expect.arrayContaining(['tokens.text.title.size_px', 'tokens.text.title.weight', 'tokens.text.title.colour', 'tokens.caption.max_lines', 'tokens.shapes']))
     expect(v.diagnostics.every((d) => d.source === 'taste')).toBe(true)
@@ -74,87 +77,113 @@ describe('TASTE.md over its style', () => {
     expect(v.tokens.caption?.max_lines).toBe(2)
   })
 
-  it('refuses tokens for an undeclared role and accepts them once declared', () => {
-    const undeclared = tasteView(dirs(), project('---\ntokens:\n  text:\n    chapter_card: { size_px: 80 }\n---\n'))
+  it('refuses tokens for an undeclared role and accepts them once declared', async () => {
+    const undeclared = await tasteView(dirs(), project('---\ntokens:\n  text:\n    chapter_card: { size_px: 80 }\n---\n'))
     expect(undeclared.diagnostics[0]).toMatchObject({ path: 'tokens.text.chapter_card', message: expect.stringContaining('undeclared') })
     expect(undeclared.tokens.text?.chapter_card).toBeUndefined()
-    const declared = tasteView(dirs(), project('---\nroles:\n  - { name: chapter_card, description: Full-frame chapter opener }\ntokens:\n  text:\n    chapter_card: { size_px: 80 }\n---\n'))
+    const declared = await tasteView(dirs(), project('---\nroles:\n  - { name: chapter_card, description: Full-frame chapter opener }\ntokens:\n  text:\n    chapter_card: { size_px: 80 }\n---\n'))
     expect(declared.diagnostics).toEqual([])
     expect(declared.roles.at(-1)).toEqual({ name: 'chapter_card', builtin: false, declared_by: 'taste', description: 'Full-frame chapter opener' })
     expect(declared.tokens.text?.chapter_card).toEqual({ size_px: 80 })
   })
 
-  it('refuses redeclaring a built-in role', () => {
-    const v = tasteView(dirs(), project('---\nroles: [title]\n---\n'))
+  it('refuses redeclaring a built-in role', async () => {
+    const v = await tasteView(dirs(), project('---\nroles: [title]\n---\n'))
     expect(v.diagnostics[0]?.message).toContain('built-in')
   })
 
-  it('drops a colour naming a palette entry that does not exist', () => {
-    const v = tasteView(dirs(), project('---\ntokens:\n  text:\n    title: { color: brand_red }\n---\n'))
+  it('drops a colour naming a palette entry that does not exist', async () => {
+    const v = await tasteView(dirs(), project('---\ntokens:\n  text:\n    title: { color: brand_red }\n---\n'))
     expect(v.diagnostics).toEqual([expect.objectContaining({ path: 'tokens.text.title.color', message: expect.stringContaining('brand_red') })])
     expect(v.tokens.text?.title?.color).toBeUndefined()
   })
 
-  it('falls back to the style alone when the frontmatter is not YAML', () => {
-    const v = tasteView(dirs(), project('---\ntokens: [unclosed\n---\n'))
+  it('falls back to the style alone when the frontmatter is not YAML', async () => {
+    const v = await tasteView(dirs(), project('---\ntokens: [unclosed\n---\n'))
     expect(v.diagnostics[0]?.message).toMatch(/not valid YAML/)
     expect(v.tokens.text?.title?.size_px).toBe(96)
   })
 
-  it('falls back to the default style for an unknown extends, and reports it', () => {
-    const v = tasteView(dirs(), project('---\nextends: vox-ish\n---\n'))
+  it('falls back to the default style for an unknown extends, and reports it', async () => {
+    const v = await tasteView(dirs(), project('---\nextends: vox-ish\n---\n'))
     expect(v.style.name).toBe(DEFAULT_STYLE)
     expect(v.diagnostics[0]).toMatchObject({ path: 'extends', message: expect.stringContaining('vox-ish') })
   })
 
-  it('changes revision when TASTE.md changes', () => {
+  it('changes revision when TASTE.md changes', async () => {
     const dir = project('---\ntokens: { text: { title: { size_px: 100 } } }\n---\n')
-    const a = tasteView(dirs(), dir).revision
+    const a = (await tasteView(dirs(), dir)).revision
     writeFileSync(path.join(dir, 'TASTE.md'), '---\ntokens: { text: { title: { size_px: 101 } } }\n---\n')
-    expect(tasteView(dirs(), dir).revision).not.toBe(a)
+    expect((await tasteView(dirs(), dir)).revision).not.toBe(a)
+  })
+})
+
+describe('tasteTokens', () => {
+  it('answers the view\'s tokens for each edit of TASTE.md', async () => {
+    const dir = project()
+    for (const taste of ['---\nextends: clipping\n---\n', '---\ntokens: { text: { title: { size_px: 100, color: nowhere } } }\n---\n', '---\nextends: gone\n---\n']) {
+      writeFileSync(path.join(dir, 'TASTE.md'), taste)
+      expect(tasteTokens(dirs(), dir)).toEqual((await tasteView(dirs(), dir)).tokens)
+    }
+  })
+})
+
+describe('packageHash', () => {
+  // Projects pin these hashes. `native/src/package_hash.rs` pins the same
+  // package in the order given here.
+  it('hashes names and bytes in locale order, dot entries left out', async () => {
+    const dir = temp()
+    mkdirSync(path.join(dir, 'parts', 'été'), { recursive: true })
+    writeFileSync(path.join(dir, 'STYLE.md'), '---\nname: paper\n---\nprose\n')
+    writeFileSync(path.join(dir, 'parts', 'été', '页 1.bin'), Uint8Array.of(0, 255, 13, 10))
+    for (const [name, text] of [['empty.txt', ''], ['B.txt', 'B'], ['a.txt', 'a'], ['.hidden', 'x']] as const) writeFileSync(path.join(dir, name), text)
+    let listed: string[] = []
+    const hash = await packageHash(dir, (root, files) => { listed = files; return hashFiles(root, files) })
+    expect(listed).toEqual(['a.txt', 'B.txt', 'empty.txt', 'parts/été/页 1.bin', 'STYLE.md'])
+    expect(hash).toBe('27662594d3b75eb3673222514a37dcaac8d3e6e8cf6d88b41917e997436ed6a5')
   })
 })
 
 describe('user style packages', () => {
-  it('extends a user style, checks the pin against the package hash and declares its roles', () => {
+  it('extends a user style, checks the pin against the package hash and declares its roles', async () => {
     const user = temp()
     style(user, 'paper-explainer', 'name: paper-explainer\nroles: [{ name: clipping }]\ntokens:\n  palette: { paper: "#DAD9D5" }\n  text:\n    clipping: { color: paper, size_px: 40 }', { 'notes.txt': 'v1' })
-    const first = tasteView(dirs(user), project('---\nextends: paper-explainer\n---\n'))
+    const first = await tasteView(dirs(user), project('---\nextends: paper-explainer\n---\n'))
     expect(first.diagnostics).toEqual([])
     expect(first.style).toMatchObject({ name: 'paper-explainer', origin: 'user', pin_matches: null })
     expect(first.tokens.text?.clipping).toEqual({ color: 'paper', size_px: 40 })
     const pin = first.style.hash.slice(0, 12)
-    expect(tasteView(dirs(user), project(`---\nextends: paper-explainer@${pin}\n---\n`)).style.pin_matches).toBe(true)
+    expect((await tasteView(dirs(user), project(`---\nextends: paper-explainer@${pin}\n---\n`))).style.pin_matches).toBe(true)
     writeFileSync(path.join(user, 'paper-explainer', 'notes.txt'), 'v2')
-    const moved = tasteView(dirs(user), project(`---\nextends: paper-explainer@${pin}\n---\n`))
+    const moved = await tasteView(dirs(user), project(`---\nextends: paper-explainer@${pin}\n---\n`))
     expect(moved.style.pin_matches).toBe(false)
     expect(moved.diagnostics[0]).toMatchObject({ severity: 'warning', path: 'extends' })
   })
 
-  it('never lets a user package shadow a built-in name', () => {
+  it('never lets a user package shadow a built-in name', async () => {
     const user = temp()
     style(user, 'weftcut-default', 'tokens: { text: { title: { size_px: 10 } } }')
-    expect(tasteView(dirs(user), null).tokens.text?.title?.size_px).toBe(96)
+    expect((await tasteView(dirs(user), null)).tokens.text?.title?.size_px).toBe(96)
     expect(listStyles(dirs(user))).toEqual([{ name: 'clipping', origin: 'builtin' }, { name: 'weftcut-default', origin: 'builtin' }])
   })
 })
 
 describe('project style packages', () => {
-  it('reads Styles/<name>/ in the project before the user package of the same name', () => {
+  it('reads Styles/<name>/ in the project before the user package of the same name', async () => {
     const user = temp()
     style(user, 'paper', 'tokens: { text: { title: { size_px: 40 } } }')
     const dir = project('---\nextends: paper\n---\n')
     style(path.join(dir, 'Styles'), 'paper', 'tokens: { text: { title: { size_px: 50 } } }')
-    const v = tasteView(dirs(user), dir)
+    const v = await tasteView(dirs(user), dir)
     expect(v.style).toMatchObject({ name: 'paper', origin: 'project' })
     expect(v.tokens.text?.title?.size_px).toBe(50)
     expect(listStyles({ ...dirs(user), project: path.join(dir, 'Styles') }).filter((s) => s.name === 'paper')).toEqual([{ name: 'paper', origin: 'project' }])
   })
 
-  it('never lets a project package shadow a built-in name', () => {
+  it('never lets a project package shadow a built-in name', async () => {
     const dir = project('---\nextends: weftcut-default\n---\n')
     style(path.join(dir, 'Styles'), 'weftcut-default', 'tokens: { text: { title: { size_px: 10 } } }')
-    const v = tasteView(dirs(), dir)
+    const v = await tasteView(dirs(), dir)
     expect(v.style.origin).toBe('builtin')
     expect(v.tokens.text?.title?.size_px).toBe(96)
     expect(listStyles({ ...dirs(), project: path.join(dir, 'Styles') })).toEqual([{ name: 'clipping', origin: 'builtin' }, { name: 'weftcut-default', origin: 'builtin' }])
@@ -162,8 +191,8 @@ describe('project style packages', () => {
 })
 
 describe('the built-in clipping style', () => {
-  it('validates against the built-in catalog with no diagnostics and draws five roles with its Motifs', () => {
-    const v = tasteView(dirs(), project('---\nextends: clipping\n---\n'), { motif: (id) => BUILTIN_MANIFESTS.get(id) ?? null, fonts: new Set(['impact', 'microsoft yahei', 'georgia', 'simsun', 'consolas']) })
+  it('validates against the built-in catalog with no diagnostics and draws five roles with its Motifs', async () => {
+    const v = await tasteView(dirs(), project('---\nextends: clipping\n---\n'), { motif: (id) => BUILTIN_MANIFESTS.get(id) ?? null, fonts: new Set(['impact', 'microsoft yahei', 'georgia', 'simsun', 'consolas']) })
     expect(v.diagnostics).toEqual([])
     expect(v.style).toMatchObject({ name: 'clipping', origin: 'builtin' })
     expect(Object.fromEntries(Object.entries(v.motifs).map(([r, m]) => [r, m.ids]))).toEqual({
@@ -179,39 +208,39 @@ describe('Motifs by role', () => {
   const catalog = new Map([['paper-title', manifest('paper-title', 'title')], ['paper-label', manifest('paper-label', 'lower_third')], ['big-title', manifest('big-title', 'title')]])
   const motif = (id: string) => catalog.get(id) ?? null
 
-  it('lists the Motifs a style draws each role with, as the catalog describes them', () => {
+  it('lists the Motifs a style draws each role with, as the catalog describes them', async () => {
     const user = temp()
     style(user, 'paper', 'motifs:\n  title: paper-title\n  lower_third: [paper-label]')
-    const v = tasteView(dirs(user), project('---\nextends: paper\n---\n'), { motif })
+    const v = await tasteView(dirs(user), project('---\nextends: paper\n---\n'), { motif })
     expect(v.diagnostics).toEqual([])
     expect(v.motifs.title).toEqual({ ids: ['paper-title'], source: 'style', motifs: [{ id: 'paper-title', name: 'PAPER-TITLE', size: [800, 200], graphic_role: 'title', props_schema: { text: { type: 'string', default: 'x' } } }] })
     expect(v.motifs.lower_third?.ids).toEqual(['paper-label'])
     expect(v.provenance['motifs.title']).toBe('style')
   })
 
-  it('lets TASTE.md replace one role and keeps the others', () => {
+  it('lets TASTE.md replace one role and keeps the others', async () => {
     const user = temp()
     style(user, 'paper', 'motifs: { title: paper-title, lower_third: paper-label }')
-    const v = tasteView(dirs(user), project('---\nextends: paper\nmotifs: { title: [big-title, paper-title] }\n---\n'), { motif })
+    const v = await tasteView(dirs(user), project('---\nextends: paper\nmotifs: { title: [big-title, paper-title] }\n---\n'), { motif })
     expect(v.motifs.title).toMatchObject({ ids: ['big-title', 'paper-title'], source: 'taste' })
     expect(v.motifs.lower_third).toMatchObject({ ids: ['paper-label'], source: 'style' })
     expect(v.provenance['motifs.title']).toBe('taste')
   })
 
-  it('drops an id the catalog lacks, and a role nobody declared, without failing the read', () => {
+  it('drops an id the catalog lacks, and a role nobody declared, without failing the read', async () => {
     const user = temp()
     style(user, 'paper', 'motifs: { title: [gone, paper-title], logo: gone-too, mascot: paper-title }')
-    const v = tasteView(dirs(user), project('---\nextends: paper\n---\n'), { motif })
+    const v = await tasteView(dirs(user), project('---\nextends: paper\n---\n'), { motif })
     expect(v.motifs.title?.ids).toEqual(['paper-title'])
     expect(v.motifs.logo).toBeUndefined()
     expect(v.motifs.mascot).toBeUndefined()
     expect(v.diagnostics.map((d) => d.path)).toEqual(expect.arrayContaining(['motifs.mascot', 'motifs.title', 'motifs.logo']))
   })
 
-  it('lists ids unchecked when no catalog is given', () => {
+  it('lists ids unchecked when no catalog is given', async () => {
     const user = temp()
     style(user, 'paper', 'motifs: { title: anything }')
-    expect(tasteView(dirs(user), project('---\nextends: paper\n---\n')).motifs.title).toEqual({ ids: ['anything'], source: 'style' })
+    expect((await tasteView(dirs(user), project('---\nextends: paper\n---\n'))).motifs.title).toEqual({ ids: ['anything'], source: 'style' })
   })
 })
 
