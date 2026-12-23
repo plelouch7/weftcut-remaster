@@ -19,7 +19,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::future::Future;
 use std::io::{self, ErrorKind, Read, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use napi::bindgen_prelude::{FnArgs, Promise};
@@ -616,9 +616,8 @@ impl Job {
         remove(&staging).map_err(at(&staging))?;
         fs::create_dir_all(&staging).map_err(at(&staging))?;
         match item.archive.as_str() {
-            "zip" => extract_zip(&part, &staging)?,
-            "tar.bz2" | "tar.gz" => {
-                crate::commands::content::extract_tar(
+            "zip" | "tar.bz2" | "tar.gz" => {
+                crate::commands::content::extract_archive(
                     part.to_string_lossy().into_owned(),
                     staging.to_string_lossy().into_owned(),
                 )
@@ -648,63 +647,6 @@ impl Job {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// Unpacks every file of a zip. Entry modes and links are not carried over: the
-/// catalog's zips are Windows payloads.
-fn extract_zip(archive: &Path, dest: &Path) -> Result<(), String> {
-    let file = File::open(archive).map_err(at(archive))?;
-    let mut zip =
-        zip::ZipArchive::new(io::BufReader::new(file)).map_err(|e| format!("read archive: {e}"))?;
-    for i in 0..zip.len() {
-        let mut entry = zip.by_index(i).map_err(|e| format!("read entry: {e}"))?;
-        let name = entry
-            .name()
-            .map_err(|e| format!("entry name: {e}"))?
-            .into_owned();
-        // A folder has no payload; its files create it.
-        if name.ends_with('/') {
-            continue;
-        }
-        let relative = contained_path(&name)?;
-        if relative.as_os_str().is_empty() {
-            continue;
-        }
-        let path = dest.join(relative);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(at(parent))?;
-        }
-        let mut out = File::create(&path).map_err(at(&path))?;
-        io::copy(&mut entry, &mut out).map_err(|e| format!("unpack {name}: {e}"))?;
-    }
-    Ok(())
-}
-
-/// A zip entry's path relative to the folder it unpacks into, refused when it
-/// would land outside. `\` separates too, so an archive written that way still
-/// unpacks.
-fn contained_path(name: &str) -> Result<PathBuf, String> {
-    let absolute = || format!("absolute zip entry path: {name}");
-    let normalized = name.replace('\\', "/");
-    // By hand for the first segment: a drive letter is an ordinary name to
-    // `Path` outside Windows.
-    let drive = matches!(normalized.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
-    if drive || normalized.starts_with('/') {
-        return Err(absolute());
-    }
-    let mut path = PathBuf::new();
-    for segment in normalized.split('/') {
-        match Path::new(segment).components().next() {
-            None | Some(Component::CurDir) => {}
-            Some(Component::Normal(_)) => path.push(segment),
-            Some(Component::ParentDir) => {
-                return Err(format!("traversal in zip entry path: {name}"));
-            }
-            // `push` would replace the whole path with a drive.
-            Some(Component::Prefix(_) | Component::RootDir) => return Err(absolute()),
-        }
-    }
-    Ok(path)
 }
 
 #[cfg(test)]
@@ -1142,27 +1084,10 @@ mod tests {
     #[tokio::test]
     async fn a_zip_entry_that_escapes_fails_without_a_retry() {
         let f = zip_fixture(&[("../outside.exe", b"bad")]);
-        assert!(f.fails().await.contains("traversal"));
+        assert!(f.fails().await.contains("escapes the destination"));
         assert_eq!(f.server.requests().len(), 1);
         assert!(!f.job.staging().with_file_name("outside.exe").exists());
         assert_eq!(names(&f.job.partials), Vec::<String>::new());
-    }
-
-    #[test]
-    fn zip_entry_paths_stay_inside() {
-        for bad in ["../x", "a/../../x", "a\\..\\x", "/x", "\\x", "C:/x", "C:x"] {
-            assert!(contained_path(bad).is_err(), "{bad}");
-        }
-        #[cfg(windows)]
-        assert!(contained_path("a/C:x").is_err());
-        let expected = Path::new("Release").join("tool.exe");
-        for good in [
-            "Release/tool.exe",
-            "Release\\tool.exe",
-            "./Release//tool.exe",
-        ] {
-            assert_eq!(contained_path(good).unwrap(), expected, "{good}");
-        }
     }
 
     fn tar_fixture(name: &str) -> Fixture {

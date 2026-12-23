@@ -57,11 +57,11 @@ Paraformer model publish only tar.bz2; the model hangs off the rolling
   upstream signatures are left alone. The app writes the files itself
   (`native/src/content_download.rs`), so no quarantine attribute is set and
   Gatekeeper is not involved.
-- **Archives extract in Rust**, a tar's compression (gzip or bzip2)
+- **Archives extract in Rust** (`native/src/commands/content.rs`), zip, gzip or bzip2
   sniffed from magic bytes after the SHA check. The tar lane preserves modes
   and symlinks (a flattened Linux runtime passes the status check and fails to
-  start); `tar`'s `unpack` containment is the traversal guard. The zip
-  lane (Windows payloads) has its own guard and carries no modes or links.
+  start); `tar`'s `unpack` containment is the traversal guard. The zip lane, for
+  Windows payloads, checks each entry's path itself.
 - **Coverage invariant**: an engine's items are offered on a platform all
   together or not at all, so no row installs half an engine
   (`content-catalog.test.ts`).
