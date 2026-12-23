@@ -108,11 +108,6 @@ import { loadNativeDecode } from './native-decode.js'
 import { mainWindowGeometryDefaults, MAIN_WINDOW_LABEL } from './mainWindowConfig.js'
 import { DEFAULT_LAYOUT_THEME, layoutThemeArgument, readLayoutTheme } from '../shared/layout-theme.js'
 import { openPathRobust, revealPathRobust } from './openPath.js'
-import {
-  planMigration, runCopy, verify, rollback,
-  writeMarker, readMarker, clearMarker, deleteOldCopy,
-  type MigrationFs,
-} from './dataRootMigration.js'
 import type { DataRootMigrateResult, DataRootProgress } from '../shared/data-root.js'
 import { randomUUID } from 'node:crypto'
 import { CONTENT_CATALOG } from '../shared/content-catalog.js'
@@ -126,7 +121,7 @@ import { MODEL_EVENTS, isCloudBackend, speechModelLanguages, type ModelUseReques
 import { stalledEncoderLimitMs } from './exportE2EStall.js'
 
 const require_ = createRequire(import.meta.url)
-const { Backend, jobsConfigureQuickProxies, guardProcess, releaseProcess, writeSynced, ContentDownload, contentInstallState, contentSweepPartials } = require_('@weftcut/core') as typeof import('@weftcut/core')
+const { Backend, jobsConfigureQuickProxies, guardProcess, releaseProcess, writeSynced, ContentDownload, contentInstallState, contentSweepPartials, migrateDataRoot, recordOldCopy, pendingOldCopy, deleteOldCopy, forgetOldCopy } = require_('@weftcut/core') as typeof import('@weftcut/core')
 
 let backend: import('@weftcut/core').Backend | null = null
 // E2E builds only (exportE2EStall.ts). A production build folds the flag to
@@ -2411,27 +2406,20 @@ void app.whenReady().then(async () => {
     return res.canceled || !res.filePath ? null : res.filePath
   })
 
-  // dataRoot:* — user-managed data location. The migration COPY runs
-  // here in main via node:fs directly (it does NOT pass through the fs:* guard),
-  // so the copy destination needs no guard admission; the resolved dataRoot is
-  // already an fsRoots() root. `migrationFs` is the node:fs adapter
-  // for the pure, fs-injected core (dataRootMigration.ts).
-  const migrationFs: MigrationFs = {
-    exists: (p) => fs.existsSync(p),
-    isDirectory: (p) => { try { return fs.statSync(p).isDirectory() } catch { return false } },
-    readDir: (p) => { try { return fs.readdirSync(p) } catch { return [] } },
-    readFileText: (p) => fs.readFileSync(p, 'utf8'),
-    readFileBytes: (p) => fs.readFileSync(p),
-    fileSize: (p) => { try { return fs.statSync(p).size } catch { return 0 } },
-    mkdirp: (p) => { fs.mkdirSync(p, { recursive: true }) },
-    copyFile: (s, d) => { fs.copyFileSync(s, d) },
-    writeFile: (p, t) => { fs.writeFileSync(p, t, 'utf8') },
-    rm: (p) => { fs.rmSync(p, { recursive: true, force: true }) },
+  // dataRoot:* — user-managed data location. Rust plans, copies, verifies and
+  // deletes (native/src/data_root.rs), off this thread and without passing
+  // through the fs:* guard, so the copy destination needs no guard admission.
+  // The app stays live meanwhile: `dataRootBusy` keeps a second change, a
+  // deletion or a dismissal from starting, from the folder picker to the settings write.
+  let dataRootBusy = false
+  const withDataRoot = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (dataRootBusy) throw new Error('the data folder is already being changed')
+    dataRootBusy = true
+    try { return await work() } finally { dataRootBusy = false }
   }
   // The delete-old marker lives in userData (NOT under any data root, so it
   // survives the root switch across the relaunch). The default data dir is the
-  // resolver's `<userData>/data` — used to decide whether deleteOld removes the
-  // whole old dir or just its buckets.
+  // resolver's `<userData>/data`: deleteOld removes its emptied folder too.
   const migrationMarkerPath = path.join(app.getPath('userData'), 'data-root-migration.json')
   const defaultDataDir = path.join(app.getPath('userData'), 'data')
 
@@ -2448,7 +2436,7 @@ void app.whenReady().then(async () => {
   // success: write data_root + the pending-delete marker, return ready-to-
   // relaunch (does NOT relaunch — the renderer times that via dataRoot:relaunch).
   // On failure: roll back the new root and return the error (data_root unchanged).
-  ipcMain.handle('dataRoot:pickAndMigrate', async (): Promise<DataRootMigrateResult> => {
+  ipcMain.handle('dataRoot:pickAndMigrate', (): Promise<DataRootMigrateResult> => withDataRoot(async () => {
     const lang = nativeLanguage(app.getLocale())
     const { filePaths: picked } = await dialog.showOpenDialog(mainWindow!, {
       title: { en: 'Choose a new data folder', zh: '选择新的数据文件夹', fr: 'Choisir un nouveau dossier de données' }[lang],
@@ -2461,15 +2449,7 @@ void app.whenReady().then(async () => {
     const emit = (p: DataRootProgress): void => { emitToRenderer('dataRoot:progress', p) }
 
     try {
-      const plan = planMigration(oldRoot, newRoot, migrationFs, path.join) // throws on nested/same
-      if (plan.mode === 'copy') {
-        const { createdPaths } = runCopy(oldRoot, newRoot, migrationFs, path.join, emit)
-        const result = verify(oldRoot, newRoot, migrationFs, path.join)
-        if (!result.ok) {
-          rollback(newRoot, migrationFs, createdPaths)
-          return { ok: false, error: `verify failed: ${result.mismatches.join('; ')}` }
-        }
-      }
+      const mode = await migrateDataRoot(oldRoot, newRoot, (json) => emit(JSON.parse(json) as DataRootProgress))
       // Success — repoint data_root. (Order: settings first so a crash before
       // relaunch still boots onto the new root; the marker below is only a hint.)
       appSettings.apply({ data_root: newRoot })
@@ -2479,15 +2459,18 @@ void app.whenReady().then(async () => {
       // old root is the user's separate, previous library, NOT a copy — so we do
       // NOT offer to delete it (that would be net data loss, not cleanup). They
       // can remove it manually if they want.
-      if (plan.mode === 'copy') {
-        writeMarker(migrationMarkerPath, { oldPath: oldRoot, newPath: newRoot, status: 'pending-delete' }, migrationFs)
+      if (mode === 'copy') {
+        try { recordOldCopy(migrationMarkerPath, oldRoot, newRoot) } catch (e) {
+          // The change itself is done: without the marker nothing is offered.
+          console.warn('[main] old data folder not recorded for deletion', e)
+        }
       }
       emit({ phase: 'done', copiedFiles: 0, totalFiles: 0 })
-      return { ok: true, mode: plan.mode, newPath: newRoot }
+      return { ok: true, mode, newPath: newRoot }
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) }
     }
-  })
+  }))
 
   // Apply a completed migration: relaunch onto the newly-written data root.
   // Separate channel so the renderer can show success first, then relaunch.
@@ -2509,28 +2492,21 @@ void app.whenReady().then(async () => {
   // process is running on it). Otherwise the reboot didn't land on the new root
   // and nothing should be offered for deletion.
   ipcMain.handle('dataRoot:pendingCleanup', () => {
-    const marker = readMarker(migrationMarkerPath, migrationFs)
-    if (!marker) return null
-    if (path.resolve(marker.newPath) !== path.resolve(dataRoot.dataRoot)) return null
-    return { oldPath: marker.oldPath }
+    const oldPath = pendingOldCopy(migrationMarkerPath, dataRoot.dataRoot)
+    return oldPath == null ? null : { oldPath }
   })
 
   // Delete the old copy recorded by the marker, then clear it. NEVER auto-called
   // — only on explicit user confirm from the UI. Idempotent (a crash mid-delete
   // leaves the marker so this can be retried).
-  ipcMain.handle('dataRoot:deleteOld', () => {
-    const marker = readMarker(migrationMarkerPath, migrationFs)
-    if (!marker) return
-    deleteOldCopy(marker.oldPath, defaultDataDir, migrationFs, path.join)
-    clearMarker(migrationMarkerPath, migrationFs)
-  })
+  ipcMain.handle('dataRoot:deleteOld', () =>
+    withDataRoot(() => deleteOldCopy(migrationMarkerPath, dataRoot.dataRoot, defaultDataDir)))
 
   // Dismiss the delete-old prompt WITHOUT deleting: the user keeps the old copy
   // on disk (to remove manually later). Clears the marker so this is a one-time
   // prompt rather than a nag on every launch. Non-destructive.
-  ipcMain.handle('dataRoot:dismissCleanup', () => {
-    clearMarker(migrationMarkerPath, migrationFs)
-  })
+  ipcMain.handle('dataRoot:dismissCleanup', () =>
+    withDataRoot(async () => { forgetOldCopy(migrationMarkerPath) }))
 
   // App-managed content downloads (ADR 0039) — driven by the model
   // feature (models:* below), never by the renderer directly.

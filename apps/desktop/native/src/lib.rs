@@ -29,6 +29,7 @@ mod compute_jobs;
 mod content_download;
 #[cfg(windows)]
 mod d3d;
+mod data_root;
 mod events;
 #[cfg(windows)]
 mod gpu_hardware;

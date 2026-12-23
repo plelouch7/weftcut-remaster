@@ -1,7 +1,6 @@
 // Shared types for the user-managed data-root migration IPC surface.
-// Imported by BOTH the main process (the dataRoot:* IPC handlers +
-// dataRootMigration.ts) and the renderer (bridge wrappers / the Settings UI), so
-// the two sides can't drift — mirrors how app-settings types are single-sourced
+// Imported by BOTH the main process (the dataRoot:* IPC handlers) and the
+// renderer (bridge wrappers / the Settings UI), so the two sides can't drift — mirrors how app-settings types are single-sourced
 // in src/shared/app-settings.ts. Pure types + one const map, no DOM / Node /
 // runtime dependency (so the DOM-free main process can import it too).
 //
@@ -21,7 +20,8 @@ export interface DataRootCurrent {
   isFallback: boolean
 }
 
-/** One progress tick pushed on `evt:dataRoot:progress` during a copy migration. */
+/** One progress tick pushed on `evt:dataRoot:progress` during a copy migration.
+ *  Rust writes the copy and verify ticks (`Tick`, native/src/data_root.rs). */
 export interface DataRootProgress {
   phase: 'copy' | 'verify' | 'done'
   /** The bucket currently being copied (copy phase only). */

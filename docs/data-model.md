@@ -880,13 +880,16 @@ unavailable → a blocking native dialog offering **Re-set** or **Quit**, never 
 silent fallback.
 
 **Changing the data root** (Settings → Data location;
-`src/main/dataRootMigration.ts`): a folder that already is a data root is
+`native/src/data_root.rs`): a folder that already is a data root is
 **adopted** as-is; otherwise `motifs/` and `downloads/` are **copied** (not
-`cache/`), verified (Motifs by content hash, downloads by count + size), and
-rolled back on failure with `data_root` unchanged. Same, nested or ancestor
-targets are rejected. Success writes `data_root` and relaunches. A userData
-marker (`data-root-migration.json`) lets Settings offer to delete the old copy
-after relaunch — copy mode only, explicit confirm, never `userData` itself.
+`cache/`), verified byte for byte, and rolled back on failure with `data_root`
+unchanged. The app stays usable meanwhile, so a write to the current root during
+the copy fails it. A new root holds `.weftcut-copy-unfinished` until it is
+verified, which keeps an interrupted copy from being adopted. Same, nested or
+ancestor targets are rejected, links resolved. Success writes `data_root`; the
+user then restarts. A userData marker (`data-root-migration.json`) lets Settings
+offer to delete the old copy after relaunch — copy mode only, explicit confirm,
+only the three buckets, and nothing when a file there is newer than the copy.
 
 ## Versioning
 
